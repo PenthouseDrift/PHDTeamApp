@@ -115,13 +115,18 @@ export function ListingDetailActions({
   const handleToggleSold = () => {
     const next = status === "sold" ? "available" : "sold";
     startTransition(async () => {
-      const result = await setListingStatus(listingId, next);
-      if (result.success) {
-        setStatus(result.data.status);
-        setSoldCount(next === "sold" ? totalUnits : 0);
-        router.refresh();
-      } else {
-        alert(result.error);
+      try {
+        const result = await setListingStatus(listingId, next);
+        if (result.success) {
+          setStatus(result.data.status);
+          setSoldCount(next === "sold" ? totalUnits : 0);
+          router.refresh();
+        } else {
+          alert(result.error);
+        }
+      } catch (error) {
+        console.error("[marketplace] could not update listing status:", error);
+        alert("Couldn't update this listing. Please refresh the page and try again.");
       }
     });
   };

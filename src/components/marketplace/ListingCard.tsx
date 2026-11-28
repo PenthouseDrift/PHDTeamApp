@@ -201,11 +201,19 @@ export function ListingCard({
   const handleToggleSold = () => {
     const next = status === "sold" ? "available" : "sold";
     startTransition(async () => {
-      const result = await setListingStatus(listing.listingId, next);
-      if (result.success) {
-        setStatus(result.data.status);
-        setSoldCount(next === "sold" ? quantity : 0);
-        router.refresh();
+      try {
+        const result = await setListingStatus(listing.listingId, next);
+        if (result.success) {
+          setStatus(result.data.status);
+          setSoldCount(next === "sold" ? quantity : 0);
+          router.refresh();
+        } else {
+          // Previously a failure here was silent, so the button looked dead.
+          alert(result.error);
+        }
+      } catch (error) {
+        console.error("[marketplace] could not update listing status:", error);
+        alert("Couldn't update this listing. Please refresh the page and try again.");
       }
     });
   };
