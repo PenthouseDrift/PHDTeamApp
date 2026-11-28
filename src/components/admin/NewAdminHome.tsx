@@ -13,6 +13,8 @@ import { ShellIcon } from "@/components/new-shell/shell-icons";
 import { getEventTiming } from "@/lib/event-utils";
 import { excludeAdminCheckIns } from "@/lib/checkin-stats";
 import { OrdersToCollect } from "@/components/admin/OrdersToCollect";
+import { OwnerPayoutsToday } from "@/components/admin/OwnerPayoutsToday";
+import { getFacilitatedPayoutReport } from "@/actions/phd-facilitated";
 
 /**
  * "Today" for staff in the new experience. It answers three questions in
@@ -57,7 +59,7 @@ function holdersText(
 }
 
 export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
-  const [todayCheckIns, activeRentals, events, selfCheckInOpen, winnerInfo, orders, reserved, reservationCtx, unpaidGroups] = await Promise.all([
+  const [todayCheckIns, activeRentals, events, selfCheckInOpen, winnerInfo, orders, reserved, reservationCtx, unpaidGroups, payoutReport] = await Promise.all([
     getTodayCheckIns(),
     getActiveRentals(),
     getUpcomingEvents(),
@@ -71,6 +73,9 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
     getReservationContext(),
     // Every outstanding unpaid check-in, from any event.
     getUnpaidSummary(),
+    // Admin only: sold "Facilitated by PHD" items we still owe the original owner for. Null for moderators.
+    // A failed read must not take the whole Today screen down, so it just hides the panel.
+    isModerator ? Promise.resolve(null) : getFacilitatedPayoutReport().catch(() => null),
   ]);
 
   const today = londonToday();
@@ -295,6 +300,9 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
           </Link>
         </section>
       )}
+
+      {/* Sold Facilitated-by-PHD items we still owe owners for. Hidden when nothing is outstanding. */}
+      {!isModerator && <OwnerPayoutsToday report={payoutReport} />}
 
       {/* People who checked in without paying (any event). Hidden when nobody owes. */}
       <UnpaidPanel groups={unpaidGroups} />
