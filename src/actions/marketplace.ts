@@ -892,6 +892,14 @@ export async function setListingStatus(
       const { createAsboRcSales } = await import("@/actions/asbo-rc");
       await createAsboRcSales(listing, soldDelta);
     }
+    // "Facilitated by PHD" (separate from ASBO-RC): log an owner-payout ledger
+    // record for each newly-sold unit so it shows in the admin payouts report.
+    // Restocking never removes ledger history.
+    if (listing.facilitatedByPhd && soldDelta > 0) {
+      const { createPhdFacilitatedSales } = await import("@/actions/phd-facilitated");
+      const stamps = soldAt.slice(listing.soldCount, soldCount);
+      await createPhdFacilitatedSales(listing, soldDelta, stamps);
+    }
     // Rescore in the index so sold items drop to the bottom (and back up when
     // restocked), keeping the browse ordering correct without reading hashes.
     await redis.zadd(MARKETPLACE_INDEX, {
@@ -904,6 +912,7 @@ export async function setListingStatus(
     revalidatePath(`/marketplace/${listingId}`);
     revalidatePath("/admin/asbo-rc");
     revalidatePath("/asbo-rc");
+    revalidatePath("/admin/facilitated-sales");
     revalidatePath("/dashboard");
     return { success: true, data: { status } };
   } catch (error) {
