@@ -44,6 +44,7 @@ const VALID_TABS: TcgTab[] = [
   "clash",
   "campaign",
   "collection",
+  "album",
   "store",
   "marketplace",
   "p-credits",

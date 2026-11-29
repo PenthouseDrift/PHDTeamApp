@@ -182,6 +182,23 @@ const CONFETTI: Array<[number, number, number, number, string, number]> = Array.
   ((i * 17) % 9 - 4) * 12,
 ]);
 
+/** A card in the reveal, with a small "NEW" mark in its corner when it is a card the member has never had before. */
+function RevealCard({ card, isNew }: { card: MemberCard; isNew: boolean }) {
+  return (
+    <div className="relative">
+      <FullArtCard card={card} className="drop-shadow-2xl" />
+      {isNew && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-2 top-2 z-10 rounded-md bg-emerald-500 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-white shadow-lg ring-2 ring-white/80"
+        >
+          New
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function PackOpening({
   ready,
   card,
@@ -192,6 +209,7 @@ export function PackOpening({
   extras = [],
   packName = "Standard Pack",
   packVariant = "standard",
+  newCardIds = [],
   onRevealed,
 }: {
   /** The card has been drawn and saved, so the pack can be opened. */
@@ -211,6 +229,8 @@ export function PackOpening({
   /** The name printed on the pack. */
   packName?: string;
   packVariant?: "standard" | "custom";
+  /** Ids of the cards in this pack that are new to the member's album. They get a "NEW" mark. */
+  newCardIds?: readonly string[];
   /** Called once the card has finished revealing, so the page can show what to do next. */
   onRevealed: () => void;
 }) {
@@ -574,6 +594,10 @@ export function PackOpening({
                     : ` Plus a ${tierInfo(extra.tier).label} card: ${extra.name}.`
               )
               .join("")}
+            {slides
+              .filter((c) => newCardIds.includes(c.id))
+              .map((c) => ` ${c.name} is new to your album.`)
+              .join("")}
           </span>
           {legendPull && dealt && (
             <>
@@ -643,7 +667,7 @@ export function PackOpening({
                     {/* A Legend card shakes and glows harder while the others are already turned, then keeps a pulsing aura. */}
                     <div className={`relative [perspective:1000px] ${legendPull && i === heroIndex ? "pl-charge" : ""}`}>
                       <div className="pd-front">
-                        <FullArtCard card={c} className="drop-shadow-2xl" />
+                        <RevealCard card={c} isNew={newCardIds.includes(c.id)} />
                       </div>
                       <div aria-hidden className="pd-back pointer-events-none absolute inset-0 z-20">
                         <CardBack />
@@ -651,13 +675,13 @@ export function PackOpening({
                     </div>
                   </div>
                 ) : i === heroIndex && skipped ? (
-                  <FullArtCard card={c} className="drop-shadow-2xl" />
+                  <RevealCard card={c} isNew={newCardIds.includes(c.id)} />
                 ) : i === heroIndex ? (
                   <div className="pc-rise">
                     <div className="pc-flip">
                       <div className="pc-flip-inner">
                         <div className="pc-face">
-                          <FullArtCard card={c} className="drop-shadow-2xl" />
+                          <RevealCard card={c} isNew={newCardIds.includes(c.id)} />
                         </div>
                         <div className="pc-face pc-face-back">
                           <CardBack />
@@ -667,7 +691,7 @@ export function PackOpening({
                   </div>
                 ) : (
                   <div className="pc-slide-in" style={skipped ? { animation: "none" } : undefined}>
-                    <FullArtCard card={c} className="drop-shadow-2xl" />
+                    <RevealCard card={c} isNew={newCardIds.includes(c.id)} />
                   </div>
                 )}
               </div>

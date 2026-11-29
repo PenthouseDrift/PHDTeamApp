@@ -1,12 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { buzz } from "@/tcg/ui/feedback";
-import { claimXpGiftsAction } from "@/tcg/xp-gift-actions";
+import { useXpGiftClaim } from "@/tcg/components/XpGiftDial";
 import { xpGiftState, type XpGiftView } from "@/tcg/xp-gifts";
 
 /**
- * The free XP gift on Home: a slim progress bar to the next gift, which turns into a Collect button when gifts are waiting.
+ * The free XP gift on Home, shown on its own only when the Battle Pass strip (which holds it as a dial) isn't on screen: a slim progress bar to the next gift, which turns into a Collect button when gifts are waiting.
  * `xp` is the driver's live Drift XP, so the bar moves as they play. Nothing shows while the gifts are off.
  */
 export function XpGiftCard({
@@ -18,26 +16,11 @@ export function XpGiftCard({
   xp: number;
   onClaimed: (view: XpGiftView, pCredits: number) => void;
 }) {
-  const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const { pending, message, collect } = useXpGiftClaim(onClaimed);
 
   if (!view) return null;
   const state = xpGiftState(view, xp, view.paidTo);
   if (!state.on) return null;
-
-  function collect() {
-    setMessage(null);
-    startTransition(async () => {
-      const res = await claimXpGiftsAction();
-      if (res.success) {
-        buzz();
-        setMessage({ text: `+${res.data.amount.toLocaleString("en-GB")} P-Credits added` });
-        onClaimed(res.data.view, res.data.pCredits);
-      } else {
-        setMessage({ text: res.error, error: true });
-      }
-    });
-  }
 
   const ready = state.owed > 0;
   const pct = Math.round(state.progress * 100);

@@ -27,6 +27,7 @@ import {
   standardPackAllowsCardCredits,
 } from "@/lib/pack-config-store";
 import { buildBonusCard } from "@/lib/pack-bonus";
+import { ensureCollectionInitialised, recordCollected } from "@/lib/collection-store";
 import { crewDefinitionToCardData, rollCrewCardDefinition } from "@/lib/crew-cards";
 import {
   rollCarInitialDurability,
@@ -238,6 +239,8 @@ export async function openCardPack(
     credits: number;
     /** The member's P-Credits after paying (unchanged when a pack credit was used). */
     pCredits: number;
+    /** Ids of the cards in this pack that are new to the member's sticker book (the first copy of a set card they never had). */
+    newCardIds: string[];
   }>
 > {
   const user = await currentUser();
@@ -289,6 +292,9 @@ export async function openCardPack(
       }
       refund = () => refundCardCredit(user.id);
     }
+
+    // Fill the sticker book from the cards they already have BEFORE the new ones are saved, so these can show as new.
+    await ensureCollectionInitialised(user.id).catch((error) => console.error("[collection] init failed:", error));
 
     let stored: StoredMemberCard;
     let bonus: StoredMemberCard | null = null;
@@ -564,6 +570,12 @@ export async function openCardPack(
       maintenance = null;
     }
 
+    // Add the set cards to their sticker book; the ones they had never had are marked new in the reveal.
+    const newCardIds = await recordCollected(
+      user.id,
+      [stored, bonus, featured].filter((c): c is StoredMemberCard => c !== null)
+    );
+
     revalidatePath("/cards");
     revalidateTag("admin-members", "max");
     // New cards (and a pack opened) change this member's line on the Hall of Fame; it is added up again the next time the board is built.
@@ -578,6 +590,7 @@ export async function openCardPack(
         maintenance: maintenance ? publicCard(maintenance) : null,
         credits: await getCardCredits(user.id),
         pCredits: await getPCredits(user.id),
+        newCardIds,
       },
     };
   } catch (error) {

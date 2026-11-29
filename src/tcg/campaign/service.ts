@@ -11,7 +11,7 @@ import { calibrateRound, measureCurve, type CalibratedRound } from "./calibrate"
 import { CAMPAIGN_ROUNDS, CARS_TO_PICK, CREW_TO_PICK, ENTRY_FEES, INSTANT_REPAIR_BATTLES, INSTANT_REPAIR_COST, MAX_INTERRUPTIONS, MIN_BATTLE_MS, OFFER_SIZE, prizeFor, REROLLS_PER_CUP, RIVAL_POOL_SIZE } from "./config";
 import { dealOffer, deckProblem, tierSlotOf, type DealtSlot } from "./deal";
 import { gameXpFor } from "../game-xp";
-import { addCupWon, addGameXp } from "../game-xp-store";
+import { addCupWon, addGameResult, addGameXp } from "../game-xp-store";
 import { bestCrewFor, durabilityAfterService, isCampaignCar, isCampaignCrew } from "./garage";
 import { STARTER_LOANER_CREW_CARDS } from "../progression";
 import { bestTierOf, matchFacesToTiers, personaFor, pickArt, profileFor, showcaseTiersFor, toOpponent } from "./generate";
@@ -791,6 +791,12 @@ export async function reportResult(
       gameXp = await addGameXp(userId, xp.total);
     } catch (error) {
       console.error("[campaign] could not add Drift XP:", error);
+    }
+    // Every round played is a game: it counts towards the driver's wins and losses, like a Tandem Clash game does.
+    try {
+      await addGameResult(userId, result.won);
+    } catch (error) {
+      console.error("[campaign] could not count the game:", error);
     }
     return { ...toView(run, undefined, balance), ...(gameXp !== undefined ? { xp, gameXp } : {}) };
   });

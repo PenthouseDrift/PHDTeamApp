@@ -1,7 +1,7 @@
 import { redis } from "@/lib/redis";
 import { estimatedXpForPastGames } from "./game-xp";
 import { addBattlePassXp } from "./battle-pass/store";
-import { lbSetCups, lbSetXp } from "./leaderboard";
+import { lbSetCups, lbSetWins, lbSetXp } from "./leaderboard";
 
 /**
  * Where a driver's Drift XP total is kept: a field on their Clash stats hash, next to their wins and losses. Server only.
@@ -36,6 +36,23 @@ export async function ensureGameXpBackfilled(
   if (!first) return Math.max(0, Number(await redis.hget(clashStatsKey(userId), "gameXp")) || 0);
   const missing = Math.max(0, estimatedXpForPastGames(current.wins, current.losses) - current.gameXp);
   return missing > 0 ? addGameXp(userId, missing, { battlePass: false }) : current.gameXp;
+}
+
+/**
+ * Count one finished game in a driver's wins or losses, for games that are not played through Tandem Clash itself (the Drift
+ * Campaign's rounds). Every game counts towards the same wins and losses, so the Hall of Fame's wins are in step with the Drift
+ * XP the games paid. It leaves the Tandem Clash win streak and the daily win reward alone, because those belong to Tandem
+ * Clash. The add is atomic. Returns the new win total.
+ */
+export async function addGameResult(userId: string, won: boolean): Promise<number> {
+  const key = clashStatsKey(userId);
+  if (won) {
+    const wins = Number(await redis.hincrby(key, "wins", 1)) || 1;
+    await lbSetWins(userId, wins);
+    return wins;
+  }
+  await redis.hincrby(key, "losses", 1);
+  return Math.max(0, Number(await redis.hget(key, "wins")) || 0);
 }
 
 /**

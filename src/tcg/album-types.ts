@@ -1,0 +1,46 @@
+import type { FullArtCardData, FullArtTier } from "@/lib/full-art-card";
+
+/**
+ * The sticker book ("Album"): every pack's fixed set cards, each marked as collected or not. Types only, so the server
+ * action that builds it and the page that shows it share one definition.
+ */
+
+export interface AlbumCard {
+  /** The card as the pack gives it out. `card.id` is the set card id the sticker book is keyed by. */
+  card: FullArtCardData;
+  /** The member has had this card. A card that was sold or traded away stays collected. */
+  collected: boolean;
+}
+
+export interface AlbumTier {
+  tier: FullArtTier;
+  cards: AlbumCard[];
+}
+
+export interface AlbumPack {
+  packId: string;
+  name: string;
+  /** Rarest rarity first. Only rarities that have fixed cards in them. */
+  tiers: AlbumTier[];
+  /** The rare extra cards the pack can hold, if it has any. */
+  bonus: AlbumCard[];
+  /** How many different cards the pack has, and how many of them the member has collected. */
+  total: number;
+  collected: number;
+  /** True when some of what the pack gives is drawn from a car, which can't be collected. */
+  hasDrawnCards: boolean;
+}
+
+/** Only the counts, for the summary on the game's Home page. */
+export interface AlbumSummary {
+  packs: Array<{ packId: string; name: string; total: number; collected: number }>;
+  total: number;
+  collected: number;
+}
+
+export interface AlbumData {
+  packs: AlbumPack[];
+  /** Different cards across every pack (a card in two packs counts once), and how many of them are collected. */
+  total: number;
+  collected: number;
+}

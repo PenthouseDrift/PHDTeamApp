@@ -35,6 +35,8 @@ import {
   standardPackAllowsCardCredits,
 } from "@/lib/pack-config-store";
 import { buildBonusCard } from "@/lib/pack-bonus";
+import { collectedKey, collectibleIdOf, ensureCollectionInitialised, getCollectedIds, recordCollected } from "@/lib/collection-store";
+import type { AlbumCard, AlbumData, AlbumPack, AlbumSummary, AlbumTier } from "./album-types";
 import { rollAndDrawSlot, slotOverrides } from "@/lib/pack-draw";
 import { rollCarInitialDurability } from "@/lib/mechanical-faults";
 import type { ActionResult } from "@/types";
@@ -61,6 +63,7 @@ import {
   hydrateCustomPacks,
   listActiveMarketListings,
   listCustomPacks,
+  listLiveCustomPacks,
   parseCustomPack,
   parseMarketListing,
   removeMarketListingRecord,
@@ -464,6 +467,10 @@ export async function buyCardFromMarket(
       .sadd(LB_DIRTY_KEY, freshListing.sellerId, buyer.id)
       .exec();
 
+    // Bought set cards fill their page in the buyer's sticker book (the seller keeps theirs).
+    const boughtSetCardId = collectibleIdOf(transferredCard);
+    if (boughtSetCardId) await redis.sadd(collectedKey(buyer.id), boughtSetCardId).catch(() => {});
+
     // Update community pool for the old owner
     await removeFromCommunityPool(storedCard).catch(() => {});
 
@@ -584,7 +591,7 @@ async function chargeForPack(
 export async function buyAndOpenCustomPack(
   packId: string,
   options?: { payWith?: PackPayment }
-): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string }>> {
+): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string; newCardIds: string[] }>> {
   const user = await currentUser();
   if (!user) return { success: false, error: "Please sign in to buy and open a pack." };
   if (!MEMBER_CARD_ID_PATTERN.test(packId)) return { success: false, error: "Invalid pack." };
@@ -634,6 +641,9 @@ export async function buyAndOpenCustomPack(
     const count = Math.max(1, Math.min(MAX_CARDS_PER_PACK, hydrated.cardsPerPack || 1));
     const pulled: StoredMemberCard[] = [];
     const baseNow = Date.now();
+
+    // Fill the sticker book from the cards they already have BEFORE the new ones are saved, so these can show as new.
+    await ensureCollectionInitialised(user.id).catch((error) => console.error("[collection] init failed:", error));
 
     const tx = redis.multi();
     for (let i = 0; i < count; i++) {
@@ -727,6 +737,9 @@ export async function buyAndOpenCustomPack(
     tx.hincrby(`member:${user.id}`, "packsOpened", 1);
     await tx.exec();
 
+    // Add the set cards to their sticker book; the ones they had never had are marked new in the reveal.
+    const newCardIds = await recordCollected(user.id, pulled);
+
     revalidatePath("/cards");
     revalidatePath("/admin/member-cards");
     revalidateTag("admin-members", "max");
@@ -740,6 +753,7 @@ export async function buyAndOpenCustomPack(
         pCredits: charge.pCredits,
         packCredits: await getCardCredits(user.id),
         packName: hydrated.name,
+        newCardIds,
       },
     };
   } catch (error) {
@@ -924,7 +938,7 @@ const clampText = (v: unknown, max: number) => (typeof v === "string" ? v.replac
 export async function openCustomPackWithCar(
   packId: string,
   input: OpenCustomPackInput
-): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string }>> {
+): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string; newCardIds: string[] }>> {
   const user = await currentUser();
   if (!user) return { success: false, error: "Please sign in to open a pack." };
   if (!MEMBER_CARD_ID_PATTERN.test(packId)) return { success: false, error: "Invalid pack." };
@@ -1082,6 +1096,9 @@ export async function openCustomPackWithCar(
     });
     const allCards = [...pulled, ...(bonusCard ? [bonusCard] : []), ...extraCards];
 
+    // Fill the sticker book from the cards they already have BEFORE the new ones are saved, so these can show as new.
+    await ensureCollectionInitialised(user.id).catch((error) => console.error("[collection] init failed:", error));
+
     const tx = redis.multi();
     for (const stored of allCards) {
       tx.set(memberCardKey(stored.id), JSON.stringify(stored));
@@ -1091,6 +1108,9 @@ export async function openCustomPackWithCar(
     tx.hincrby(`member:${user.id}`, "packsOpened", 1);
     await tx.exec();
     refund = null; // saved: nothing to refund from here on
+
+    // Add the set cards to their sticker book; the ones they had never had are marked new in the reveal.
+    const newCardIds = await recordCollected(user.id, allCards);
 
     // The member's own car stands in the community pool, as it does after a Standard Pack.
     const ownCard = pulled.find((c, i) => sources[i].own && !c.setCardId);
@@ -1109,6 +1129,7 @@ export async function openCustomPackWithCar(
         pCredits: charge.pCredits,
         packCredits: await getCardCredits(user.id),
         packName: hydrated.name,
+        newCardIds,
       },
     };
   } catch (error) {
@@ -1233,6 +1254,103 @@ export async function getPackContentsAction(packId: string): Promise<ActionResul
     console.error("[tcg] could not load a pack's contents:", error);
     return { success: false, error: "Could not load what's in this pack. Please try again." };
   }
+}
+
+/**
+ * The sticker book: the fixed cards of every store pack on sale (not the Standard Pack), each marked as collected or not for the
+ * signed-in member. Built from the same pack contents the "What's in this pack" window shows, so it never lists anything a
+ * member couldn't see there.
+ */
+export async function getAlbumAction(): Promise<ActionResult<AlbumData>> {
+  try {
+    const user = await currentUser();
+    if (!user) return { success: false, error: "Please sign in to see your album." };
+    return { success: true, data: await buildAlbum(user) };
+  } catch (error) {
+    console.error("[tcg] could not load the album:", error);
+    return { success: false, error: "Could not load your album. Please try again." };
+  }
+}
+
+/**
+ * Just the counts from the album (how much of each pack is collected), for the summary on the game's Home page. Built the same
+ * way as the album, so the two always agree, but it sends no card pictures or details.
+ */
+export async function getAlbumSummaryAction(): Promise<ActionResult<AlbumSummary>> {
+  try {
+    const user = await currentUser();
+    if (!user) return { success: false, error: "Please sign in to see your collections." };
+    const album = await buildAlbum(user);
+    return {
+      success: true,
+      data: {
+        total: album.total,
+        collected: album.collected,
+        packs: album.packs.map((p) => ({ packId: p.packId, name: p.name, total: p.total, collected: p.collected })),
+      },
+    };
+  } catch (error) {
+    console.error("[tcg] could not load the collection summary:", error);
+    return { success: false, error: "Could not load your collections." };
+  }
+}
+
+async function buildAlbum(user: { id: string; role?: string }): Promise<AlbumData> {
+  const [livePacks, collectedIds] = await Promise.all([listLiveCustomPacks(), getCollectedIds(user.id)]);
+  const isAdmin = user.role === "admin";
+  // Store packs only. The Standard Pack is not part of the album.
+  const contents = (
+    await Promise.all(livePacks.map((p) => buildPackContents(p.id, { isAdmin }).catch(() => null)))
+  ).filter((c): c is PackContents => c !== null);
+
+  const packs: AlbumPack[] = [];
+  const allIds = new Set<string>();
+  const allCollected = new Set<string>();
+  for (const c of contents) {
+    const ids = new Set<string>();
+    const mark = (card: FullArtCardData): AlbumCard => ({ card, collected: Boolean(card.id) && collectedIds.has(card.id as string) });
+
+    const tiers: AlbumTier[] = [];
+    for (const t of c.tiers) {
+      const seen = new Set<string>();
+      const cards: AlbumCard[] = [];
+      for (const { card } of t.cards) {
+        if (!card.id || seen.has(card.id)) continue;
+        seen.add(card.id);
+        ids.add(card.id);
+        cards.push(mark(card));
+      }
+      if (cards.length > 0) tiers.push({ tier: t.tier, cards });
+    }
+
+    const bonusSeen = new Set<string>();
+    const bonus: AlbumCard[] = [];
+    for (const { card } of c.bonus?.cards ?? []) {
+      if (!card.id || bonusSeen.has(card.id)) continue;
+      bonusSeen.add(card.id);
+      ids.add(card.id);
+      bonus.push(mark(card));
+    }
+
+    // A pack with nothing collectable in it (all its cards are drawn from a car) has no page in the book.
+    if (ids.size === 0) continue;
+    const collected = [...ids].filter((id) => collectedIds.has(id)).length;
+    ids.forEach((id) => {
+      allIds.add(id);
+      if (collectedIds.has(id)) allCollected.add(id);
+    });
+    packs.push({
+      packId: c.packId,
+      name: c.name,
+      tiers,
+      bonus,
+      total: ids.size,
+      collected,
+      hasDrawnCards: c.tiers.some((t) => t.drawn),
+    });
+  }
+
+  return { packs, total: allIds.size, collected: allCollected.size };
 }
 
 export interface SaveCustomPackInput {

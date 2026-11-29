@@ -50,7 +50,7 @@ function ZoomableCard({ card, onZoom }: { card: FullArtCardData; onZoom: (card: 
 let openLightboxes = 0;
 
 /** One card shown large over everything else. Closes on a tap anywhere, the Close button or Escape. */
-function CardLightbox({ card, onClose }: { card: FullArtCardData; onClose: () => void }) {
+export function CardLightbox({ card, onClose, locked = false }: { card: FullArtCardData; onClose: () => void; locked?: boolean }) {
   useEffect(() => {
     openLightboxes += 1;
     const onKey = (e: KeyboardEvent) => {
@@ -85,11 +85,16 @@ function CardLightbox({ card, onClose }: { card: FullArtCardData; onClose: () =>
         Close
       </button>
       {/* As wide as fits: the screen's width or height, whichever is tighter, and no bigger than 26rem. */}
-      <div style={{ width: "min(88vw, calc((100dvh - 8rem) * 63 / 88), 26rem)" }} onClick={(e) => e.stopPropagation()}>
+      <div
+        style={{ width: "min(88vw, calc((100dvh - 8rem) * 63 / 88), 26rem)" }}
+        className={locked ? "grayscale brightness-50" : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         <FullArtCard card={card} showDurability={false} className="drop-shadow-2xl" />
       </div>
       <p className="text-sm font-bold text-zinc-200">
         {card.name} · {rarityLabel(card.tier)}
+        {locked ? " · Not collected yet" : ""}
       </p>
     </div>,
     document.body

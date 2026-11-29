@@ -46,6 +46,12 @@ const BattlePassTab = dynamic(() => import("@/tcg/battle-pass/components/BattleP
   loading: () => <TabSkeleton label="Loading the Battle Pass" />,
 });
 
+// The Album (sticker book) is loaded the same way.
+const AlbumTab = dynamic(() => import("@/tcg/components/AlbumTab").then((m) => m.AlbumTab), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading your album" />,
+});
+
 // Drift Campaign is loaded the same way.
 const CampaignTab = dynamic(() => import("@/tcg/campaign/components/CampaignTab").then((m) => m.CampaignTab), {
   ssr: false,
@@ -96,6 +102,12 @@ const TABS: Array<{
     shortLabel: "Deck",
     icon: "🃏",
     badge: ({ cards }) => String(cards),
+  },
+  {
+    id: "album",
+    label: "Album",
+    shortLabel: "Album",
+    icon: "📖",
   },
   {
     id: "store",
@@ -211,6 +223,10 @@ export function TcgApp({
   const [opponentFailed, setOpponentFailed] = useState(false);
   // On a phone the player's stats (cards by rarity, power, wins) fold away under the level bar; tap the bar to open them.
   const [hudOpen, setHudOpen] = useState(false);
+  // The pack the store opens on, set when a pack is tapped on Home. Null means the store's own first pack.
+  const [storePackId, setStorePackId] = useState<string | null>(null);
+  // The pack page the album opens on, set when a pack is tapped in the collections summary on Home. Null means its first page.
+  const [albumPackId, setAlbumPackId] = useState<string | null>(null);
   // Sticky filter and wallet bars stick just under whatever covers the top of the page; this measures how far that reaches.
   const rootRef = useRef<HTMLDivElement>(null);
   useStickyTopOffset(rootRef);
@@ -252,11 +268,20 @@ export function TcgApp({
     [bp, clashStats.gameXp]
   );
   const battlePassReady = battlePass?.enabled ? battlePass.readyCount : 0;
+  // The Battle Pass strip on the top bar, which also holds the free XP gift as a dial.
+  const battlePassStripShown = Boolean(battlePassOpen && battlePass && battlePass.tiers.length > 0);
+  const claimXpGift = useCallback((next: XpGiftView, balance: number) => {
+    setXpGift(next);
+    setPCredits(balance);
+  }, []);
   const handleBattlePassView = useCallback((view: BattlePassView) => setBp({ view, base: gameXpRef.current }), []);
 
   /** Go to a section: a light tap buzz, and the page starts at the top of the new section instead of mid-scroll. */
   const selectTab = useCallback((next: TcgTab) => {
     setTab(next);
+    // Reaching the store any other way than by tapping a pack starts it on its first pack.
+    if (next === "store") setStorePackId(null);
+    if (next === "album") setAlbumPackId(null);
     if (next !== "clash") setClashOpponent(null);
     buzz(8);
     requestAnimationFrame(() => {
@@ -387,11 +412,12 @@ export function TcgApp({
         </div>
 
         {/* This month's Battle Pass: progress and the next reward. Tapping it opens the Battle Pass tab. */}
-        {battlePassOpen && battlePass && battlePass.tiers.length > 0 && (
+        {battlePassStripShown && battlePass && (
           <div className="lg:order-4 lg:basis-full">
             <BattlePassStrip
               view={battlePass.enabled ? battlePass : { ...battlePass, readyCount: 0 }}
               onOpen={() => selectTab("battle-pass")}
+              gift={{ view: xpGift, xp: clashStats.gameXp, onClaimed: claimXpGift }}
             />
           </div>
         )}
@@ -519,7 +545,16 @@ export function TcgApp({
           comingSoon={initialComingSoon}
           packCredits={packCredits}
           onOpenChallenges={() => openPlayMode("challenges")}
-          onOpenStore={() => selectTab("store")}
+          onOpenStore={(packId) => {
+            selectTab("store");
+            // After selectTab, which clears it, so the tapped pack wins.
+            setStorePackId(packId ?? null);
+          }}
+          onOpenAlbum={(packId) => {
+            selectTab("album");
+            // After selectTab, which clears it, so the tapped pack wins.
+            setAlbumPackId(packId ?? null);
+          }}
         >
           {view === "home" ? (
             <>
@@ -530,14 +565,8 @@ export function TcgApp({
                 streak={clashStats.streak}
                 dailyWinAvailable={!clashStats.dailyWinClaimed}
               />
-              <XpGiftCard
-                view={xpGift}
-                xp={clashStats.gameXp}
-                onClaimed={(next, balance) => {
-                  setXpGift(next);
-                  setPCredits(balance);
-                }}
-              />
+              {/* The free gift lives in the Battle Pass strip as a dial. It only shows here when that strip isn't on screen. */}
+              {!battlePassStripShown && <XpGiftCard view={xpGift} xp={clashStats.gameXp} onClaimed={claimXpGift} />}
             </>
           ) : !clashOpponent ? (
             opponentFailed ? (
@@ -626,6 +655,7 @@ export function TcgApp({
           standardAllowsCardCredits={initialStandardAllowsCardCredits}
           standardPackEnabled={initialStandardPackEnabled}
           customPacks={initialCustomPacks}
+          initialPackId={storePackId}
           isAdmin={isAdmin}
           showWalletBar={!gameOnly}
           onBalancesChange={({ pCredits: nextP, packCredits: nextPack }) => {
@@ -697,6 +727,8 @@ export function TcgApp({
           onOpenCollectionTab={() => selectTab("collection")}
         />
       )}
+
+      {tab === "album" && <AlbumTab initialPackId={albumPackId} />}
 
       {tab === "battle-pass" && battlePassOpen && (
         <BattlePassTab

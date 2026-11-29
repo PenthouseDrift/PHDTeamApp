@@ -8,6 +8,7 @@ import { CHALLENGE_THEME_CONFIGS, type TandemClashChallenge } from "@/tcg/challe
 import { getEffectivePrice, getSaleDiscountPct, isOnSale } from "@/tcg/config";
 import type { ShowcaseRareCard } from "@/tcg/storage";
 import { PackArt } from "@/tcg/components/PackArt";
+import { CollectionSummary } from "@/tcg/components/CollectionSummary";
 import { packCardsLabel, packExtraLabel } from "@/tcg/pack-display";
 import type { TcgCustomPackWithCards } from "@/tcg/types";
 
@@ -30,7 +31,7 @@ function SectionHeader({ title, hint, action, onAction }: { title: string; hint?
         {hint && <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>}
       </div>
       {action && onAction && (
-        <button type="button" onClick={onAction} className={linkBtn}>
+        <button type="button" onClick={() => onAction()} className={linkBtn}>
           {action} →
         </button>
       )}
@@ -56,6 +57,7 @@ export function TcgHome({
   packCredits,
   onOpenChallenges,
   onOpenStore,
+  onOpenAlbum,
 }: {
   /** The Tandem Clash play section. */
   children: ReactNode;
@@ -73,7 +75,10 @@ export function TcgHome({
   comingSoon: ComingSoonCard[];
   packCredits: number;
   onOpenChallenges: () => void;
-  onOpenStore: () => void;
+  /** Open the pack store. With a pack id ("standard" or a store pack's id) the store opens on that pack. */
+  onOpenStore: (packId?: string) => void;
+  /** Open the album. With a pack id it opens on that pack's page. */
+  onOpenAlbum: (packId?: string) => void;
 }) {
   const done = new Set(completedIds);
   // Cups not yet won today first, then the rest.
@@ -137,8 +142,8 @@ export function TcgHome({
               <li className="w-36 shrink-0 md:w-auto">
                 <button
                   type="button"
-                  onClick={onOpenStore}
-                  aria-label={`Standard Pack, ${stdPrice.toLocaleString()} P-Credits: open the pack store`}
+                  onClick={() => onOpenStore("standard")}
+                  aria-label={`Standard Pack, ${stdPrice.toLocaleString()} P-Credits: open it in the pack store`}
                   className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <PackArt
@@ -159,8 +164,8 @@ export function TcgHome({
                   <li key={pack.id} className="w-36 shrink-0 md:w-auto">
                     <button
                       type="button"
-                      onClick={onOpenStore}
-                      aria-label={`${pack.name}, ${price.toLocaleString()} P-Credits: open the pack store`}
+                      onClick={() => onOpenStore(pack.id)}
+                      aria-label={`${pack.name}, ${price.toLocaleString()} P-Credits: open it in the pack store`}
                       className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
                       <PackArt
@@ -195,6 +200,10 @@ export function TcgHome({
             </section>
           )}
           </div>
+
+          {/* ── Your collections ────────────────────────────────────────── */}
+          <CollectionSummary onOpenAlbum={onOpenAlbum} />
+
           {/* ── Coming soon ─────────────────────────────────────────────── */}
           {comingSoon.length > 0 && (
             <section aria-label="Coming soon" className="gx-fade-up space-y-2.5" style={{ animationDelay: "180ms" }}>

@@ -48,6 +48,7 @@ export function TcgPackStore({
   standardAllowsCardCredits = true,
   standardPackEnabled = true,
   customPacks,
+  initialPackId,
   isAdmin = false,
   onBalancesChange,
   onCustomCardsPulled,
@@ -65,6 +66,8 @@ export function TcgPackStore({
   /** False when an admin has removed the Standard Pack: it is not shown, bought or opened, and only store packs are sold. */
   standardPackEnabled?: boolean;
   customPacks: TcgCustomPackWithCards[];
+  /** Open with this pack selected ("standard" or a store pack's id), for example from a pack tapped on the game's Home page. An unknown id is ignored. */
+  initialPackId?: string | null;
   isAdmin?: boolean;
   onBalancesChange: (next: { pCredits: number; packCredits: number }) => void;
   onCustomCardsPulled: (cards: MemberCard[], newPCredits: number) => void;
@@ -88,6 +91,8 @@ export function TcgPackStore({
   const [openingState, setOpeningState] = useState<{
     packName: string;
     cards: MemberCard[];
+    /** Cards in this pack that are new to the member's album, marked "NEW" in the reveal. Empty for a dev preview. */
+    newCardIds?: string[];
     revealed: boolean;
     /** The pack that was opened, so the reveal can offer to open another one. Not set for a dev preview. */
     pack: TcgCustomPackWithCards | null;
@@ -110,7 +115,7 @@ export function TcgPackStore({
   /** Which pack is raised in the middle of the fan. Falls back to the first pack if the chosen one is gone (the list refreshed). */
   // With the Standard Pack removed there may be nothing to select at all (an empty id).
   const firstId = customPacks[0]?.id ?? (standardPackEnabled ? STANDARD_ID : "");
-  const [selectedId, setSelectedId] = useState<string>(firstId);
+  const [selectedId, setSelectedId] = useState<string>(initialPackId ?? firstId);
   const activeId = (standardPackEnabled && selectedId === STANDARD_ID) || customPacks.some((p) => p.id === selectedId) ? selectedId : firstId;
   /** The selected store pack, or null when the Standard Pack is selected. */
   const activePack = customPacks.find((p) => p.id === activeId) ?? null;
@@ -186,6 +191,7 @@ export function TcgPackStore({
           setOpeningState({
             packName: res.data.packName,
             cards: res.data.cards,
+            newCardIds: res.data.newCardIds,
             revealed: false,
             pack,
           });
@@ -640,6 +646,7 @@ export function TcgPackStore({
                 ready={true}
                 packName={openingState.packName}
                 packVariant="custom"
+                newCardIds={openingState.newCardIds}
                 {...splitStorePackCards(openingState.cards)}
                 onRevealed={() =>
                   setOpeningState((prev) => (prev ? { ...prev, revealed: true } : null))

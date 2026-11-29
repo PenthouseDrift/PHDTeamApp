@@ -18,6 +18,8 @@ export type TcgTab =
   | "clash"
   | "campaign"
   | "collection"
+  // The sticker book: every pack's set cards, greyed out until the member has them.
+  | "album"
   | "store"
   | "marketplace"
   | "p-credits"

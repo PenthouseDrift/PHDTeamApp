@@ -289,6 +289,8 @@ function CardPackWizardForm({
   const [maintenance, setMaintenance] = useState<MemberCard | null>(null);
   /** Cards after the third in a custom pack, such as its bonus pull. */
   const [extras, setExtras] = useState<MemberCard[]>([]);
+  /** Cards in this pack that are new to the member's album, so the reveal can mark them. */
+  const [newCardIds, setNewCardIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [confirmReroll, setConfirmReroll] = useState(false);
@@ -406,6 +408,7 @@ function CardPackWizardForm({
     setFeatured(null);
     setMaintenance(null);
     setExtras([]);
+    setNewCardIds([]);
     setReady(false);
     setRevealed(false);
     setConfirmReroll(false);
@@ -441,6 +444,7 @@ function CardPackWizardForm({
                     credits: 0,
                     pCredits: r.data.pCredits,
                     packCredits: r.data.packCredits,
+                    newCardIds: r.data.newCardIds,
                   },
                 }
               : r
@@ -463,6 +467,7 @@ function CardPackWizardForm({
         setFeatured(res.data.featured);
         setMaintenance(res.data.maintenance);
         setExtras((res.data as { extras?: MemberCard[] }).extras ?? []);
+        setNewCardIds(res.data.newCardIds ?? []);
                 setCredits(res.data.credits);
         // A store pack reports what the member has left of each kind of credit.
         const left = res.data as { pCredits?: number; packCredits?: number };
@@ -608,6 +613,7 @@ function CardPackWizardForm({
           extras={extras}
           packName={customPack?.name ?? "Standard Pack"}
           packVariant={customPack ? "custom" : "standard"}
+          newCardIds={newCardIds}
           onRevealed={onRevealed}
         />
 
