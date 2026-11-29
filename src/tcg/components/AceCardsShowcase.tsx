@@ -12,7 +12,7 @@ import { BottomSheet } from "@/tcg/ui/BottomSheet";
 import { buzz } from "@/tcg/ui/feedback";
 import { Shimmer } from "@/tcg/ui/Shimmer";
 
-const MAX_ACES = 3;
+const MAX_ACES = 4;
 const PROMPT_DISMISSED_KEY = "dc_ace_cards_prompt_dismissed";
 const GOLD_GLOW = "#ffd75e";
 const noSubscription = () => () => {};
@@ -60,14 +60,19 @@ function AceCardsPromptModal({
 
   if (!mounted) return null;
 
-  // Arrange up to 3 preview cards in a neat fan: [left, centre (tallest), right]
-  const fan = previewCards.length === 3 ? [previewCards[1], previewCards[0], previewCards[2]] : previewCards;
+  // Arrange up to 4 preview cards in a neat fan with the strongest cars towards the middle
+  const fan =
+    previewCards.length === 4
+      ? [previewCards[2], previewCards[0], previewCards[1], previewCards[3]]
+      : previewCards.length === 3
+        ? [previewCards[1], previewCards[0], previewCards[2]]
+        : previewCards;
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Choose your 3 Ace Cards"
+      aria-label="Choose your 4 Ace Cards"
       className="rc-backdrop gx-safe-t gx-safe-b fixed inset-0 z-[10040] flex flex-col items-center justify-center overflow-hidden px-4 text-white"
       style={{ "--rc-glow": GOLD_GLOW, "--rc-glow-size": 1.15 } as CSSProperties}
     >
@@ -88,24 +93,33 @@ function AceCardsPromptModal({
           <span aria-hidden className="rc-card-glow" />
           <div className="rc-float relative flex items-end justify-center">
             {fan.map((card, i) => {
-              const isCenter = fan.length === 3 ? i === 1 : fan.length === 1;
+              const isCenter =
+                fan.length === 4 ? i === 1 || i === 2 : fan.length === 3 ? i === 1 : fan.length === 1;
               const tilt =
-                fan.length === 3
+                fan.length === 4
                   ? i === 0
-                    ? "-rotate-12 -mr-5 translate-y-2 scale-90 opacity-90"
-                    : i === 2
-                      ? "rotate-12 -ml-5 translate-y-2 scale-90 opacity-90"
-                      : "z-20 scale-105"
-                  : fan.length === 2
+                    ? "-rotate-12 -mr-6 translate-y-3 scale-90 opacity-90"
+                    : i === 1
+                      ? "-rotate-3 -mr-3 z-20 scale-105"
+                      : i === 2
+                        ? "rotate-3 -ml-3 z-20 scale-105"
+                        : "rotate-12 -ml-6 translate-y-3 scale-90 opacity-90"
+                  : fan.length === 3
                     ? i === 0
-                      ? "-rotate-6 -mr-2"
-                      : "rotate-6 -ml-2"
-                    : "z-20 scale-105";
+                      ? "-rotate-12 -mr-5 translate-y-2 scale-90 opacity-90"
+                      : i === 2
+                        ? "rotate-12 -ml-5 translate-y-2 scale-90 opacity-90"
+                        : "z-20 scale-105"
+                    : fan.length === 2
+                      ? i === 0
+                        ? "-rotate-6 -mr-2"
+                        : "rotate-6 -ml-2"
+                      : "z-20 scale-105";
               return (
                 <div
                   key={card.id}
-                  className={`rc-card relative w-28 transition-transform sm:w-32 ${tilt} ${isCenter ? "drop-shadow-[0_0_28px_rgba(255,215,94,0.45)]" : "drop-shadow-xl"}`}
-                  style={{ animationDelay: `${i * 90}ms` }}
+                  className={`rc-card relative w-24 transition-transform sm:w-28 ${tilt} ${isCenter ? "drop-shadow-[0_0_28px_rgba(255,215,94,0.45)]" : "drop-shadow-xl"}`}
+                  style={{ animationDelay: `${i * 80}ms` }}
                 >
                   <FullArtCard card={card} showDurability={false} />
                 </div>
@@ -119,9 +133,9 @@ function AceCardsPromptModal({
           <p className="text-xs font-black uppercase tracking-[0.28em]" style={{ color: GOLD_GLOW }}>
             ⭐ New · Ace Cards Showcase
           </p>
-          <h2 className="text-2xl font-black sm:text-3xl">Show off your top 3 cars!</h2>
+          <h2 className="text-2xl font-black sm:text-3xl">Show off your top 4 cars!</h2>
           <p className="mx-auto max-w-sm text-sm text-zinc-300">
-            Pick your 3 favourite car cards to feature at the top of My Deck and on your Hall of Fame leaderboard profile.
+            Pick your 4 favourite car cards to feature at the top of My Deck and on your Hall of Fame leaderboard profile.
           </p>
         </div>
 
@@ -132,7 +146,7 @@ function AceCardsPromptModal({
             onClick={onPick}
             className="gx-tap inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 text-sm font-black uppercase tracking-wide text-black shadow-lg shadow-amber-500/25 transition-colors hover:bg-amber-400"
           >
-            <span aria-hidden>⭐</span> Pick my 3 Ace Cards
+            <span aria-hidden>⭐</span> Pick my 4 Ace Cards
           </button>
           <button
             type="button"
@@ -244,7 +258,7 @@ export function AceCardsShowcase({
     });
   }
 
-  const slots = [0, 1, 2];
+  const slots = [0, 1, 2, 3];
 
   return (
     <section
@@ -259,7 +273,7 @@ export function AceCardsShowcase({
           <p className="truncate text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
             {aces.length > 0
               ? "Showcased on your Hall of Fame profile"
-              : "Pick your top 3 cars to show on the leaderboard"}
+              : "Pick your top 4 cars to show on the leaderboard"}
           </p>
         </div>
         {carCards.length > 0 && (
@@ -268,12 +282,12 @@ export function AceCardsShowcase({
             onClick={openPicker}
             className="gx-tap inline-flex min-h-9 shrink-0 items-center rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-black text-amber-600 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
           >
-            {aces.length > 0 ? "Edit" : "Choose 3"}
+            {aces.length > 0 ? "Edit" : "Choose 4"}
           </button>
         )}
       </div>
 
-      <div className="mt-3 flex items-center justify-center gap-2.5 sm:justify-start sm:gap-3">
+      <div className="mt-3 grid grid-cols-4 gap-2 sm:gap-2.5">
         {slots.map((idx) => {
           const card = aces[idx];
           if (card) {
@@ -283,7 +297,7 @@ export function AceCardsShowcase({
                 type="button"
                 onClick={() => setZoomed(card)}
                 aria-label={`${card.name}, ${rarityLabel(card.tier)}. View larger`}
-                className="gx-tap group relative w-[5.25rem] shrink-0 rounded-xl transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:w-24"
+                className="gx-tap group relative block w-full rounded-xl transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 <FullArtCard card={card} showDurability={false} className="drop-shadow-md" />
               </button>
@@ -296,7 +310,7 @@ export function AceCardsShowcase({
               onClick={carCards.length > 0 ? openPicker : undefined}
               disabled={carCards.length === 0}
               aria-label={`Choose Ace card slot ${idx + 1}`}
-              className="gx-tap flex aspect-[63/88] w-[5.25rem] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 text-zinc-400 transition-colors hover:border-amber-500/60 hover:text-amber-500 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-500 sm:w-24"
+              className="gx-tap flex aspect-[63/88] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 text-zinc-400 transition-colors hover:border-amber-500/60 hover:text-amber-500 disabled:cursor-default disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-500"
             >
               <span aria-hidden className="text-lg font-black leading-none">
                 +
@@ -309,7 +323,7 @@ export function AceCardsShowcase({
 
       {pickerOpen && (
         <BottomSheet
-          title="Choose your 3 Ace Cards"
+          title="Choose your 4 Ace Cards"
           subtitle={`Selected ${draft.length} of ${MAX_ACES} · Shown when members tap you on the leaderboard`}
           size="lg"
           onClose={() => !saving && setPickerOpen(false)}
@@ -422,9 +436,9 @@ export function MemberAceCardsStrip({
     return (
       <div className="space-y-2" role="status" aria-label={`Loading ${driverName}'s Ace cards`}>
         <p className="text-[11px] font-black uppercase tracking-wider text-amber-500">⭐ Ace Cards</p>
-        <div className="flex gap-2.5">
-          {[0, 1, 2].map((i) => (
-            <Shimmer key={i} className="aspect-[63/88] w-[5.25rem] rounded-xl sm:w-24" />
+        <div className="grid grid-cols-4 gap-2 sm:max-w-md sm:gap-2.5">
+          {[0, 1, 2, 3].map((i) => (
+            <Shimmer key={i} className="aspect-[63/88] w-full rounded-xl" />
           ))}
         </div>
       </div>
@@ -436,14 +450,14 @@ export function MemberAceCardsStrip({
   return (
     <div className="space-y-2">
       <p className="text-[11px] font-black uppercase tracking-wider text-amber-500">⭐ {driverName}&apos;s Ace Cards</p>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="grid grid-cols-4 gap-2 sm:max-w-md sm:gap-2.5">
         {cards.map((card) => (
           <button
             key={card.id}
             type="button"
             onClick={() => setZoomed(card)}
             aria-label={`${card.name}, ${rarityLabel(card.tier)}. View larger`}
-            className="gx-tap w-[5.25rem] shrink-0 rounded-xl transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:w-24"
+            className="gx-tap block w-full rounded-xl transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
           >
             <FullArtCard card={card} showDurability={false} className="drop-shadow-md" />
           </button>

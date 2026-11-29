@@ -2,8 +2,8 @@ import { cardKind, type MemberCard, type StoredMemberCard } from "@/lib/card-rol
 import { memberCardKey, parseStoredCard } from "@/lib/member-card-store";
 import { redis } from "@/lib/redis";
 
-/** How many Ace cards a member can showcase on their Home page and Leaderboard profile. */
-export const MAX_ACE_CARDS = 3;
+/** How many Ace cards a member can showcase on My Deck and their Leaderboard profile. */
+export const MAX_ACE_CARDS = 4;
 
 const CARD_ID_RE = /^[a-z0-9-]{4,80}$/i;
 
