@@ -34,6 +34,8 @@ export interface AlbumPack {
 /** Only the counts, for the summary on the game's Home page. */
 export interface AlbumSummary {
   packs: Array<{ packId: string; name: string; total: number; collected: number }>;
+  /** Every set card id the packs list, so the page can tell which of the member's cards belong to no pack ("Other"). */
+  ids: string[];
   total: number;
   collected: number;
 }

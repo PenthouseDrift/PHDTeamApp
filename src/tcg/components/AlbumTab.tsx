@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
-import { rarityLabel } from "@/lib/card-roll";
+import { RARITY_RANK, rarityLabel, type MemberCard } from "@/lib/card-roll";
+import { otherCollectionCards } from "@/lib/collectible-id";
 import type { FullArtCardData } from "@/lib/full-art-card";
-import { getAlbumAction } from "@/tcg/actions";
+import { carCardsFingerprint, loadAlbumData, peekAlbumData } from "@/tcg/album-cache";
 import type { AlbumCard, AlbumData, AlbumPack } from "@/tcg/album-types";
 import { CardLightbox } from "@/tcg/components/PackContentsView";
 import { CardGridSkeleton, Shimmer } from "@/tcg/ui/Shimmer";
@@ -13,7 +14,7 @@ const panel = "rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:bo
 const gridCls = "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5";
 
 /** A thin bar showing how much of something is collected. */
-function Progress({ done, total, label }: { done: number; total: number; label: string }) {
+function Progress({ done, total, label, complete }: { done: number; total: number; label: string; complete?: boolean }) {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <div
@@ -24,7 +25,7 @@ function Progress({ done, total, label }: { done: number; total: number; label: 
       aria-valuenow={done}
       className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
     >
-      <div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${pct}%` }} />
+      <div className={`h-full rounded-full transition-all ${complete ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -69,19 +70,6 @@ function Sticker({ item, onZoom }: { item: AlbumCard; onZoom: (item: AlbumCard) 
 function PackPage({ pack, onZoom }: { pack: AlbumPack; onZoom: (item: AlbumCard) => void }) {
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">{pack.name}</h3>
-          <span className="text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">
-            {pack.collected} / {pack.total}
-          </span>
-        </div>
-        <Progress done={pack.collected} total={pack.total} label={`${pack.name} collected`} />
-        {pack.collected === pack.total && (
-          <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">Complete! You have every card from this pack.</p>
-        )}
-      </div>
-
       {pack.tiers.map((t) => {
         const done = t.cards.filter((c) => c.collected).length;
         return (
@@ -119,55 +107,161 @@ function PackPage({ pack, onZoom }: { pack: AlbumPack; onZoom: (item: AlbumCard)
 
       {pack.hasDrawnCards && (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Some cards in this pack are drawn from a car when you open it. Those are one of a kind, so they are not part of the album.
+          Some cards in this pack are drawn from a car when you open it. Those are one of a kind, so they appear under Other once you have them.
         </p>
       )}
     </div>
   );
 }
 
+/** The id of the album's "Other" collection: the member's one of a kind cards that belong to no pack. */
+const OTHER_PACK_ID = "other";
+
+/** Builds the "Other" collection from the member's cards. Every card in it is owned, so it is always fully collected. */
+function buildOtherPack(cards: MemberCard[]): AlbumPack | null {
+  if (cards.length === 0) return null;
+  const byTier = new Map<AlbumPack["tiers"][number]["tier"], AlbumCard[]>();
+  for (const c of cards) {
+    const list = byTier.get(c.tier) ?? [];
+    list.push({ card: c as unknown as FullArtCardData, collected: true });
+    byTier.set(c.tier, list);
+  }
+  const tiers = [...byTier.entries()]
+    .sort((a, b) => RARITY_RANK[b[0]] - RARITY_RANK[a[0]])
+    .map(([tier, list]) => ({ tier, cards: list }));
+  return { packId: OTHER_PACK_ID, name: "Other", tiers, bonus: [], total: cards.length, collected: cards.length, hasDrawnCards: false };
+}
+
+/** One pack in the album: its own total and bar, which opens to show every card in it. */
+function PackAccordion({
+  pack,
+  open,
+  onToggle,
+  onZoom,
+}: {
+  pack: AlbumPack;
+  open: boolean;
+  onToggle: () => void;
+  onZoom: (item: AlbumCard) => void;
+}) {
+  const isOther = pack.packId === OTHER_PACK_ID;
+  const complete = !isOther && pack.total > 0 && pack.collected === pack.total;
+  const pct = pack.total > 0 ? Math.round((pack.collected / pack.total) * 100) : 0;
+  const bodyId = `album-pack-${pack.packId}`;
+  return (
+    <section id={`album-pack-section-${pack.packId}`} aria-label={`${pack.name} collection`} className="scroll-mt-20 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <h3>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          className="gx-tap flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500 dark:hover:bg-zinc-800/60 sm:p-5"
+        >
+          <span className="min-w-0 flex-1 space-y-2">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="truncate text-base font-black text-zinc-900 dark:text-zinc-100">{pack.name}</span>
+              {isOther ? (
+                <span className="shrink-0 text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                  {pack.total} card{pack.total === 1 ? "" : "s"}
+                </span>
+              ) : (
+                <span
+                  className={`shrink-0 text-sm font-bold tabular-nums ${complete ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}
+                >
+                  {complete ? "✓ Complete" : `${pack.collected} / ${pack.total}`}
+                  <span className="ml-1.5 text-xs text-zinc-400">{pct}%</span>
+                </span>
+              )}
+            </span>
+            {isOther ? (
+              <span className="block text-xs text-zinc-500 dark:text-zinc-400">One of a kind and custom cards that aren&apos;t part of a pack</span>
+            ) : (
+              <Progress done={pack.collected} total={pack.total} label={`${pack.name} collected`} complete={complete} />
+            )}
+          </span>
+          <span aria-hidden className={`shrink-0 text-zinc-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`}>
+            ▾
+          </span>
+        </button>
+      </h3>
+      {open && (
+        <div id={bodyId} className="border-t border-zinc-200 p-4 dark:border-zinc-800 sm:p-5">
+          <PackPage pack={pack} onZoom={onZoom} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 /**
- * The sticker book. Every pack has a page that lists the fixed cards it can give: the ones the member has are in colour and
+ * The sticker book. Every pack is a row with its own total that opens to list the fixed cards it can give: the ones the member has are in colour and
  * the rest are greyed out. A card stays collected even after it is sold or traded away. Loads each time the tab is opened,
  * so a card from a pack that was just opened is already filled in.
  */
-export function AlbumTab({ initialPackId = null }: { initialPackId?: string | null }) {
-  const [state, setState] = useState<{ data: AlbumData | null; error: string | null } | null>(null);
-  // Opens on this pack's page when given one (from the collections summary on Home). An unknown id falls back to the first page.
-  const [selectedId, setSelectedId] = useState<string | null>(initialPackId);
+export function AlbumTab({ initialPackId = null, cards = [] }: { initialPackId?: string | null; cards?: MemberCard[] }) {
+  const key = useMemo(() => carCardsFingerprint(cards), [cards]);
+  const [fetched, setFetched] = useState<{ key: string; attempt: number; data: AlbumData | null; error: string | null } | null>(null);
+  // Packs that are opened out. The pack tapped on Home starts open; otherwise they all start closed.
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(initialPackId ? [initialPackId] : []));
+  const togglePack = useCallback((id: string) => {
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
   const [zoomed, setZoomed] = useState<AlbumCard | null>(null);
 
   // Goes up to load the album again (the "Try again" button).
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
-    setState(null);
     setAttempt((n) => n + 1);
   }, []);
 
+  const cached = attempt === 0 ? peekAlbumData(key) : null;
+
   useEffect(() => {
+    if (attempt === 0 && peekAlbumData(key)) return;
     let cancelled = false;
-    getAlbumAction()
-      .then((res) => {
-        if (!cancelled) setState(res.success ? { data: res.data, error: null } : { data: null, error: res.error });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ data: null, error: "Could not load your album. Please try again." });
-      });
+    loadAlbumData(key, { force: attempt > 0 }).then((res) => {
+      if (!cancelled) setFetched({ key, attempt, data: res.data, error: res.error });
+    });
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [key, attempt]);
 
-  const data = state?.data ?? null;
-  const pack = data ? (data.packs.find((p) => p.packId === selectedId) ?? data.packs[0] ?? null) : null;
+  const state = cached ?? (fetched && fetched.key === key && fetched.attempt === attempt ? { data: fetched.data, error: fetched.error } : null);
+
+  const loaded = state?.data ?? null;
+  // Adds the "Other" collection (cards that belong to no pack) after the packs, and counts its cards in the totals.
+  const data = useMemo<AlbumData | null>(() => {
+    if (!loaded) return null;
+    const albumIds = new Set<string>();
+    for (const p of loaded.packs) {
+      for (const t of p.tiers) for (const c of t.cards) if (c.card.id) albumIds.add(c.card.id);
+      for (const c of p.bonus) if (c.card.id) albumIds.add(c.card.id);
+    }
+    const other = buildOtherPack(otherCollectionCards(cards, albumIds));
+    if (!other) return loaded;
+    return { packs: [...loaded.packs, other], total: loaded.total + other.total, collected: loaded.collected + other.collected };
+  }, [loaded, cards]);
+
+  // Once loaded, bring the pack tapped on Home into view.
+  useEffect(() => {
+    if (!data || !initialPackId) return;
+    document.getElementById(`album-pack-section-${initialPackId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [data, initialPackId]);
   const closeZoom = useCallback(() => setZoomed(null), []);
 
   return (
     <div className="space-y-4">
-      <section className={panel} aria-label="Album progress">
+      <section className={panel} aria-label="My Collection progress">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Album</h2>
+            <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100">My Collection</h2>
             <p className="text-sm text-zinc-500 dark:text-zinc-400">Collect every card from every pack. Cards you have not found yet are greyed out.</p>
           </div>
           {data && (
@@ -188,9 +282,9 @@ export function AlbumTab({ initialPackId = null }: { initialPackId?: string | nu
       </section>
 
       {!state && (
-        <section className={`${panel} space-y-4`} aria-label="Loading your album">
+        <section className={`${panel} space-y-4`} aria-label="Loading your collection">
           <Shimmer className="h-4 w-1/2" />
-          <CardGridSkeleton count={5} className={gridCls} label="Loading your album" />
+          <CardGridSkeleton count={5} className={gridCls} label="Loading your collection" />
         </section>
       )}
 
@@ -215,39 +309,12 @@ export function AlbumTab({ initialPackId = null }: { initialPackId?: string | nu
         </p>
       )}
 
-      {data && pack && (
-        <>
-          {data.packs.length > 1 && (
-            <div role="radiogroup" aria-label="Choose a pack" className="flex flex-wrap gap-2">
-              {data.packs.map((p) => {
-                const active = p.packId === pack.packId;
-                return (
-                  <button
-                    key={p.packId}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setSelectedId(p.packId)}
-                    className={`gx-tap inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-black transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/70 ${
-                      active
-                        ? "border-amber-500 bg-amber-500 text-black"
-                        : "border-zinc-300 bg-white text-zinc-800 hover:border-amber-500 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
-                    }`}
-                  >
-                    <span>{p.name}</span>
-                    <span className={`text-xs font-bold tabular-nums ${active ? "text-black/70" : "text-zinc-500 dark:text-zinc-400"}`}>
-                      {p.collected}/{p.total}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <section className={panel} aria-label={`${pack.name} album page`}>
-            <PackPage pack={pack} onZoom={setZoomed} />
-          </section>
-        </>
+      {data && data.packs.length > 0 && (
+        <div className="space-y-3">
+          {data.packs.map((p) => (
+            <PackAccordion key={p.packId} pack={p} open={openIds.has(p.packId)} onToggle={() => togglePack(p.packId)} onZoom={setZoomed} />
+          ))}
+        </div>
       )}
 
       {zoomed && <CardLightbox card={zoomed.card as FullArtCardData} locked={!zoomed.collected} onClose={closeZoom} />}

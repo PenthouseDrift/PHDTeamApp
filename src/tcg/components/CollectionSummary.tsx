@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getAlbumSummaryAction } from "@/tcg/actions";
+import { useEffect, useMemo, useState } from "react";
+import { cardKind, type MemberCard } from "@/lib/card-roll";
+import { otherCollectionCards } from "@/lib/collectible-id";
+import { carCardsFingerprint, loadAlbumSummary, peekAlbumSummary } from "@/tcg/album-cache";
 import type { AlbumSummary } from "@/tcg/album-types";
 import { Shimmer } from "@/tcg/ui/Shimmer";
 
-const sectionTitle = "text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-zinc-100";
-const linkBtn =
-  "gx-tap inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-xs font-black text-amber-600 hover:bg-amber-500/10 dark:text-amber-400";
 
 function Bar({ done, total, label, complete }: { done: number; total: number; label: string; complete?: boolean }) {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -26,95 +25,87 @@ function Bar({ done, total, label, complete }: { done: number; total: number; la
 }
 
 /**
- * A summary of the member's collections for the game's Home page: how much of the album they have in all, and how far
- * through each pack. Tapping a pack opens its page in the album. It only shows once the counts have loaded, and says nothing
- * at all if they can't be loaded or no pack has cards to collect, so it never leaves a gap or an error on the Home page.
+ * Loads the member's album counts once and caches them for as long as their car cards stay the same.
+ * Navigating between tabs costs 0 requests; opening a pack, trading, gifting, or selling a car card triggers a fresh read.
  */
-export function CollectionSummary({ onOpenAlbum }: { onOpenAlbum: (packId?: string) => void }) {
-  const [state, setState] = useState<{ summary: AlbumSummary | null } | null>(null);
+export function useAlbumSummary(cards: MemberCard[]) {
+  const key = useMemo(() => carCardsFingerprint(cards), [cards]);
+  const cached = peekAlbumSummary(key);
+  const [fetched, setFetched] = useState<{ key: string; summary: AlbumSummary | null } | null>(null);
 
   useEffect(() => {
+    if (peekAlbumSummary(key)) return;
     let cancelled = false;
-    getAlbumSummaryAction()
-      .then((res) => {
-        if (!cancelled) setState({ summary: res.success ? res.data : null });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ summary: null });
-      });
+    loadAlbumSummary(key).then((summary) => {
+      if (!cancelled) setFetched({ key, summary });
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [key]);
 
-  if (state && (!state.summary || state.summary.packs.length === 0)) return null;
+  if (cached) return cached;
+  return fetched?.key === key ? { summary: fetched.summary } : null;
+}
+
+/**
+ * The top of the game's Home page: one bar for the whole album and how many cards the member owns in all.
+ * Tapping it opens the album. Hidden if the counts can't be loaded.
+ */
+export function CollectionTotal({
+  state,
+  cards,
+  onOpenAlbum,
+}: {
+  state: { summary: AlbumSummary | null } | null;
+  /** The member's cards. */
+  cards: MemberCard[];
+  onOpenAlbum: (packId?: string) => void;
+}) {
   const summary = state?.summary ?? null;
+  // Every car card the member owns, duplicates included (no Crew, Repair Kit or other game cards).
+  const totalCards = useMemo(() => cards.filter((c) => !c.archived && cardKind(c) === "car").length, [cards]);
+  // One of a kind cards that belong to no pack: the album's "Other" collection. Owned, so each counts as collected.
+  const otherCount = useMemo(() => (summary ? otherCollectionCards(cards, new Set(summary.ids)).length : 0), [cards, summary]);
+  if (state && (!summary || summary.total + otherCount === 0)) return null;
+  const total = (summary?.total ?? 0) + otherCount;
+  const collected = (summary?.collected ?? 0) + otherCount;
+  const pct = total > 0 ? Math.round((collected / total) * 100) : 0;
+  const complete = !!summary && collected === total;
 
   return (
-    <section aria-label="Your collections" className="gx-fade-up space-y-2.5" style={{ animationDelay: "90ms" }}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className={sectionTitle}>Your collections</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Find every card in every pack</p>
-        </div>
-        <button type="button" onClick={() => onOpenAlbum()} className={linkBtn}>
-          Open album →
-        </button>
-      </div>
-
-      <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+    <section aria-label="Collection total" className="gx-fade-up">
+      <button
+        type="button"
+        onClick={() => onOpenAlbum()}
+        className="gx-tap block w-full rounded-2xl border border-zinc-200 bg-white p-4 text-left shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-zinc-800 dark:bg-zinc-900"
+      >
         {!summary ? (
-          <div className="space-y-3" role="status" aria-label="Loading your collections">
-            <Shimmer className="h-6 w-1/3" />
+          <span className="block space-y-3" role="status" aria-label="Loading your collection">
+            <Shimmer className="h-6 w-1/2" />
             <Shimmer className="h-2 w-full" />
-            <Shimmer className="h-10 w-full" />
-          </div>
+          </span>
         ) : (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200">Cards collected</span>
-                <span className="text-xl font-black tabular-nums text-amber-600 dark:text-amber-400">
-                  {summary.collected}
-                  <span className="text-sm text-zinc-400"> / {summary.total}</span>
+          <span className="block space-y-2.5">
+            <span className="flex items-end justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Collection</span>
+                <span className="block text-2xl font-black tabular-nums text-amber-600 dark:text-amber-400">
+                  {pct}%
+                  <span className="ml-1.5 text-sm font-bold text-zinc-400">
+                    {collected} / {total}
+                  </span>
                 </span>
-              </div>
-              <Bar done={summary.collected} total={summary.total} label="All cards collected" complete={summary.collected === summary.total} />
-            </div>
-
-            <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-              {summary.packs.map((p) => {
-                const complete = p.total > 0 && p.collected === p.total;
-                return (
-                  <li key={p.packId}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenAlbum(p.packId)}
-                      aria-label={`${p.name}: ${p.collected} of ${p.total} collected${complete ? ", complete" : ""}. Open in the album`}
-                      className="gx-tap flex min-h-12 w-full items-center gap-3 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                    >
-                      <span className="min-w-0 flex-1 space-y-1.5">
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">{p.name}</span>
-                          <span
-                            className={`shrink-0 text-xs font-bold tabular-nums ${complete ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"}`}
-                          >
-                            {complete ? "✓ Complete" : `${p.collected} / ${p.total}`}
-                          </span>
-                        </span>
-                        <Bar done={p.collected} total={p.total} label={`${p.name} collected`} complete={complete} />
-                      </span>
-                      <span aria-hidden className="text-zinc-400">
-                        →
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Cards collected</span>
+                <span className="block text-2xl font-black tabular-nums text-zinc-900 dark:text-zinc-100">{totalCards.toLocaleString()}</span>
+              </span>
+            </span>
+            <Bar done={collected} total={total} label="Collection complete" complete={complete} />
+          </span>
         )}
-      </div>
+      </button>
     </section>
   );
 }

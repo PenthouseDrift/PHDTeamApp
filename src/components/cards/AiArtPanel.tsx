@@ -107,11 +107,10 @@ function SavedPromptsBar({
             return (
               <div
                 key={p.id}
-                className={`group inline-flex items-center rounded-lg border text-xs transition-all ${
-                  isSelected
+                className={`group inline-flex items-center rounded-lg border text-xs transition-all ${isSelected
                     ? "border-amber-500 bg-amber-500 text-black font-black shadow-sm"
                     : "border-zinc-300 bg-white text-zinc-800 hover:border-amber-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                }`}
+                  }`}
               >
                 <button
                   type="button"
@@ -128,9 +127,8 @@ function SavedPromptsBar({
                     onDeletePrompt(p.id, p.title);
                   }}
                   title={`Delete "${p.title}"`}
-                  className={`px-1.5 py-1 text-[11px] opacity-60 hover:opacity-100 hover:text-red-600 ${
-                    isSelected ? "text-black" : "text-zinc-400"
-                  }`}
+                  className={`px-1.5 py-1 text-[11px] opacity-60 hover:opacity-100 hover:text-red-600 ${isSelected ? "text-black" : "text-zinc-400"
+                    }`}
                 >
                   ×
                 </button>
@@ -214,7 +212,7 @@ export function AiArtPanel({
           setSavedPrompts(parsed);
         }
       }
-    } catch {}
+    } catch { }
 
     listAdminCustomPrompts()
       .then((prompts) => {
@@ -222,7 +220,7 @@ export function AiArtPanel({
           setSavedPrompts(prompts);
           try {
             localStorage.setItem("admin-custom-prompts", JSON.stringify(prompts));
-          } catch {}
+          } catch { }
         }
       })
       .catch((err) => {
@@ -282,7 +280,7 @@ export function AiArtPanel({
           const next = [res.data, ...prev.filter((p) => p.id !== res.data.id)];
           try {
             localStorage.setItem("admin-custom-prompts", JSON.stringify(next));
-          } catch {}
+          } catch { }
           return next;
         });
         setActiveSavedPromptId(res.data.id);
@@ -308,7 +306,7 @@ export function AiArtPanel({
           const next = prev.filter((p) => p.id !== id);
           try {
             localStorage.setItem("admin-custom-prompts", JSON.stringify(next));
-          } catch {}
+          } catch { }
           return next;
         });
         if (activeSavedPromptId === id) {
@@ -519,148 +517,148 @@ export function AiArtPanel({
         </div>
       ) : (
         <>
-      <div className="space-y-2">
-        <p className={label}>2. Pick a style</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Art style prompts">
-          {presets.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={presetId === p.id}
-              onClick={() => {
-                setPrompt(applyArtOptions(p.prompt, time, style));
-                setPresetId(p.id);
-                setActiveSavedPromptId(null);
-              }}
-              className={`min-h-12 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold text-zinc-800 dark:text-zinc-100 ${chip(presetId === p.id)}`}
-            >
-              {p.label}
-              <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                {p.id === suggestedPresetId ? `${p.hint} · matches card` : p.hint}
-              </span>
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={presetId === null && !activeSavedPromptId}
-            onClick={() => {
-              setPrompt(applyArtOptions("", time, style));
-              setPresetId(null);
-              setActiveSavedPromptId(null);
-            }}
-            className={`min-h-12 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold text-zinc-800 dark:text-zinc-100 ${chip(presetId === null && !activeSavedPromptId)}`}
-          >
-            Custom
-            <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">Write your own</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Saved Custom Prompts Bar in Original Mode */}
-      <SavedPromptsBar
-        savedPrompts={savedPrompts}
-        activeSavedPromptId={activeSavedPromptId}
-        onSelectPrompt={applySavedPrompt}
-        onDeletePrompt={handleDeletePrompt}
-        onOpenSaveModal={() => {
-          const active = savedPrompts.find((p) => p.id === activeSavedPromptId);
-          setSavingTitle(active ? active.title : "");
-          setUpdateExisting(Boolean(active));
-          setIsSaveModalOpen(true);
-        }}
-        onClearActive={clearActiveSavedPrompt}
-        isAuto={false}
-      />
-
-      <div className="space-y-3">
-        <p className={label}>Options (added to the end of the prompt)</p>
-        {(
-          [
-            ["time", "Time of day", ART_TIMES, time, setTime],
-            ["style", "Art style", ART_STYLES, style, setStyle],
-          ] as const
-        ).map(([group, title, options, current, setCurrent]) => (
-          <div key={group} className="space-y-1.5">
-            <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{title}</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label={title}>
-              {options.map((o) => {
-                const active = current === o.id;
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      // Click again to clear the option.
-                      const next = active ? null : o.id;
-                      setCurrent(next);
-                      setPrompt((p) =>
-                        applyArtOptions(p, group === "time" ? next : time, group === "style" ? next : style)
-                      );
-                    }}
-                    className={`min-h-11 rounded-full border-2 px-4 text-sm font-bold text-zinc-800 dark:text-zinc-100 ${chip(active)}`}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
+          <div className="space-y-2">
+            <p className={label}>2. Pick a style</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Art style prompts">
+              {presets.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={presetId === p.id}
+                  onClick={() => {
+                    setPrompt(applyArtOptions(p.prompt, time, style));
+                    setPresetId(p.id);
+                    setActiveSavedPromptId(null);
+                  }}
+                  className={`min-h-12 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold text-zinc-800 dark:text-zinc-100 ${chip(presetId === p.id)}`}
+                >
+                  {p.label}
+                  <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    {p.id === suggestedPresetId ? `${p.hint} · matches card` : p.hint}
+                  </span>
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-pressed={presetId === null && !activeSavedPromptId}
+                onClick={() => {
+                  setPrompt(applyArtOptions("", time, style));
+                  setPresetId(null);
+                  setActiveSavedPromptId(null);
+                }}
+                className={`min-h-12 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold text-zinc-800 dark:text-zinc-100 ${chip(presetId === null && !activeSavedPromptId)}`}
+              >
+                Custom
+                <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">Write your own</span>
+              </button>
             </div>
           </div>
-        ))}
-      </div>
 
-      <div>
-        <label htmlFor={`${idPrefix}-art-prompt`} className={`${label} flex justify-between`}>
-          <span>3. Prompt</span>
-          <span className="font-semibold normal-case tracking-normal">
-            {prompt.length}/{ART_PROMPT_MAX}
-          </span>
-        </label>
-        <textarea
-          id={`${idPrefix}-art-prompt`}
-          className={`${input} min-h-40`}
-          rows={8}
-          value={prompt}
-          maxLength={ART_PROMPT_MAX}
-          placeholder="Describe the art, or pick a style above and tweak it. Mention the reference image so the car stays true to the photo."
-          onChange={(e) => {
-            setPrompt(e.target.value);
-            // Editing a preset's text makes it a custom prompt.
-            const p = presets.find((x) => x.id === presetId);
-            if (p && p.prompt !== stripArtOptions(e.target.value)) setPresetId(null);
-          }}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const active = savedPrompts.find((p) => p.id === activeSavedPromptId);
-                setSavingTitle(active ? active.title : "");
-                setUpdateExisting(Boolean(active));
-                setIsSaveModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 hover:underline dark:text-amber-400"
-            >
-              💾 Save this prompt as preset...
-            </button>
-            {activeSavedPromptId && (
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                (Active: {savedPrompts.find((p) => p.id === activeSavedPromptId)?.title})
-              </span>
-            )}
+          {/* Saved Custom Prompts Bar in Original Mode */}
+          <SavedPromptsBar
+            savedPrompts={savedPrompts}
+            activeSavedPromptId={activeSavedPromptId}
+            onSelectPrompt={applySavedPrompt}
+            onDeletePrompt={handleDeletePrompt}
+            onOpenSaveModal={() => {
+              const active = savedPrompts.find((p) => p.id === activeSavedPromptId);
+              setSavingTitle(active ? active.title : "");
+              setUpdateExisting(Boolean(active));
+              setIsSaveModalOpen(true);
+            }}
+            onClearActive={clearActiveSavedPrompt}
+            isAuto={false}
+          />
+
+          <div className="space-y-3">
+            <p className={label}>Options (added to the end of the prompt)</p>
+            {(
+              [
+                ["time", "Time of day", ART_TIMES, time, setTime],
+                ["style", "Art style", ART_STYLES, style, setStyle],
+              ] as const
+            ).map(([group, title, options, current, setCurrent]) => (
+              <div key={group} className="space-y-1.5">
+                <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{title}</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={title}>
+                  {options.map((o) => {
+                    const active = current === o.id;
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          // Click again to clear the option.
+                          const next = active ? null : o.id;
+                          setCurrent(next);
+                          setPrompt((p) =>
+                            applyArtOptions(p, group === "time" ? next : time, group === "style" ? next : style)
+                          );
+                        }}
+                        className={`min-h-11 rounded-full border-2 px-4 text-sm font-bold text-zinc-800 dark:text-zinc-100 ${chip(active)}`}
+                      >
+                        {o.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
-          {prompt.trim() && (
-            <button
-              type="button"
-              onClick={clearActiveSavedPrompt}
-              className="text-xs font-bold text-zinc-500 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400"
-            >
-              Clear prompt
-            </button>
-          )}
-        </div>
-      </div>
+
+          <div>
+            <label htmlFor={`${idPrefix}-art-prompt`} className={`${label} flex justify-between`}>
+              <span>3. Prompt</span>
+              <span className="font-semibold normal-case tracking-normal">
+                {prompt.length}/{ART_PROMPT_MAX}
+              </span>
+            </label>
+            <textarea
+              id={`${idPrefix}-art-prompt`}
+              className={`${input} min-h-40`}
+              rows={8}
+              value={prompt}
+              maxLength={ART_PROMPT_MAX}
+              placeholder="Describe the art, or pick a style above and tweak it. Mention the reference image so the car stays true to the photo."
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                // Editing a preset's text makes it a custom prompt.
+                const p = presets.find((x) => x.id === presetId);
+                if (p && p.prompt !== stripArtOptions(e.target.value)) setPresetId(null);
+              }}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const active = savedPrompts.find((p) => p.id === activeSavedPromptId);
+                    setSavingTitle(active ? active.title : "");
+                    setUpdateExisting(Boolean(active));
+                    setIsSaveModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 hover:underline dark:text-amber-400"
+                >
+                  💾 Save this prompt as preset...
+                </button>
+                {activeSavedPromptId && (
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    (Active: {savedPrompts.find((p) => p.id === activeSavedPromptId)?.title})
+                  </span>
+                )}
+              </div>
+              {prompt.trim() && (
+                <button
+                  type="button"
+                  onClick={clearActiveSavedPrompt}
+                  className="text-xs font-bold text-zinc-500 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400"
+                >
+                  Clear prompt
+                </button>
+              )}
+            </div>
+          </div>
 
         </>
       )}
@@ -668,11 +666,10 @@ export function AiArtPanel({
       {promptFeedback && (
         <p
           role={promptFeedback.error ? "alert" : "status"}
-          className={`rounded-lg border p-2.5 text-sm font-bold ${
-            promptFeedback.error
+          className={`rounded-lg border p-2.5 text-sm font-bold ${promptFeedback.error
               ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
               : "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-          }`}
+            }`}
         >
           {promptFeedback.text}
         </p>
@@ -681,11 +678,10 @@ export function AiArtPanel({
       {message && (
         <p
           role={message.error ? "alert" : "status"}
-          className={`rounded-lg border p-2.5 text-sm font-bold ${
-            message.error
+          className={`rounded-lg border p-2.5 text-sm font-bold ${message.error
               ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
               : "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-          }`}
+            }`}
         >
           {message.text}
         </p>
@@ -731,9 +727,8 @@ export function AiArtPanel({
                         : `Use generated image ${gallery.length - i} as the card image`
                     }
                     onClick={() => onUseImage(url)}
-                    className={`relative block ${thumbClass} w-full overflow-hidden rounded-lg border-2 ${
-                      active ? "border-amber-500" : "border-transparent hover:border-zinc-300 dark:hover:border-zinc-600"
-                    }`}
+                    className={`relative block ${thumbClass} w-full overflow-hidden rounded-lg border-2 ${active ? "border-amber-500" : "border-transparent hover:border-zinc-300 dark:hover:border-zinc-600"
+                      }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" />

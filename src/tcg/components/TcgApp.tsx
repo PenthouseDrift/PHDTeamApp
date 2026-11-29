@@ -22,8 +22,11 @@ import type {
 import { loadClashOpponentAction } from "@/tcg/clash";
 import { DriftClashArena } from "./DriftClashArena";
 import { GameBottomNav, type GameNavItem } from "./GameBottomNav";
-import { PlayBanner, PlayHub, type PlayMode } from "./PlayHub";
+import { PlayHub, type PlayMode } from "./PlayHub";
 import { TcgHome } from "./TcgHome";
+import { AlbumLinkCard } from "./AlbumLinkCard";
+import { AceCardsShowcase } from "./AceCardsShowcase";
+import { ShopHub } from "./ShopHub";
 import { DriftClashLeaderboard } from "./DriftClashLeaderboard";
 import { TcgMarketplace } from "./TcgMarketplace";
 import { TcgPackStore } from "./TcgPackStore";
@@ -49,7 +52,7 @@ const BattlePassTab = dynamic(() => import("@/tcg/battle-pass/components/BattleP
 // The Album (sticker book) is loaded the same way.
 const AlbumTab = dynamic(() => import("@/tcg/components/AlbumTab").then((m) => m.AlbumTab), {
   ssr: false,
-  loading: () => <TabSkeleton label="Loading your album" />,
+  loading: () => <TabSkeleton label="Loading your collection" />,
 });
 
 // Drift Campaign is loaded the same way.
@@ -58,7 +61,7 @@ const CampaignTab = dynamic(() => import("@/tcg/campaign/components/CampaignTab"
   loading: () => <TabSkeleton label="Loading Drift Tournaments" />,
 });
 
-/** The sections opened from the Play page. The Play entry in the navigation stays selected while one of these is open. */
+/** The sections opened from the Home page's Play banner. The Home entry in the navigation stays selected while one of these is open. */
 const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "campaign"];
 
 const TABS: Array<{
@@ -82,20 +85,6 @@ const TABS: Array<{
     icon: "🏁",
     badge: ({ dailyWinAvailable }) => (dailyWinAvailable ? `+${DAILY_CLASH_WIN_REWARD_PCREDITS}P` : null),
   },
-  // One entry for every game mode (Tandem Clash, challenges, Campaign). They are opened from the Play page.
-  {
-    id: "play",
-    label: "Play",
-    shortLabel: "Play",
-    icon: "🎮",
-  },
-  {
-    id: "battle-pass",
-    label: "Battle Pass",
-    shortLabel: "Pass",
-    icon: "🎖️",
-    badge: ({ battlePassReady }) => (battlePassReady > 0 ? `🎁 ${battlePassReady}` : null),
-  },
   {
     id: "collection",
     label: "My Deck",
@@ -103,30 +92,19 @@ const TABS: Array<{
     icon: "🃏",
     badge: ({ cards }) => String(cards),
   },
+  // Links to the Pack Store and the P-Credits shop.
   {
-    id: "album",
-    label: "Album",
-    shortLabel: "Album",
-    icon: "📖",
-  },
-  {
-    id: "store",
-    label: "Pack Store",
-    shortLabel: "Packs",
-    icon: "🎁",
+    id: "shop",
+    label: "Store",
+    shortLabel: "Store",
+    icon: "🛍️",
   },
   {
     id: "marketplace",
-    label: "Marketplace",
-    shortLabel: "Market",
+    label: "Trade",
+    shortLabel: "Trade",
     icon: "🏷️",
     badge: ({ listings }) => (listings > 0 ? String(listings) : null),
-  },
-  {
-    id: "p-credits",
-    label: "P-Credits",
-    shortLabel: "P-Credits",
-    icon: "🪙",
   },
   {
     id: "leaderboard",
@@ -163,6 +141,7 @@ export function TcgApp({
   battlePassOpen = false,
   initialBattlePass = null,
   initialXpGift = null,
+  initialAceCardIds = [],
 }: {
   userId: string;
   isAdmin?: boolean;
@@ -197,6 +176,8 @@ export function TcgApp({
   initialBattlePass?: BattlePassView | null;
   /** The free XP gift settings and where this driver's gifts are paid up to. Null while the gifts are off. */
   initialXpGift?: XpGiftView | null;
+  /** Up to 3 car card IDs showcased on Home and on the Hall of Fame leaderboard. */
+  initialAceCardIds?: string[];
 }) {
   const [tab, setTab] = useState<TcgTab>(initialTab);
   const [cards, setCards] = useState<MemberCard[]>(initialCards);
@@ -210,6 +191,7 @@ export function TcgApp({
   // top (see `battlePass` below), so the bar on the HUD moves as you play. The Battle Pass tab refreshes the loaded copy.
   const [bp, setBp] = useState<{ view: BattlePassView | null; base: number }>({ view: initialBattlePass, base: initialClashStats.gameXp });
   const [xpGift, setXpGift] = useState<XpGiftView | null>(initialXpGift);
+  const [aceCardIds, setAceCardIds] = useState<string[]>(initialAceCardIds);
   const gameXpRef = useRef(initialClashStats.gameXp);
   useEffect(() => {
     gameXpRef.current = clashStats.gameXp;
@@ -291,9 +273,17 @@ export function TcgApp({
   }, []);
 
   // The same sections and badges as the header panel, for the bar fixed to the bottom of a phone screen.
-  const visibleTabs = TABS.filter((t) => t.id !== "battle-pass" || battlePassOpen);
+  // The Battle Pass is opened from its strip on the top bar, so it has no entry here.
+  const visibleTabs = TABS;
   const view: TcgTab = tab;
-  const navActive: TcgTab = PLAY_SECTIONS.includes(view) ? "play" : view;
+  // Sections opened from another page keep that page selected: Play modes from Home, My Collection from My Deck, and Pack Store / P-Credits from Store.
+  const navActive: TcgTab = PLAY_SECTIONS.includes(view)
+    ? "home"
+    : view === "album"
+      ? "collection"
+      : view === "store" || view === "p-credits"
+        ? "shop"
+        : view;
 
   // The rival for Tandem Clash is picked when that screen opens, not on every page load: picking one reads and scores a lot of
   // cards. It is dropped on leaving, so each visit gets a fresh rival.
@@ -342,7 +332,7 @@ export function TcgApp({
         hasEarlyAccess,
         battlePassReady,
       }) ?? null,
-    urgent: (t.id === "home" && !clashStats.dailyWinClaimed) || (t.id === "battle-pass" && battlePassReady > 0),
+    urgent: t.id === "home" && !clashStats.dailyWinClaimed,
   }));
 
   return (
@@ -479,7 +469,7 @@ export function TcgApp({
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                       active
                         ? "bg-black/20 text-black"
-                        : (t.id === "home" && !clashStats.dailyWinClaimed) || (t.id === "battle-pass" && battlePassReady > 0)
+                        : t.id === "home" && !clashStats.dailyWinClaimed
                           ? "bg-emerald-500 text-black"
                           : "bg-zinc-800 text-zinc-300"
                     }`}
@@ -492,6 +482,26 @@ export function TcgApp({
             );
           })}
         </nav>
+
+        {/* Play Now button at the bottom of the main HUD card (hidden while already on Play or in a match) */}
+        {!PLAY_SECTIONS.includes(view) && (
+          <div className="mt-2.5 lg:order-6 lg:mt-0 lg:basis-full">
+            <button
+              type="button"
+              onClick={() => selectTab("play")}
+              className="gx-tap flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 text-sm font-black uppercase tracking-wider text-black shadow-[0_0_24px_rgba(245,158,11,0.35)] transition-all hover:bg-amber-400 active:scale-[0.98]"
+            >
+              <span aria-hidden>▶</span>
+              <span>Play now</span>
+              {!clashStats.dailyWinClaimed && (
+                <span className="rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black tracking-normal">
+                  +{DAILY_CLASH_WIN_REWARD_PCREDITS}P Daily
+                </span>
+              )}
+              <span aria-hidden>→</span>
+            </button>
+          </div>
+        )}
       </header>
 
       <GameBottomNav items={navItems} active={navActive} onSelect={(id) => selectTab(id as TcgTab)} />
@@ -544,6 +554,7 @@ export function TcgApp({
           rareCards={initialRareCards}
           comingSoon={initialComingSoon}
           packCredits={packCredits}
+          cards={cards}
           onOpenChallenges={() => openPlayMode("challenges")}
           onOpenStore={(packId) => {
             selectTab("store");
@@ -557,17 +568,8 @@ export function TcgApp({
           }}
         >
           {view === "home" ? (
-            <>
-              <PlayBanner
-                onPlay={() => selectTab("play")}
-                wins={clashStats.wins}
-                losses={clashStats.losses}
-                streak={clashStats.streak}
-                dailyWinAvailable={!clashStats.dailyWinClaimed}
-              />
-              {/* The free gift lives in the Battle Pass strip as a dial. It only shows here when that strip isn't on screen. */}
-              {!battlePassStripShown && <XpGiftCard view={xpGift} xp={clashStats.gameXp} onClaimed={claimXpGift} />}
-            </>
+            /* The free gift lives in the Battle Pass strip as a dial. It only shows here when that strip isn't on screen. */
+            !battlePassStripShown ? <XpGiftCard view={xpGift} xp={clashStats.gameXp} onClaimed={claimXpGift} /> : null
           ) : !clashOpponent ? (
             opponentFailed ? (
               <div role="alert" className="space-y-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-center">
@@ -623,6 +625,15 @@ export function TcgApp({
 
       {tab === "collection" && (
         <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 lg:items-stretch">
+            <AlbumLinkCard cards={cards} onOpenAlbum={() => selectTab("album")} />
+            <AceCardsShowcase
+              cards={cards}
+              aceCardIds={aceCardIds}
+              onChange={setAceCardIds}
+              suppressPrompt={reveal.length > 0}
+            />
+          </div>
           <CardCollection
             initialCards={cards}
             credits={packCredits}
@@ -644,6 +655,16 @@ export function TcgApp({
             }}
           />
         </div>
+      )}
+
+      {tab === "shop" && (
+        <ShopHub
+          pCredits={pCredits}
+          packCredits={packCredits}
+          packsOnSale={initialCustomPacks.length + (initialStandardPackEnabled ? 1 : 0)}
+          onOpenPacks={() => selectTab("store")}
+          onOpenPCredits={() => selectTab("p-credits")}
+        />
       )}
 
       {tab === "store" && (
@@ -728,7 +749,7 @@ export function TcgApp({
         />
       )}
 
-      {tab === "album" && <AlbumTab initialPackId={albumPackId} />}
+      {tab === "album" && <AlbumTab initialPackId={albumPackId} cards={cards} />}
 
       {tab === "battle-pass" && battlePassOpen && (
         <BattlePassTab

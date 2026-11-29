@@ -74,6 +74,9 @@ import type { ClashGameCardsConfig } from "@/tcg/storage";
 import type { ClashOpponent, ClashPlayerStats } from "@/tcg/types";
 import { ClashHowToPlayModal, type HowToPlayTab } from "./ClashHowToPlayModal";
 import { ClashChallengesView } from "./ClashChallengesView";
+import { TrackConditionsSummary } from "./TrackConditionsSummary";
+import { CrewEffectsSummary } from "./CrewEffectsSummary";
+import { PCreditsGiftReveal } from "./PCreditsGiftReveal";
 import type { ArenaCampaignHook } from "@/tcg/campaign/types";
 import {
   CASUAL_AI_SKILL,
@@ -1292,7 +1295,6 @@ export function DriftClashArena({
   // Which of the three lineup cars is in front on the loadout screen
   const [lineupCarFocus, setLineupCarFocus] = useState<0 | 1 | 2>(0);
   const [lineupCrewFocus, setLineupCrewFocus] = useState<0 | 1 | 2>(0);
-  const [crewDetailsOpen, setCrewDetailsOpen] = useState(false);
 
   // Sub-stage 3 animation flags
   const [debuffRevealed, setDebuffRevealed] = useState(false);
@@ -1339,6 +1341,11 @@ export function DriftClashArena({
     streakBonusGranted: number;
     /** The Drift XP this game paid, once the server has it. */
     xp: GameXpBreakdown | null;
+  } | null>(null);
+  const [rewardGiftReveal, setRewardGiftReveal] = useState<{
+    amount: number;
+    eyebrow: string;
+    subtitle: string;
   } | null>(null);
 
   const [, startTransition] = useTransition();
@@ -2438,6 +2445,13 @@ export function DriftClashArena({
         if (res.data.challengeCompleted) {
           setCompletedChallengeIds((prev) => (prev.includes(challenge.id) ? prev : [...prev, challenge.id]));
         }
+        if (res.data.rewardGranted > 0) {
+          setRewardGiftReveal({
+            amount: res.data.rewardGranted,
+            eyebrow: res.data.challengeCompleted ? "Challenge reward" : "Daily win reward",
+            subtitle: res.data.challengeCompleted ? challenge.title : "First win of the day",
+          });
+        }
         setPitReport(res.data.faultEvents ?? []);
         setInternalPCredits(res.data.pCredits);
         onPCreditsChange?.(res.data.pCredits);
@@ -2466,6 +2480,24 @@ export function DriftClashArena({
           streakBonusGranted: res.data.streakBonusGranted,
           xp: res.data.xp,
         });
+        const totalWinReward = res.data.rewardGranted + res.data.streakBonusGranted;
+        if (totalWinReward > 0) {
+          setRewardGiftReveal({
+            amount: totalWinReward,
+            eyebrow:
+              res.data.rewardGranted > 0 && res.data.streakBonusGranted > 0
+                ? "Daily win + streak"
+                : res.data.rewardGranted > 0
+                  ? "Daily win reward"
+                  : "Win streak bonus",
+            subtitle:
+              res.data.rewardGranted > 0 && res.data.streakBonusGranted > 0
+                ? "First win of the day & win streak bonus"
+                : res.data.rewardGranted > 0
+                  ? "First win of the day"
+                  : "Win streak milestone reached",
+          });
+        }
         setPitReport(res.data.faultEvents ?? []);
         setInternalPCredits(res.data.pCredits);
         onPCreditsChange?.(res.data.pCredits);
@@ -2759,16 +2791,6 @@ export function DriftClashArena({
         </p>
       ) : arenaLobbyTab === "challenges" ? (
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-2">
-            <button
-              type="button"
-              onClick={() => setArenaLobbyTab("quick")}
-              className="gx-tap inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-black uppercase tracking-wider text-zinc-300 transition-colors hover:bg-zinc-900 hover:text-white"
-            >
-              <span aria-hidden>←</span> Back
-            </button>
-            <span className="pr-2 text-xs font-black uppercase tracking-wider text-purple-300">🏆 Challenges</span>
-          </div>
           <ClashChallengesView
             userCards={localCards}
             pCredits={internalPCredits}
@@ -3919,28 +3941,10 @@ export function DriftClashArena({
                                   {fLoaner && <span className="shrink-0 rounded-lg bg-amber-500/20 px-2 py-1 text-xs font-black text-amber-300">LOANER</span>}
                                 </div>
 
-                                <div className="rounded-xl border border-zinc-800 bg-black/30">
-                                  <button
-                                    type="button"
-                                    onClick={() => setCrewDetailsOpen((o) => !o)}
-                                    aria-expanded={crewDetailsOpen}
-                                    className="gx-tap flex min-h-11 w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left"
-                                  >
-                                    <span className="text-xs font-black leading-snug text-cyan-300">
-                                      <span aria-hidden>⚡ </span>
-                                      {fCrew.ability || fCrew.effect}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-1 pt-0.5 text-[11px] font-bold text-zinc-500">
-                                      {crewDetailsOpen ? "Less" : "More"}
-                                      <span aria-hidden className={`inline-block transition-transform ${crewDetailsOpen ? "rotate-180" : ""}`}>
-                                        ▾
-                                      </span>
-                                    </span>
-                                  </button>
-                                  {crewDetailsOpen && (
-                                    <p className="border-t border-zinc-800 px-2.5 py-2 text-xs font-semibold leading-snug text-zinc-300">{fCrew.effect}</p>
-                                  )}
-                                </div>
+                                <CrewEffectsSummary
+                                  def={resolveCrewDef(fCrew)}
+                                  fallbackText={fCrew.effect || fCrew.ability}
+                                />
 
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
@@ -4017,7 +4021,7 @@ export function DriftClashArena({
                             {activeTrackDef.icon} {activeTrackDef.name}
                           </h3>
                           <p className="text-xs font-bold text-zinc-400">
-                            {activeTrackDef.region} · {activeTrackDef.ability}
+                            {activeTrackDef.region}
                           </p>
                         </div>
 
@@ -4033,23 +4037,8 @@ export function DriftClashArena({
                             <FullArtCard card={activeTrackCard} className="drop-shadow-xl" />
                           </button>
 
-                          <div className="min-w-0 space-y-2 sm:space-y-3">
-                            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/30 p-2.5 sm:p-3">
-                              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 sm:text-[10px]">
-                                🇬🇧 Track Buff · Match Roll
-                              </span>
-                              <p className="mt-1 text-sm font-black leading-snug text-emerald-200 sm:mt-0.5 sm:text-xs">
-                                {activeTrackDef.buffLabel}
-                              </p>
-                            </div>
-                            <div className="rounded-2xl border border-rose-500/30 bg-rose-950/30 p-2.5 sm:p-3">
-                              <span className="text-[11px] font-black uppercase tracking-wider text-rose-400 sm:text-[10px]">
-                                ⚠️ Track Hazard Debuff · Match Roll
-                              </span>
-                              <p className="mt-1 text-sm font-black leading-snug text-rose-200 sm:mt-0.5 sm:text-xs">
-                                {activeTrackDef.debuffLabel}
-                              </p>
-                            </div>
+                          <div className="min-w-0 space-y-2 sm:space-y-2.5">
+                            <TrackConditionsSummary track={activeTrackDef} />
                             <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-2.5 sm:p-3">
                               <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
                                 🕵️ Rival Challenger Ready
@@ -6657,6 +6646,15 @@ export function DriftClashArena({
           setShowCatalogModal(category);
         }}
       />
+
+      {rewardGiftReveal && (
+        <PCreditsGiftReveal
+          amount={rewardGiftReveal.amount}
+          eyebrow={rewardGiftReveal.eyebrow}
+          subtitle={rewardGiftReveal.subtitle}
+          onClose={() => setRewardGiftReveal(null)}
+        />
+      )}
     </div>
   );
 }

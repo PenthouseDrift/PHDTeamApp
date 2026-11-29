@@ -12,9 +12,8 @@ import {
   updatePCreditBundlesAction,
   updateStandardPackPriceAction,
 } from "@/tcg/actions";
-import { CUSTOM_BUNDLE_ID, MAX_CUSTOM_BUNDLES, P_CREDIT_BUNDLES, getEffectivePrice, getSaleDiscountPct, isOnSale } from "@/tcg/config";
+import { P_CREDIT_BUNDLES, getEffectivePrice, getSaleDiscountPct, isOnSale } from "@/tcg/config";
 import type { PCreditBundle, TcgCustomPackWithCards, TcgPackStatus } from "@/tcg/types";
-import { MAX_CARDS_PER_PACK } from "@/lib/pack-config";
 
 const panel =
   "space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900";
@@ -33,15 +32,12 @@ export function TcgPackManagerAdmin({
   initialStandardPackSalePrice = null,
   initialPCreditBundles = P_CREDIT_BUNDLES,
   initialCustomPacks,
-  storeOnly = false,
 }: {
   savedFullArtCards: FullArtCardData[];
   initialStandardPackPrice: number;
   initialStandardPackSalePrice?: number | null;
   initialPCreditBundles?: PCreditBundle[];
   initialCustomPacks: TcgCustomPackWithCards[];
-  /** Only show the P-Credit bundle prices and the Standard Pack price. Custom packs are managed on the DriftClash Card packs page. */
-  storeOnly?: boolean;
 }) {
   // Standard Pack Pricing State
   const [standardPrice, setStandardPrice] = useState(String(initialStandardPackPrice));
@@ -167,14 +163,13 @@ export function TcgPackManagerAdmin({
 
   function updateBundleField(
     id: string,
-    field: "name" | "pCredits" | "priceGbp" | "salePriceGbp" | "badge",
+    field: "name" | "pCredits" | "priceGbp" | "salePriceGbp",
     value: string
   ) {
     setBundles((prev) =>
       prev.map((b) => {
         if (b.id !== id) return b;
         if (field === "name") return { ...b, name: value };
-        if (field === "badge") return { ...b, badge: value };
         if (field === "pCredits") return { ...b, pCredits: Math.max(1, Math.round(Number(value) || 0)) };
         if (field === "priceGbp") return { ...b, priceGbp: Number(value) || 0 };
         if (field === "salePriceGbp") {
@@ -186,18 +181,6 @@ export function TcgPackManagerAdmin({
     );
   }
 
-  const customCount = bundles.filter((b) => CUSTOM_BUNDLE_ID.test(b.id)).length;
-  /** A new bundle of the admin's own, starting from a sensible example. It is only kept once the prices are saved. */
-  function addBundle() {
-    const id = `custom_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`;
-    setBundles((prev) => [
-      ...prev,
-      { id, name: "New bundle", pCredits: 100, priceGbp: 2, salePriceGbp: null, description: "" },
-    ]);
-  }
-  function removeBundle(id: string) {
-    setBundles((prev) => prev.filter((b) => b.id !== id));
-  }
   function handleSaveBundles() {
     setMessage(null);
     startTransition(async () => {
@@ -244,11 +227,10 @@ export function TcgPackManagerAdmin({
         }));
         loadPackIntoEditor(res.data);
         setMessage({
-          text: `Saved "${res.data.name}" (${res.data.status.toUpperCase()} · ${
-            res.data.salePrice
-              ? `ON SALE ${res.data.salePrice.toLocaleString()} P (was ${res.data.price.toLocaleString()} P)`
-              : `${res.data.price.toLocaleString()} P-Credits`
-          } · ${res.data.setList.length} cards in set).`,
+          text: `Saved "${res.data.name}" (${res.data.status.toUpperCase()} · ${res.data.salePrice
+            ? `ON SALE ${res.data.salePrice.toLocaleString()} P (was ${res.data.price.toLocaleString()} P)`
+            : `${res.data.price.toLocaleString()} P-Credits`
+            } · ${res.data.setList.length} cards in set).`,
         });
       } else {
         setMessage({ text: res.error, error: true });
@@ -327,11 +309,10 @@ export function TcgPackManagerAdmin({
       {message && (
         <div
           role="status"
-          className={`rounded-2xl border p-4 text-sm font-bold ${
-            message.error
-              ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300"
-              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-          }`}
+          className={`rounded-2xl border p-4 text-sm font-bold ${message.error
+            ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300"
+            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+            }`}
         >
           {message.text}
         </div>
@@ -345,7 +326,7 @@ export function TcgPackManagerAdmin({
               P-Credits Bundles &amp; Sale Prices (£ GBP)
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Edit the P-Credits amount, regular £ price, and optional Sale £ price for each bundle in the P-Credits Shop. You can also add bundles of your own (up to {MAX_CUSTOM_BUNDLES}); the four built-in bundles can be changed but not removed.
+              Edit the P-Credits amount, regular £ price, and optional Sale £ price for each bundle in the P-Credits Shop.
             </p>
           </div>
           <button
@@ -365,11 +346,10 @@ export function TcgPackManagerAdmin({
             return (
               <div
                 key={b.id}
-                className={`space-y-3 rounded-2xl border p-4 ${
-                  onSale
-                    ? "border-rose-500/50 bg-rose-500/5"
-                    : "border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950"
-                }`}
+                className={`space-y-3 rounded-2xl border p-4 ${onSale
+                  ? "border-rose-500/50 bg-rose-500/5"
+                  : "border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950"
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <input
@@ -425,17 +405,6 @@ export function TcgPackManagerAdmin({
                   </div>
                 </div>
 
-                <div>
-                  <label className={labelCls}>Badge (optional)</label>
-                  <input
-                    type="text"
-                    maxLength={24}
-                    placeholder="e.g. Popular"
-                    value={b.badge ?? ""}
-                    onChange={(e) => updateBundleField(b.id, "badge", e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
                 {onSale && (
                   <div className="flex items-center justify-between pt-1 text-[11px]">
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">
@@ -451,24 +420,9 @@ export function TcgPackManagerAdmin({
                     </button>
                   </div>
                 )}
-                {CUSTOM_BUNDLE_ID.test(b.id) && (
-                  <div className="flex justify-end pt-1">
-                    <button type="button" onClick={() => removeBundle(b.id)} className="text-[11px] font-bold text-zinc-500 hover:text-rose-500 hover:underline">
-                      Remove this bundle
-                    </button>
-                  </div>
-                )}
               </div>
             );
           })}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={addBundle} disabled={pending || customCount >= MAX_CUSTOM_BUNDLES} className={secondaryBtn}>
-            + Add a bundle
-          </button>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {customCount} of {MAX_CUSTOM_BUNDLES} custom bundles. New bundles appear in the shop after the last built-in one, once you save.
-          </span>
         </div>
       </section>
 
@@ -548,8 +502,6 @@ export function TcgPackManagerAdmin({
         </div>
       </section>
 
-      {!storeOnly && (
-      <>
       {/* 3. Existing Custom Packs List with Inline Sale Controls */}
       <section className={panel}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -586,23 +538,21 @@ export function TcgPackManagerAdmin({
               return (
                 <div
                   key={pack.id}
-                  className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors ${
-                    isEditing
-                      ? "border-amber-500 bg-amber-500/5"
-                      : packOnSale
-                        ? "border-rose-500/50 bg-rose-500/5"
-                        : "border-zinc-200 bg-zinc-50/50 dark:border-zinc-800 dark:bg-zinc-950"
-                  }`}
+                  className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors ${isEditing
+                    ? "border-amber-500 bg-amber-500/5"
+                    : packOnSale
+                      ? "border-rose-500/50 bg-rose-500/5"
+                      : "border-zinc-200 bg-zinc-50/50 dark:border-zinc-800 dark:bg-zinc-950"
+                    }`}
                 >
                   <div className="space-y-3">
                     {/* Mini Pack Preview Banner with On Sale Badge */}
                     {previewCards.length > 0 && (
                       <div
-                        className={`relative flex h-36 items-center justify-center overflow-hidden rounded-xl p-3 ${
-                          packOnSale
-                            ? "bg-gradient-to-b from-rose-950/80 via-zinc-900 to-zinc-950"
-                            : "bg-gradient-to-b from-zinc-900 to-zinc-950"
-                        }`}
+                        className={`relative flex h-36 items-center justify-center overflow-hidden rounded-xl p-3 ${packOnSale
+                          ? "bg-gradient-to-b from-rose-950/80 via-zinc-900 to-zinc-950"
+                          : "bg-gradient-to-b from-zinc-900 to-zinc-950"
+                          }`}
                       >
                         <div className="flex items-center justify-center -space-x-6">
                           {previewCards.map((c, idx) => (
@@ -633,11 +583,10 @@ export function TcgPackManagerAdmin({
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
-                              pack.status === "live"
-                                ? "bg-emerald-500 text-black"
-                                : "bg-zinc-300 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-200"
-                            }`}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${pack.status === "live"
+                              ? "bg-emerald-500 text-black"
+                              : "bg-zinc-300 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-200"
+                              }`}
                           >
                             {pack.status}
                           </span>
@@ -749,11 +698,10 @@ export function TcgPackManagerAdmin({
                       type="button"
                       onClick={() => handleQuickStatusToggle(pack)}
                       disabled={pending}
-                      className={`min-h-10 rounded-xl px-3.5 text-xs font-black transition-colors ${
-                        pack.status === "live"
-                          ? "border border-amber-500/40 bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-300"
-                          : "bg-emerald-500 text-black hover:bg-emerald-400"
-                      }`}
+                      className={`min-h-10 rounded-xl px-3.5 text-xs font-black transition-colors ${pack.status === "live"
+                        ? "border border-amber-500/40 bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-300"
+                        : "bg-emerald-500 text-black hover:bg-emerald-400"
+                        }`}
                     >
                       {pack.status === "live" ? "Switch to Draft" : "Publish Live"}
                     </button>
@@ -867,11 +815,9 @@ export function TcgPackManagerAdmin({
                 onChange={(e) => setCardsPerPack(e.target.value)}
                 className={inputCls}
               >
-                {Array.from({ length: MAX_CARDS_PER_PACK }, (_, i) => i + 1).map((n) => (
-                  <option key={n} value={n}>
-                    {n} {n === 1 ? "Card" : "Cards"}
-                  </option>
-                ))}
+                <option value="1">1 Card</option>
+                <option value="2">2 Cards</option>
+                <option value="3">3 Cards</option>
               </select>
             </div>
           </div>
@@ -921,11 +867,10 @@ export function TcgPackManagerAdmin({
                 return (
                   <li
                     key={c.id}
-                    className={`flex flex-col justify-between rounded-2xl border-2 p-2.5 transition-all ${
-                      isSelected
-                        ? "border-amber-500 bg-amber-500/10 shadow-sm"
-                        : "border-zinc-200 bg-white opacity-80 hover:opacity-100 dark:border-zinc-800 dark:bg-zinc-950"
-                    }`}
+                    className={`flex flex-col justify-between rounded-2xl border-2 p-2.5 transition-all ${isSelected
+                      ? "border-amber-500 bg-amber-500/10 shadow-sm"
+                      : "border-zinc-200 bg-white opacity-80 hover:opacity-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
                   >
                     <div className="space-y-2">
                       <button
@@ -935,11 +880,10 @@ export function TcgPackManagerAdmin({
                       >
                         <FullArtCard card={c} className="drop-shadow" />
                         <span
-                          className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-black shadow ${
-                            isSelected
-                              ? "bg-amber-500 text-black"
-                              : "bg-black/70 text-zinc-200"
-                          }`}
+                          className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-black shadow ${isSelected
+                            ? "bg-amber-500 text-black"
+                            : "bg-black/70 text-zinc-200"
+                            }`}
                         >
                           {isSelected ? "✓ In Set" : "+ Add"}
                         </span>
@@ -999,8 +943,6 @@ export function TcgPackManagerAdmin({
           </button>
         </div>
       </section>
-      </>
-      )}
     </div>
   );
 }

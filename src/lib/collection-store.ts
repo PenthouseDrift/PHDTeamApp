@@ -1,5 +1,5 @@
 import { redis } from "@/lib/redis";
-import type { MemberCard } from "@/lib/card-roll";
+import { collectibleIdOf, type CollectibleCardLike } from "@/lib/collectible-id";
 import { memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/member-card-store";
 
 /**
@@ -17,23 +17,8 @@ import { memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/membe
 export const collectedKey = (userId: string) => `member:${userId}:collected`;
 const initKey = (userId: string) => `member:${userId}:collected:init`;
 
-/** Set cards are stored by this id pattern; anything else is not a set card id. */
-const SET_CARD_ID = /^[a-z0-9-]{8,64}$/i;
-
-type CardLike = Pick<MemberCard, "setCardId" | "featured" | "bonus" | "cardType"> & { bonusFromCardId?: string };
-
-/**
- * The set card a member card stands for, or null when it is not one (a card drawn from the member's own car, a community
- * card, a Crew or Repair Kit card).
- *
- * Cards from packs with a setup carry `setCardId`. Cards from older packs are marked `featured` and keep the set card's
- * id in `bonusFromCardId`. `bonusFromCardId` alone is not enough: on other cards it holds a community card id or a Crew id.
- */
-export function collectibleIdOf(card: CardLike): string | null {
-  if (card.cardType === "crew" || card.cardType === "maintenance") return null;
-  const id = card.setCardId || (card.featured && !card.bonus ? card.bonusFromCardId : undefined);
-  return id && SET_CARD_ID.test(id) ? id : null;
-}
+type CardLike = CollectibleCardLike;
+export { collectibleIdOf };
 
 /**
  * Fill the member's collected set from the cards they already have, once. Call it BEFORE writing new cards, so cards that
@@ -60,8 +45,12 @@ export async function ensureCollectionInitialised(userId: string): Promise<void>
 
 /** Every set card id the member has collected. */
 export async function getCollectedIds(userId: string): Promise<Set<string>> {
-  await ensureCollectionInitialised(userId);
-  const ids = (await redis.smembers(collectedKey(userId))) as unknown[];
+  // A member with anything collected has already been filled in, so the usual visit is this one read.
+  let ids = (await redis.smembers(collectedKey(userId))) as unknown[];
+  if (ids.length === 0) {
+    await ensureCollectionInitialised(userId);
+    ids = (await redis.smembers(collectedKey(userId))) as unknown[];
+  }
   return new Set(ids.map(String));
 }
 

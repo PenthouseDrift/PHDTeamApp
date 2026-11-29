@@ -27,6 +27,7 @@ import { listTandemClashChallengesAction } from "@/tcg/challenges-actions";
 import { getUnseenReceived } from "@/tcg/trade-store";
 import { loadBattlePassView } from "@/tcg/battle-pass/store";
 import { loadXpGiftView } from "@/tcg/xp-gift-store";
+import { getAceCardIds } from "@/lib/ace-cards-store";
 import { markLeaderboardDirty, syncSnapshotFromCards } from "@/tcg/leaderboard";
 import type { TcgTab } from "@/tcg/types";
 
@@ -40,6 +41,7 @@ interface CardsPageProps {
 
 const VALID_TABS: TcgTab[] = [
   "home",
+  "shop",
   "play",
   "clash",
   "campaign",
@@ -107,6 +109,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     unseenReceived,
     battlePass,
     xpGift,
+    aceCardIds,
   ] = await Promise.all([
     listMyCards(),
     getCardCredits(userId),
@@ -124,6 +127,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     getUnseenReceived(userId),
     loadBattlePassView(userId),
     loadXpGiftView(userId),
+    getAceCardIds(userId),
   ]);
   const isAdmin = session.user.role === "admin";
 
@@ -176,6 +180,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
           battlePassOpen={battlePass.enabled || isAdmin}
           initialBattlePass={battlePass}
           initialXpGift={xpGift}
+          initialAceCardIds={aceCardIds}
         />
       </div>
     </div>

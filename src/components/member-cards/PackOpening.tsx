@@ -596,7 +596,7 @@ export function PackOpening({
               .join("")}
             {slides
               .filter((c) => newCardIds.includes(c.id))
-              .map((c) => ` ${c.name} is new to your album.`)
+              .map((c) => ` ${c.name} is new to your collection.`)
               .join("")}
           </span>
           {legendPull && dealt && (

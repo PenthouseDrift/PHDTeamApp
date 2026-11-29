@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { rarityLabel } from "@/lib/card-roll";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { rarityLabel, type MemberCard } from "@/lib/card-roll";
+import { getMemberAceCardsAction } from "@/tcg/actions";
+import { MemberAceCardsStrip } from "@/tcg/components/AceCardsShowcase";
 import type { DriftClashLeaderboardEntry } from "@/tcg/types";
 import { useBottomChromeHeight } from "@/tcg/ui/useBottomChrome";
 
@@ -107,10 +109,18 @@ function Podium({
   top,
   sortBy,
   currentUserId,
+  expandedId,
+  aceCache,
+  loadingAces,
+  onSelectMember,
 }: {
   top: DriftClashLeaderboardEntry[];
   sortBy: LeaderboardSort;
   currentUserId: string;
+  expandedId: string | null;
+  aceCache: Record<string, MemberCard[]>;
+  loadingAces: Record<string, boolean>;
+  onSelectMember: (userId: string) => void;
 }) {
   // Second place on the left, first in the middle, third on the right.
   const order = [1, 0, 2].filter((i) => top[i]);
@@ -120,6 +130,7 @@ function Podium({
         const entry = top[i];
         const rank = i + 1;
         const isMe = entry.userId === currentUserId;
+        const open = expandedId === entry.userId;
         const stats = statsFor(entry);
         const key = stats[sortBy];
         return (
@@ -159,8 +170,29 @@ function Podium({
             </p>
             {entry.topCard && (
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Ace card: <strong className="text-zinc-700 dark:text-zinc-200">{entry.topCard.carName}</strong> ({rarityLabel(entry.topCard.tier)})
+                Top car: <strong className="text-zinc-700 dark:text-zinc-200">{entry.topCard.carName}</strong> ({rarityLabel(entry.topCard.tier)})
               </p>
+            )}
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => onSelectMember(entry.userId)}
+              className="gx-tap mt-3 inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-black text-amber-600 hover:bg-amber-500/20 dark:text-amber-400"
+            >
+              <span aria-hidden>⭐</span>
+              {open ? "Hide Ace Cards" : "View Ace Cards"}
+            </button>
+            {open && (
+              <div className="mt-3 border-t border-zinc-200/70 pt-3 text-left dark:border-zinc-800">
+                <MemberAceCardsStrip
+                  driverName={entry.driverName}
+                  cards={aceCache[entry.userId] ?? null}
+                  loading={Boolean(loadingAces[entry.userId])}
+                />
+                {!loadingAces[entry.userId] && (aceCache[entry.userId]?.length ?? 0) === 0 && (
+                  <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">No Ace Cards showcased yet.</p>
+                )}
+              </div>
             )}
           </li>
         );
@@ -178,8 +210,33 @@ export function DriftClashLeaderboard({
 }) {
   const [sortBy, setSortBy] = useState<LeaderboardSort>("drift");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [aceCache, setAceCache] = useState<Record<string, MemberCard[]>>({});
+  const [loadingAces, setLoadingAces] = useState<Record<string, boolean>>({});
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const chromeHeight = useBottomChromeHeight();
+
+  const toggleMember = useCallback(
+    (targetUserId: string) => {
+      setExpandedId((prev) => {
+        const next = prev === targetUserId ? null : targetUserId;
+        if (next && !(next in aceCache) && !loadingAces[next]) {
+          setLoadingAces((l) => ({ ...l, [next]: true }));
+          getMemberAceCardsAction(next)
+            .then((res) => {
+              setAceCache((c) => ({ ...c, [next]: res.success ? res.data : [] }));
+            })
+            .catch(() => {
+              setAceCache((c) => ({ ...c, [next]: [] }));
+            })
+            .finally(() => {
+              setLoadingAces((l) => ({ ...l, [next]: false }));
+            });
+        }
+        return next;
+      });
+    },
+    [aceCache, loadingAces]
+  );
 
   const sorted = useMemo(() => {
     const copy = [...entries];
@@ -278,7 +335,15 @@ export function DriftClashLeaderboard({
         </section>
       ) : (
         <>
-          <Podium top={sorted.slice(0, 3)} sortBy={sortBy} currentUserId={currentUserId} />
+          <Podium
+            top={sorted.slice(0, 3)}
+            sortBy={sortBy}
+            currentUserId={currentUserId}
+            expandedId={expandedId}
+            aceCache={aceCache}
+            loadingAces={loadingAces}
+            onSelectMember={toggleMember}
+          />
           <ol className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0" aria-label="Leaderboard">
             {sorted.map((entry, idx) => {
               const rank = idx + 1;
@@ -308,7 +373,7 @@ export function DriftClashLeaderboard({
                     type="button"
                     aria-expanded={open}
                     aria-controls={panelId}
-                    onClick={() => setExpandedId(open ? null : entry.userId)}
+                    onClick={() => toggleMember(entry.userId)}
                     className="gx-tap flex min-h-[72px] w-full items-center gap-2.5 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
                   >
                     <span
@@ -356,7 +421,12 @@ export function DriftClashLeaderboard({
                   </button>
 
                   {open && (
-                    <div id={panelId} className="space-y-2.5 border-t border-zinc-200/70 px-3 pb-3 pt-3 dark:border-zinc-800">
+                    <div id={panelId} className="space-y-3 border-t border-zinc-200/70 px-3 pb-3 pt-3 dark:border-zinc-800">
+                      <MemberAceCardsStrip
+                        driverName={entry.driverName}
+                        cards={aceCache[entry.userId] ?? null}
+                        loading={Boolean(loadingAces[entry.userId])}
+                      />
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                         {SORT_TABS.map((t) => (
                           <div

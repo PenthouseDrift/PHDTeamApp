@@ -20,6 +20,8 @@ export type TcgTab =
   | "collection"
   // The sticker book: every pack's set cards, greyed out until the member has them.
   | "album"
+  // The Store page: links to the Pack Store ("store") and the P-Credits shop ("p-credits"), which are not in the navigation.
+  | "shop"
   | "store"
   | "marketplace"
   | "p-credits"

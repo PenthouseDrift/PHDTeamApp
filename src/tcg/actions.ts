@@ -36,6 +36,7 @@ import {
 } from "@/lib/pack-config-store";
 import { buildBonusCard } from "@/lib/pack-bonus";
 import { collectedKey, collectibleIdOf, ensureCollectionInitialised, getCollectedIds, recordCollected } from "@/lib/collection-store";
+import { getMemberAceCards, saveAceCardIds } from "@/lib/ace-cards-store";
 import type { AlbumCard, AlbumData, AlbumPack, AlbumSummary, AlbumTier } from "./album-types";
 import { rollAndDrawSlot, slotOverrides } from "@/lib/pack-draw";
 import { rollCarInitialDurability } from "@/lib/mechanical-faults";
@@ -1261,14 +1262,21 @@ export async function getPackContentsAction(packId: string): Promise<ActionResul
  * signed-in member. Built from the same pack contents the "What's in this pack" window shows, so it never lists anything a
  * member couldn't see there.
  */
+/** The signed-in member's id and role, straight from the session (the album doesn't need their name, so no extra read). */
+async function sessionUser(): Promise<{ id: string; role?: string } | null> {
+  const session = await auth();
+  const id = session?.user?.id;
+  return id ? { id, role: session?.user?.role } : null;
+}
+
 export async function getAlbumAction(): Promise<ActionResult<AlbumData>> {
   try {
-    const user = await currentUser();
-    if (!user) return { success: false, error: "Please sign in to see your album." };
-    return { success: true, data: await buildAlbum(user) };
+    const user = await sessionUser();
+    if (!user) return { success: false, error: "Please sign in to see your collection." };
+    return { success: true, data: await buildAlbum(user.id) };
   } catch (error) {
     console.error("[tcg] could not load the album:", error);
-    return { success: false, error: "Could not load your album. Please try again." };
+    return { success: false, error: "Could not load your collection. Please try again." };
   }
 }
 
@@ -1278,15 +1286,16 @@ export async function getAlbumAction(): Promise<ActionResult<AlbumData>> {
  */
 export async function getAlbumSummaryAction(): Promise<ActionResult<AlbumSummary>> {
   try {
-    const user = await currentUser();
+    const user = await sessionUser();
     if (!user) return { success: false, error: "Please sign in to see your collections." };
-    const album = await buildAlbum(user);
+    const album = await buildAlbum(user.id);
     return {
       success: true,
       data: {
         total: album.total,
         collected: album.collected,
         packs: album.packs.map((p) => ({ packId: p.packId, name: p.name, total: p.total, collected: p.collected })),
+        ids: albumCardIds(album),
       },
     };
   } catch (error) {
@@ -1295,60 +1304,137 @@ export async function getAlbumSummaryAction(): Promise<ActionResult<AlbumSummary
   }
 }
 
-async function buildAlbum(user: { id: string; role?: string }): Promise<AlbumData> {
-  const [livePacks, collectedIds] = await Promise.all([listLiveCustomPacks(), getCollectedIds(user.id)]);
-  const isAdmin = user.role === "admin";
-  // Store packs only. The Standard Pack is not part of the album.
-  const contents = (
-    await Promise.all(livePacks.map((p) => buildPackContents(p.id, { isAdmin }).catch(() => null)))
-  ).filter((c): c is PackContents => c !== null);
+/** Save the signed-in member's 3 showcased Ace cards (car cards only). */
+export async function saveMyAceCardsAction(cardIds: string[]): Promise<ActionResult<string[]>> {
+  try {
+    const user = await sessionUser();
+    if (!user) return { success: false, error: "Please sign in to choose your Ace cards." };
+    const saved = await saveAceCardIds(user.id, Array.isArray(cardIds) ? cardIds : []);
+    return { success: true, data: saved };
+  } catch (error) {
+    console.error("[tcg] could not save ace cards:", error);
+    return { success: false, error: "Could not save your Ace cards. Please try again." };
+  }
+}
 
-  const packs: AlbumPack[] = [];
-  const allIds = new Set<string>();
-  const allCollected = new Set<string>();
+/** Load another member's 3 showcased Ace cards on demand (e.g. when selecting them on the Hall of Fame). */
+export async function getMemberAceCardsAction(targetUserId: string): Promise<ActionResult<MemberCard[]>> {
+  try {
+    const user = await sessionUser();
+    if (!user) return { success: false, error: "Please sign in to view Ace cards." };
+    const id = typeof targetUserId === "string" ? targetUserId.trim() : "";
+    if (!id || id.length > 100) return { success: false, error: "Invalid member." };
+    const cards = await getMemberAceCards(id);
+    return { success: true, data: cards };
+  } catch (error) {
+    console.error("[tcg] could not load member ace cards:", error);
+    return { success: false, error: "Could not load Ace cards." };
+  }
+}
+
+/** Every set card id the album lists. */
+function albumCardIds(album: AlbumData): string[] {
+  const ids = new Set<string>();
+  for (const p of album.packs) {
+    for (const t of p.tiers) for (const c of t.cards) if (c.card.id) ids.add(c.card.id);
+    for (const c of p.bonus) if (c.card.id) ids.add(c.card.id);
+  }
+  return [...ids];
+}
+
+/** One album page before it is marked for a member: the same for everyone. */
+interface AlbumCataloguePack {
+  packId: string;
+  name: string;
+  tiers: Array<{ tier: AlbumTier["tier"]; cards: FullArtCardData[] }>;
+  bonus: FullArtCardData[];
+  ids: string[];
+  hasDrawnCards: boolean;
+}
+
+/**
+ * The album's pages (every live pack's collectable cards) don't depend on who is looking, and building them reads every pack,
+ * its setup and its cards. So they are built once per copy of the live pack list: `listLiveCustomPacks` keeps that list for a
+ * short time and replaces it when an admin edits a pack (`clearPackCaches`), and a new list means the pages are built again.
+ * A member's own visit then costs only the read of their collected set.
+ */
+const albumCatalogueCache = new WeakMap<object, Promise<AlbumCataloguePack[]>>();
+
+function albumCatalogue(livePacks: TcgCustomPackWithCards[]): Promise<AlbumCataloguePack[]> {
+  let entry = albumCatalogueCache.get(livePacks);
+  if (!entry) {
+    entry = buildAlbumCatalogue(livePacks);
+    // A failed build must not be kept.
+    entry.catch(() => albumCatalogueCache.delete(livePacks));
+    albumCatalogueCache.set(livePacks, entry);
+  }
+  return entry;
+}
+
+async function buildAlbumCatalogue(livePacks: TcgCustomPackWithCards[]): Promise<AlbumCataloguePack[]> {
+  // Store packs only. The Standard Pack is not part of the album. Only live packs are listed, so admin access changes nothing.
+  const contents = (await Promise.all(livePacks.map((p) => buildPackContents(p.id).catch(() => null)))).filter(
+    (c): c is PackContents => c !== null
+  );
+
+  const pages: AlbumCataloguePack[] = [];
   for (const c of contents) {
     const ids = new Set<string>();
-    const mark = (card: FullArtCardData): AlbumCard => ({ card, collected: Boolean(card.id) && collectedIds.has(card.id as string) });
-
-    const tiers: AlbumTier[] = [];
+    const tiers: AlbumCataloguePack["tiers"] = [];
     for (const t of c.tiers) {
       const seen = new Set<string>();
-      const cards: AlbumCard[] = [];
+      const cards: FullArtCardData[] = [];
       for (const { card } of t.cards) {
         if (!card.id || seen.has(card.id)) continue;
         seen.add(card.id);
         ids.add(card.id);
-        cards.push(mark(card));
+        cards.push(card);
       }
       if (cards.length > 0) tiers.push({ tier: t.tier, cards });
     }
 
     const bonusSeen = new Set<string>();
-    const bonus: AlbumCard[] = [];
+    const bonus: FullArtCardData[] = [];
     for (const { card } of c.bonus?.cards ?? []) {
       if (!card.id || bonusSeen.has(card.id)) continue;
       bonusSeen.add(card.id);
       ids.add(card.id);
-      bonus.push(mark(card));
+      bonus.push(card);
     }
 
     // A pack with nothing collectable in it (all its cards are drawn from a car) has no page in the book.
     if (ids.size === 0) continue;
-    const collected = [...ids].filter((id) => collectedIds.has(id)).length;
-    ids.forEach((id) => {
-      allIds.add(id);
-      if (collectedIds.has(id)) allCollected.add(id);
-    });
-    packs.push({
-      packId: c.packId,
-      name: c.name,
-      tiers,
-      bonus,
-      total: ids.size,
-      collected,
-      hasDrawnCards: c.tiers.some((t) => t.drawn),
-    });
+    pages.push({ packId: c.packId, name: c.name, tiers, bonus, ids: [...ids], hasDrawnCards: c.tiers.some((t) => t.drawn) });
   }
+  return pages;
+}
+
+async function buildAlbum(userId: string): Promise<AlbumData> {
+  const [catalogue, collectedIds] = await Promise.all([listLiveCustomPacks().then(albumCatalogue), getCollectedIds(userId)]);
+  const has = (id: string | undefined) => Boolean(id) && collectedIds.has(id as string);
+  const mark = (card: FullArtCardData): AlbumCard => ({ card, collected: has(card.id) });
+
+  const allIds = new Set<string>();
+  const allCollected = new Set<string>();
+  const packs: AlbumPack[] = catalogue.map((page) => {
+    let collected = 0;
+    for (const id of page.ids) {
+      allIds.add(id);
+      if (collectedIds.has(id)) {
+        collected++;
+        allCollected.add(id);
+      }
+    }
+    return {
+      packId: page.packId,
+      name: page.name,
+      tiers: page.tiers.map((t) => ({ tier: t.tier, cards: t.cards.map(mark) })),
+      bonus: page.bonus.map(mark),
+      total: page.ids.length,
+      collected,
+      hasDrawnCards: page.hasDrawnCards,
+    };
+  });
 
   return { packs, total: allIds.size, collected: allCollected.size };
 }

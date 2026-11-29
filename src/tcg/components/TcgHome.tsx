@@ -2,13 +2,13 @@
 
 import type { ReactNode } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
-import { rarityLabel } from "@/lib/card-roll";
+import { rarityLabel, type MemberCard } from "@/lib/card-roll";
 import type { ComingSoonCard } from "@/lib/coming-soon";
 import { CHALLENGE_THEME_CONFIGS, type TandemClashChallenge } from "@/tcg/challenges-types";
 import { getEffectivePrice, getSaleDiscountPct, isOnSale } from "@/tcg/config";
 import type { ShowcaseRareCard } from "@/tcg/storage";
 import { PackArt } from "@/tcg/components/PackArt";
-import { CollectionSummary } from "@/tcg/components/CollectionSummary";
+import { CollectionTotal, useAlbumSummary } from "@/tcg/components/CollectionSummary";
 import { packCardsLabel, packExtraLabel } from "@/tcg/pack-display";
 import type { TcgCustomPackWithCards } from "@/tcg/types";
 
@@ -58,6 +58,7 @@ export function TcgHome({
   onOpenChallenges,
   onOpenStore,
   onOpenAlbum,
+  cards,
 }: {
   /** The Tandem Clash play section. */
   children: ReactNode;
@@ -79,7 +80,10 @@ export function TcgHome({
   onOpenStore: (packId?: string) => void;
   /** Open the album. With a pack id it opens on that pack's page. */
   onOpenAlbum: (packId?: string) => void;
+  /** The member's cards, for the collection total at the top. */
+  cards: MemberCard[];
 }) {
+  const albumState = useAlbumSummary(cards);
   const done = new Set(completedIds);
   // Cups not yet won today first, then the rest.
   const shownChallenges = [...challenges].sort((a, b) => Number(done.has(a.id)) - Number(done.has(b.id))).slice(0, 8);
@@ -88,6 +92,8 @@ export function TcgHome({
 
   return (
     <div id="tcg-home" className="scroll-mt-20 space-y-4 sm:space-y-5">
+      {showShowcase && <CollectionTotal state={albumState} cards={cards} onOpenAlbum={onOpenAlbum} />}
+
       {children}
 
       {showShowcase && (
@@ -134,75 +140,72 @@ export function TcgHome({
 
           {/* On a desktop the packs sit beside the rare cards instead of one above the other. */}
           <div className={rareCards.length > 0 ? "space-y-4 sm:space-y-5 lg:grid lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] lg:items-start lg:gap-8 lg:space-y-0" : "space-y-4 sm:space-y-5"}>
-          {/* ── Packs ───────────────────────────────────────────────────── */}
-          <section aria-label="Packs" className="gx-fade-up space-y-2.5" style={{ animationDelay: "60ms" }}>
-            <SectionHeader title="Packs" hint={packCredits > 0 ? `You have ${packCredits} pack credit${packCredits === 1 ? "" : "s"} ready` : "Spend P-Credits in the store"} action="Pack store" onAction={onOpenStore} />
-            <ul className={`${rowCls} ${gridReset} items-start md:grid-cols-[repeat(auto-fill,minmax(9rem,10.5rem))] md:gap-5`}>
-              {standardPackEnabled && (
-              <li className="w-36 shrink-0 md:w-auto">
-                <button
-                  type="button"
-                  onClick={() => onOpenStore("standard")}
-                  aria-label={`Standard Pack, ${stdPrice.toLocaleString()} P-Credits: open it in the pack store`}
-                  className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                >
-                  <PackArt
-                    name="Standard Pack"
-                    variant="standard"
-                    cardsLabel="4 CARDS"
-                    extraLabel="+ RARE CHANCE"
-                    discountPct={stdOnSale ? getSaleDiscountPct(standardPackPrice, standardPackSalePrice) : 0}
-                  />
-                  <span className="mt-2.5 block text-center text-xs font-black text-amber-600 dark:text-amber-400">{stdPrice.toLocaleString()} P-Credits</span>
-                </button>
-              </li>
-              )}
-              {packs.map((pack) => {
-                const onSale = isOnSale(pack.price, pack.salePrice);
-                const price = getEffectivePrice(pack.price, pack.salePrice);
-                return (
-                  <li key={pack.id} className="w-36 shrink-0 md:w-auto">
+            {/* ── Packs ───────────────────────────────────────────────────── */}
+            <section aria-label="Packs" className="gx-fade-up space-y-2.5" style={{ animationDelay: "60ms" }}>
+              <SectionHeader title="Packs" hint={packCredits > 0 ? `You have ${packCredits} pack credit${packCredits === 1 ? "" : "s"} ready` : "Spend P-Credits in the store"} action="Pack store" onAction={onOpenStore} />
+              <ul className={`${rowCls} ${gridReset} items-start md:grid-cols-[repeat(auto-fill,minmax(9rem,10.5rem))] md:gap-5`}>
+                {standardPackEnabled && (
+                  <li className="w-36 shrink-0 md:w-auto">
                     <button
                       type="button"
-                      onClick={() => onOpenStore(pack.id)}
-                      aria-label={`${pack.name}, ${price.toLocaleString()} P-Credits: open it in the pack store`}
+                      onClick={() => onOpenStore("standard")}
+                      aria-label={`Standard Pack, ${stdPrice.toLocaleString()} P-Credits: open it in the pack store`}
                       className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
                       <PackArt
-                        name={pack.name}
-                        variant="custom"
-                        cardsLabel={packCardsLabel(pack)}
-                        extraLabel={packExtraLabel(pack)}
-                        heroCard={pack.setList[0]?.card}
-                        discountPct={onSale ? getSaleDiscountPct(pack.price, pack.salePrice) : 0}
+                        name="Standard Pack"
+                        variant="standard"
+                        cardsLabel="4 CARDS"
+                        extraLabel="+ RARE CHANCE"
+                        discountPct={stdOnSale ? getSaleDiscountPct(standardPackPrice, standardPackSalePrice) : 0}
                       />
-                      <span className="mt-2.5 block text-center text-xs font-black text-amber-600 dark:text-amber-400">{price.toLocaleString()} P-Credits</span>
+                      <span className="mt-2.5 block text-center text-xs font-black text-amber-600 dark:text-amber-400">{stdPrice.toLocaleString()} P-Credits</span>
                     </button>
                   </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          {/* ── Rare cards to pull ──────────────────────────────────────── */}
-          {rareCards.length > 0 && (
-            <section aria-label="Rare cards to pull" className="gx-fade-up space-y-2.5" style={{ animationDelay: "120ms" }}>
-              <SectionHeader title="Rare cards to pull" hint="Rare cards that can drop in packs" action="Open a pack" onAction={onOpenStore} />
-              <ul className={`${rowCls} ${gridReset} md:grid-cols-5 lg:grid-cols-4`}>
-                {rareCards.map(({ card }) => (
-                  <li key={card.id} className="w-28 shrink-0 space-y-1 md:w-auto">
-                    <FullArtCard card={card} className="drop-shadow-lg" />
-                    <p className="truncate text-xs font-black text-zinc-900 dark:text-zinc-100">{card.name}</p>
-                    <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">{rarityLabel(card.tier)}</p>
-                  </li>
-                ))}
+                )}
+                {packs.map((pack) => {
+                  const onSale = isOnSale(pack.price, pack.salePrice);
+                  const price = getEffectivePrice(pack.price, pack.salePrice);
+                  return (
+                    <li key={pack.id} className="w-36 shrink-0 md:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => onOpenStore(pack.id)}
+                        aria-label={`${pack.name}, ${price.toLocaleString()} P-Credits: open it in the pack store`}
+                        className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                      >
+                        <PackArt
+                          name={pack.name}
+                          variant="custom"
+                          cardsLabel={packCardsLabel(pack)}
+                          extraLabel={packExtraLabel(pack)}
+                          heroCard={pack.setList[0]?.card}
+                          discountPct={onSale ? getSaleDiscountPct(pack.price, pack.salePrice) : 0}
+                        />
+                        <span className="mt-2.5 block text-center text-xs font-black text-amber-600 dark:text-amber-400">{price.toLocaleString()} P-Credits</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
-          )}
-          </div>
 
-          {/* ── Your collections ────────────────────────────────────────── */}
-          <CollectionSummary onOpenAlbum={onOpenAlbum} />
+            {/* ── Rare cards to pull ──────────────────────────────────────── */}
+            {rareCards.length > 0 && (
+              <section aria-label="Rare cards to pull" className="gx-fade-up space-y-2.5" style={{ animationDelay: "120ms" }}>
+                <SectionHeader title="Rare cards to pull" hint="Rare cards that can drop in packs" action="Open a pack" onAction={onOpenStore} />
+                <ul className={`${rowCls} ${gridReset} md:grid-cols-5 lg:grid-cols-4`}>
+                  {rareCards.map(({ card }) => (
+                    <li key={card.id} className="w-28 shrink-0 space-y-1 md:w-auto">
+                      <FullArtCard card={card} className="drop-shadow-lg" />
+                      <p className="truncate text-xs font-black text-zinc-900 dark:text-zinc-100">{card.name}</p>
+                      <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">{rarityLabel(card.tier)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
 
           {/* ── Coming soon ─────────────────────────────────────────────── */}
           {comingSoon.length > 0 && (
