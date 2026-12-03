@@ -11,7 +11,7 @@ export default async function MemberCardsPage() {
   const session = await auth();
   if (!session?.user || session.user.role !== "admin") redirect("/admin");
 
-  const { cards, total } = await listAllMemberCards();
+  const { cards, total, tally } = await listAllMemberCards();
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -46,7 +46,7 @@ export default async function MemberCardsPage() {
           </Link>
         </div>
       </div>
-      <MemberCardsAdmin initialCards={cards} total={total} />
+      <MemberCardsAdmin initialCards={cards} total={total} initialTally={tally} />
     </div>
   );
 }

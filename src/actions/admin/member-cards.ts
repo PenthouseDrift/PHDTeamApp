@@ -6,6 +6,7 @@ import { put } from "@vercel/blob";
 import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import type { MemberCard } from "@/lib/card-roll";
+import type { FullArtTier } from "@/lib/full-art-card";
 import { LB_DIRTY_KEY } from "@/tcg/leaderboard-keys";
 import {
   ALL_MEMBER_CARDS_INDEX,
@@ -28,13 +29,19 @@ import type { ActionResult } from "@/types";
  * community cards and look the same whoever holds them. Only admins can list or delete them.
  */
 
-/** Most cards loaded at once. */
+/** Most cards sent to the browser grid at once. Rarity totals still scan every stored card. */
 const MAX_LISTED = 500;
+const MGET_CHUNK = 250;
 
 export interface AdminMemberCard extends MemberCard {
   /** The member's name, from the card or their profile. */
   owner: string;
   ownerEmail: string;
+}
+
+export interface AdminMemberCardsTally {
+  counts: Record<FullArtTier, number>;
+  archived: number;
 }
 
 async function requireAdmin(): Promise<boolean> {
@@ -44,19 +51,48 @@ async function requireAdmin(): Promise<boolean> {
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-/** Newest first. Each card is returned with who owns it. */
-export async function listAllMemberCards(limit = MAX_LISTED): Promise<{ cards: AdminMemberCard[]; total: number }> {
-  if (!(await requireAdmin())) return { cards: [], total: 0 };
+function emptyTally(): AdminMemberCardsTally {
+  return { counts: { bronze: 0, silver: 0, gold: 0, legend: 0, mythic: 0 }, archived: 0 };
+}
 
-  const total = Number(await redis.zcard(ALL_MEMBER_CARDS_INDEX)) || 0;
-  const ids = (await redis.zrange(ALL_MEMBER_CARDS_INDEX, 0, Math.min(limit, MAX_LISTED) - 1, { rev: true })) as string[];
-  if (!ids || ids.length === 0) return { cards: [], total };
+/** Newest first. Returns up to `limit` cards for the grid, plus rarity totals across ALL stored cards. */
+export async function listAllMemberCards(
+  limit = MAX_LISTED
+): Promise<{ cards: AdminMemberCard[]; total: number; tally: AdminMemberCardsTally }> {
+  const tally = emptyTally();
+  if (!(await requireAdmin())) return { cards: [], total: 0, tally };
 
-  const rows = await redis.mget(...ids.map((id) => `usercard:${String(id)}`));
-  const stored = rows.map(parseStoredCard).filter((c): c is NonNullable<typeof c> => c !== null);
+  const allIds = (await redis.zrange(ALL_MEMBER_CARDS_INDEX, 0, -1, { rev: true })) as string[];
+  if (!allIds || allIds.length === 0) return { cards: [], total: 0, tally };
 
-  // Who each card belongs to: one profile lookup per member, not per card.
-  const userIds = [...new Set(stored.map((c) => c.userId))];
+  const chunks: string[][] = [];
+  for (let i = 0; i < allIds.length; i += MGET_CHUNK) {
+    chunks.push(allIds.slice(i, i + MGET_CHUNK));
+  }
+  const chunkRows = await Promise.all(chunks.map((ids) => redis.mget(...ids.map((id) => `usercard:${String(id)}`))));
+
+  const cappedLimit = Math.min(limit, MAX_LISTED);
+  const storedForGrid: NonNullable<ReturnType<typeof parseStoredCard>>[] = [];
+  let total = 0;
+
+  for (const rows of chunkRows) {
+    for (const raw of rows) {
+      const card = parseStoredCard(raw);
+      if (!card) continue;
+      total++;
+      if (card.archived) {
+        tally.archived++;
+      } else {
+        tally.counts[card.tier] = (tally.counts[card.tier] ?? 0) + 1;
+      }
+      if (storedForGrid.length < cappedLimit) {
+        storedForGrid.push(card);
+      }
+    }
+  }
+
+  // Who each listed card belongs to: one profile lookup per member, not per card.
+  const userIds = [...new Set(storedForGrid.map((c) => c.userId))];
   const profiles = new Map<string, { name: string; email: string }>();
   await Promise.all(
     userIds.map(async (id) => {
@@ -65,14 +101,14 @@ export async function listAllMemberCards(limit = MAX_LISTED): Promise<{ cards: A
     })
   );
 
-  const cards = stored.map((s) => {
+  const cards = storedForGrid.map((s) => {
     // Never send the stored car-photo address to the browser.
     const { referenceUrl, ...card } = s;
     void referenceUrl;
     const profile = profiles.get(s.userId);
     return { ...card, owner: profile?.name || s.ownerName || "Unknown member", ownerEmail: profile?.email ?? "" };
   });
-  return { cards, total };
+  return { cards, total, tally };
 }
 
 /**

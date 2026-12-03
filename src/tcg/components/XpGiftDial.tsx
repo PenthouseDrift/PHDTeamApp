@@ -84,9 +84,9 @@ export function XpGiftDial({
       {state.owed > 1 && (
         <span
           aria-hidden
-          className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-black text-black"
+          className="absolute -right-2 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-xs font-black text-black shadow ring-2 ring-zinc-900"
         >
-          {state.owed}
+          ×{state.owed}
         </span>
       )}
     </span>
@@ -130,6 +130,12 @@ export function XpGiftDial({
       <span className={`text-[11px] font-black uppercase tracking-wide tabular-nums ${captionTone}`} aria-hidden>
         {caption}
       </span>
+      {/* Gifts stack: every 500 XP (or whatever the setting is) earns one, and Collect pays all of them at once. Say how much. */}
+      {ready && !message && !pending && (
+        <span className="text-[11px] font-black tabular-nums text-emerald-300" aria-hidden>
+          +{state.amount.toLocaleString("en-GB")} P
+        </span>
+      )}
       {/* The result of collecting, for screen readers (an error carries the full reason). */}
       <span role={message?.error ? "alert" : "status"} className="sr-only">
         {message ? message.text : ""}

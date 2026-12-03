@@ -9,6 +9,7 @@ import {
   rebuildMemberCardIndex,
   saveOptimizedCardImage,
   type AdminMemberCard,
+  type AdminMemberCardsTally,
 } from "@/actions/admin/member-cards";
 import { ART_STYLES } from "@/lib/card-maker";
 import { FULL_ART_TIERS, type FullArtTier } from "@/lib/full-art-card";
@@ -106,7 +107,15 @@ async function compressImageUrlToWebpBase64(url: string): Promise<{ webpBase64: 
   }
 }
 
-export function MemberCardsAdmin({ initialCards: loadedCards, total: loadedTotal }: { initialCards: AdminMemberCard[]; total: number }) {
+export function MemberCardsAdmin({
+  initialCards: loadedCards,
+  total: loadedTotal,
+  initialTally,
+}: {
+  initialCards: AdminMemberCard[];
+  total: number;
+  initialTally: AdminMemberCardsTally;
+}) {
   const router = useRouter();
   // Cards deleted from this page disappear straight away, without waiting for a refresh.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -130,15 +139,19 @@ export function MemberCardsAdmin({ initialCards: loadedCards, total: loadedTotal
   const [pending, startTransition] = useTransition();
   const [optimizing, setOptimizing] = useState(false);
 
+  // Rarity counts come from all stored cards on the server, adjusted live if any listed cards are deleted.
   const tally = useMemo(() => {
-    const counts: Record<string, number> = { bronze: 0, silver: 0, gold: 0, legend: 0, mythic: 0 };
-    let archived = 0;
-    for (const c of initialCards) {
-      if (c.archived) archived++;
-      else counts[c.tier] = (counts[c.tier] ?? 0) + 1;
+    const counts: Record<string, number> = { ...initialTally.counts };
+    let archived = initialTally.archived;
+    if (removed.size > 0) {
+      for (const c of loadedCards) {
+        if (!removed.has(c.id)) continue;
+        if (c.archived) archived = Math.max(0, archived - 1);
+        else counts[c.tier] = Math.max(0, (counts[c.tier] ?? 0) - 1);
+      }
     }
     return { counts, archived };
-  }, [initialCards]);
+  }, [initialTally, loadedCards, removed]);
 
     const kindCounts = useMemo(() => {
     const counts: Record<CardTypeFilter, number> = { all: initialCards.length, car: 0, crew: 0, repair: 0 };
@@ -256,9 +269,11 @@ export function MemberCardsAdmin({ initialCards: loadedCards, total: loadedTotal
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">Stored cards</p>
-            <p className="text-3xl font-black text-zinc-900 dark:text-zinc-100">{total}</p>
+            <p className="text-3xl font-black text-zinc-900 dark:text-zinc-100">{total.toLocaleString()}</p>
             {total > initialCards.length && (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Showing the newest {initialCards.length}.</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Rarity totals cover all {total.toLocaleString()} cards · Showing the newest {initialCards.length.toLocaleString()} below.
+              </p>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -280,16 +295,20 @@ export function MemberCardsAdmin({ initialCards: loadedCards, total: loadedTotal
             </button>
           </div>
         </div>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Cards by rarity">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-6" aria-label="Cards by rarity">
           {[...FULL_ART_TIERS].reverse().map((t) => (
             <li key={t.id} className="rounded-xl border border-zinc-200 px-3 py-2 dark:border-zinc-700">
               <span className="block text-xs font-black text-zinc-900 dark:text-zinc-100">{t.label}</span>
-              <span className="block text-lg font-black text-zinc-900 dark:text-zinc-100">{tally.counts[t.id]}</span>
+              <span className="block text-lg font-black tabular-nums text-zinc-900 dark:text-zinc-100">
+                {(tally.counts[t.id] ?? 0).toLocaleString()}
+              </span>
             </li>
           ))}
           <li className="rounded-xl border border-zinc-200 px-3 py-2 dark:border-zinc-700">
             <span className="block text-xs font-black text-zinc-900 dark:text-zinc-100">Re-rolled away</span>
-            <span className="block text-lg font-black text-zinc-900 dark:text-zinc-100">{tally.archived}</span>
+            <span className="block text-lg font-black tabular-nums text-zinc-900 dark:text-zinc-100">
+              {tally.archived.toLocaleString()}
+            </span>
           </li>
         </ul>
         {note && (
