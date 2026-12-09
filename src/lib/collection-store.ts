@@ -3,32 +3,21 @@ import { collectibleIdOf, type CollectibleCardLike } from "@/lib/collectible-id"
 import { memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/member-card-store";
 
 /**
- * The sticker book: which set cards a member has ever collected.
- *
- *   member:<userId>:collected       set of set card ids (the saved full art card ids that packs hand out)
- *   member:<userId>:collected:init  flag: the set has been filled in from the cards the member already had
- *
- * It is kept apart from the member's cards on purpose. A card that is quick sold or sold on the marketplace is deleted
- * or moves to someone else, but it stays collected, so a page of the book never goes grey again.
- *
- * Every grant path (opening a pack, buying from the marketplace, receiving a trade) calls `recordCollected`. A member
- * who had cards before this existed is filled in once, the first time anything here is used for them.
+ * The album: which set cards a member has. A card counts while the member OWNS it. If they sell it, quick sell it or trade it
+ * away it goes grey again, and if they get it back it fills in again. Nothing extra is stored: it is worked out from the cards in
+ * the member's collection (the same ones "My Deck" lists), so the album can never disagree with the deck.
  */
-export const collectedKey = (userId: string) => `member:${userId}:collected`;
-const initKey = (userId: string) => `member:${userId}:collected:init`;
 
 type CardLike = CollectibleCardLike;
 export { collectibleIdOf };
 
 /**
- * Fill the member's collected set from the cards they already have, once. Call it BEFORE writing new cards, so cards that
- * are about to be given out are not counted as already owned (which would stop them showing as new).
+ * Every set card id the member owns right now. Archived cards (re-rolled away) are not owned. Cards listed on the marketplace
+ * still are, until they sell. `ignoreCardIds` leaves out member cards by id (used to look at what was owned before a pack).
  */
-export async function ensureCollectionInitialised(userId: string): Promise<void> {
-  if (await redis.get(initKey(userId))) return;
-
-  const cardIds = ((await redis.zrange(memberCardsIndexKey(userId), 0, -1)) as unknown[]).map(String);
-  const found = new Set<string>();
+export async function getOwnedSetCardIds(userId: string, ignoreCardIds: ReadonlySet<string> = new Set()): Promise<Set<string>> {
+  const cardIds = ((await redis.zrange(memberCardsIndexKey(userId), 0, -1)) as unknown[]).map(String).filter((id) => !ignoreCardIds.has(id));
+  const owned = new Set<string>();
   // Read in slices so a large collection does not become one huge request.
   for (let i = 0; i < cardIds.length; i += 100) {
     const rows = await redis.mget(...cardIds.slice(i, i + 100).map(memberCardKey));
@@ -36,53 +25,35 @@ export async function ensureCollectionInitialised(userId: string): Promise<void>
       const card = parseStoredCard(raw);
       if (!card || card.archived || card.userId !== userId) continue;
       const id = collectibleIdOf(card);
-      if (id) found.add(id);
+      if (id) owned.add(id);
     }
   }
-  if (found.size > 0) await redis.sadd(collectedKey(userId), ...(found as unknown as [string, ...string[]]));
-  await redis.set(initKey(userId), "1");
-}
-
-/** Every set card id the member has collected. */
-export async function getCollectedIds(userId: string): Promise<Set<string>> {
-  // A member with anything collected has already been filled in, so the usual visit is this one read.
-  let ids = (await redis.smembers(collectedKey(userId))) as unknown[];
-  if (ids.length === 0) {
-    await ensureCollectionInitialised(userId);
-    ids = (await redis.smembers(collectedKey(userId))) as unknown[];
-  }
-  return new Set(ids.map(String));
+  return owned;
 }
 
 /**
- * Add the set cards in `cards` to the member's collection. Returns the ids of the member cards that were new to them
- * (the first copy of a set card they had never had), so the pack opening can mark them. If a pack holds the same new
- * set card twice, only the first copy is new.
+ * Which of the cards just given out are new to the member: the first copy of a set card they did not own before this pack.
+ * Returns those member card ids, so the pack opening can mark them. If a pack holds the same new set card twice, only the
+ * first copy is new. Call it once the cards are saved: the new cards are left out of what counts as already owned.
  *
  * Best effort: a failure here is logged and nothing is marked new, because it must never stop a pack that was already paid
  * for and saved from being given out.
  */
-export async function recordCollected(userId: string, cards: Array<CardLike & { id: string }>): Promise<string[]> {
+export async function findNewCards(userId: string, cards: Array<CardLike & { id: string }>): Promise<string[]> {
   try {
-    const wanted = cards
-      .map((card) => ({ cardId: card.id, setId: collectibleIdOf(card) }))
-      .filter((c): c is { cardId: string; setId: string } => Boolean(c.setId));
-    if (wanted.length === 0) return [];
-
-    await ensureCollectionInitialised(userId);
-    const added = new Set<string>();
-    const newCardIds: string[] = [];
-    for (const { cardId, setId } of wanted) {
-      if (added.has(setId)) continue;
-      // SADD says whether the id was really added, so a card is only new if it was not in the set already.
-      if ((await redis.sadd(collectedKey(userId), setId)) === 1) {
-        added.add(setId);
-        newCardIds.push(cardId);
-      }
+    if (!cards.some((card) => collectibleIdOf(card))) return [];
+    const owned = await getOwnedSetCardIds(userId, new Set(cards.map((c) => c.id)));
+    const seen = new Set<string>();
+    const fresh: string[] = [];
+    for (const card of cards) {
+      const setId = collectibleIdOf(card);
+      if (!setId || owned.has(setId) || seen.has(setId)) continue;
+      seen.add(setId);
+      fresh.push(card.id);
     }
-    return newCardIds;
+    return fresh;
   } catch (error) {
-    console.error("[collection] could not record collected cards:", error);
+    console.error("[collection] could not work out which cards are new:", error);
     return [];
   }
 }

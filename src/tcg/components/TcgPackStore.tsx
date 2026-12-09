@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import { PackOpening, splitStorePackCards } from "@/components/member-cards/PackOpening";
@@ -14,7 +14,7 @@ import { getEffectivePrice, getQuickSellPrice, getSaleDiscountPct, isOnSale } fr
 import type { TcgCustomPackWithCards } from "@/tcg/types";
 import { BottomSheet, sheetPrimary, sheetSecondary } from "@/tcg/ui/BottomSheet";
 import { buzz } from "@/tcg/ui/feedback";
-import { useBottomChromeHeight } from "@/tcg/ui/useBottomChrome";
+import { useBottomChromeHeight, useIsPhone } from "@/tcg/ui/useBottomChrome";
 import { packCardsLabel, packExtraLabel, totalCardsInPack } from "@/tcg/pack-display";
 import { BusyOverlay } from "@/tcg/ui/Shimmer";
 import { useToast } from "@/tcg/ui/Toast";
@@ -81,6 +81,7 @@ export function TcgPackStore({
   const toast = useToast();
   /** How tall the bars fixed to the bottom of a phone screen are, so the docked pack fan sits just above them. */
   const chromeHeight = useBottomChromeHeight();
+  const isPhone = useIsPhone();
   const [pending, startTransition] = useTransition();
   /** The purchase that is running, if any. `pending` alone can't say which tile it belongs to. */
   const [pendingBuy, setPendingBuy] = useState<PendingBuy | null>(null);
@@ -359,6 +360,30 @@ export function TcgPackStore({
   }
   const actions = empty ? null : buildActions();
 
+  /** The buy and open buttons (P-Credits, a pack credit, top up), as one block. Shown in the pack's details and in the bar that stays on screen. */
+  const actionButtons = actions ? (
+    <>
+      {actions.main}
+      {actions.more.length > 0 && <div className={`grid gap-2 ${actions.more.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>{actions.more}</div>}
+    </>
+  ) : null;
+  /** The same buttons at the bottom of the pack's details, so they are right there under the price even where the bar is out of sight. */
+  const inlineActions = actionButtons ? (
+    <div className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">{actionButtons}</div>
+  ) : null;
+  const dockPanel = actionButtons ? (
+    <div className="space-y-2 rounded-2xl border border-zinc-700 bg-zinc-950/95 p-2.5 text-zinc-100 shadow-2xl backdrop-blur sm:p-3 lg:w-full lg:max-w-2xl lg:p-4">
+      <div className="flex items-center justify-between gap-3 px-1">
+        <span className="min-w-0 truncate text-sm font-black">{selName}</span>
+        <span className="shrink-0 text-sm font-black tabular-nums text-amber-300">
+          {selOnSale && <span className="mr-2 text-xs font-bold text-zinc-400 line-through">{selPrice.toLocaleString()} P</span>}
+          {selEffective.toLocaleString()} P-Credits
+        </span>
+      </div>
+      {actionButtons}
+    </div>
+  ) : null;
+
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Always in reach: what you can spend, and the way to get more. One slim line, above the page content. */}
@@ -474,6 +499,7 @@ export function TcgPackStore({
                   <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-300">
                     {totalCardsInPack(activePack)} card{totalCardsInPack(activePack) === 1 ? "" : "s"} in every pack. The full list is just below.
                   </p>
+                  {inlineActions}
                 </PackSummary>
               ) : (
                 <PackSummary onSale={standardOnSale}>
@@ -500,6 +526,7 @@ export function TcgPackStore({
                     1 custom AI card of your car and 1 community car card, 1 Tactical Crew Card for Clash Arena, 1 Repair Kit, and a chance at a rare
                     bonus set card. The full list is just below.
                   </p>
+                  {inlineActions}
                 </PackSummary>
               )}
 
@@ -548,20 +575,15 @@ export function TcgPackStore({
             </div>
           </section>
 
-          {/* 4: the buttons stay on screen, just above the app's bottom bar, so there is never any scrolling to find them. */}
-          <div className="sticky z-[30] lg:flex lg:justify-center" style={{ bottom: chromeHeight + 8 }}>
-            <div className="space-y-2 rounded-2xl border border-zinc-700 bg-zinc-950/95 p-2.5 text-zinc-100 shadow-2xl backdrop-blur sm:p-3 lg:w-full lg:max-w-2xl lg:p-4">
-              <div className="flex items-center justify-between gap-3 px-1">
-                <span className="min-w-0 truncate text-sm font-black">{selName}</span>
-                <span className="shrink-0 text-sm font-black tabular-nums text-amber-300">
-                  {selOnSale && <span className="mr-2 text-xs font-bold text-zinc-400 line-through">{selPrice.toLocaleString()} P</span>}
-                  {selEffective.toLocaleString()} P-Credits
-                </span>
-              </div>
-              {actions.main}
-              {actions.more.length > 0 && <div className={`grid gap-2 ${actions.more.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>{actions.more}</div>}
+          {/* 4: the buttons stay on screen, just above the app's bottom bar, so there is never any scrolling to find them.
+              On a phone the bar is fixed to the screen (see PhoneActionDock); a sticky bar sat under the browser's own toolbar on an iPhone. */}
+          {isPhone ? (
+            <PhoneActionDock bottom={chromeHeight}>{dockPanel}</PhoneActionDock>
+          ) : (
+            <div className="sticky z-[30] lg:flex lg:justify-center" style={{ bottom: chromeHeight + 8 }}>
+              {dockPanel}
             </div>
-          </div>
+          )}
         </>
       )}
 
@@ -757,6 +779,43 @@ export function TcgPackStore({
           document.body
         )}
     </div>
+  );
+}
+
+const noSubscription = () => () => {};
+
+/**
+ * The buy and open bar on a phone: fixed to the bottom of the screen, just above DriftClash's section bar (`bottom` is how tall
+ * the bars under it are). It is drawn on the page body, not inside the page, for the same reason as that section bar: the page
+ * is wrapped in pull-to-refresh, whose transform stops a fixed bar sticking to the screen. (A sticky bar inside the page used to
+ * end up under the iPhone browser's toolbar, because the page can be taller than the part of the screen that is visible.)
+ * A gap the same height as the bar is left at the end of the page, so the last of the page can scroll up clear of it.
+ */
+function PhoneActionDock({ bottom, children }: { bottom: number; children: ReactNode }) {
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
+  const bar = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setHeight(Math.round(el.getBoundingClientRect().height)));
+    observer.observe(el);
+    setHeight(Math.round(el.getBoundingClientRect().height));
+    return () => observer.disconnect();
+  }, [mounted]);
+
+  if (!mounted) return null;
+  return (
+    <>
+      <div aria-hidden style={{ height: height + 8 }} />
+      {createPortal(
+        <div ref={bar} className="fixed inset-x-0 z-30 px-2" style={{ bottom: bottom + 8 }}>
+          {children}
+        </div>,
+        document.body
+      )}
+    </>
   );
 }
 

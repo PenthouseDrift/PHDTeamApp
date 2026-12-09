@@ -3,7 +3,6 @@ import { redis } from "@/lib/redis";
 import { LB_DIRTY_KEY } from "./leaderboard-keys";
 import type { MemberCard, StoredMemberCard } from "@/lib/card-roll";
 import { memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/member-card-store";
-import { collectedKey, collectibleIdOf } from "@/lib/collection-store";
 import { getListingIdForCard, parseMarketListing, tcgMarketListingKey, tcgMarketLockKey } from "./storage";
 import { loadActiveRun } from "./campaign/store";
 import { OFFER_OPEN_DAYS, OFFER_RESULT_DAYS, type OfferStatus, type ReceivedCard, type TradeOffer } from "./trade-types";
@@ -120,9 +119,6 @@ export function queueTransfer(tx: Tx, card: StoredMemberCard, toUserId: string, 
     .zadd(memberCardsIndexKey(toUserId), { score: now, member: card.id })
     // Both members' cards changed, so both lines on the Hall of Fame need adding up again.
     .sadd(LB_DIRTY_KEY, card.userId, toUserId);
-  // Receiving a set card fills its page in the new owner's sticker book. The old owner keeps theirs: it stays collected.
-  const setCardId = collectibleIdOf(moved);
-  if (setCardId) tx.sadd(collectedKey(toUserId), setCardId);
   return moved;
 }
 

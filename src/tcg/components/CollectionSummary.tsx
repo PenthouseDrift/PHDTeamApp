@@ -98,7 +98,7 @@ export function CollectionTotal({
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Cards collected</span>
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Car cards owned</span>
                 <span className="block text-2xl font-black tabular-nums text-zinc-900 dark:text-zinc-100">{totalCards.toLocaleString()}</span>
               </span>
             </span>

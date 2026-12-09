@@ -196,7 +196,7 @@ function PackAccordion({
 
 /**
  * The sticker book. Every pack is a row with its own total that opens to list the fixed cards it can give: the ones the member has are in colour and
- * the rest are greyed out. A card stays collected even after it is sold or traded away. Loads each time the tab is opened,
+ * the rest are greyed out. A card counts while the member owns it, so selling or trading it away greys it out again. Loads each time the tab is opened,
  * so a card from a pack that was just opened is already filled in.
  */
 export function AlbumTab({ initialPackId = null, cards = [] }: { initialPackId?: string | null; cards?: MemberCard[] }) {

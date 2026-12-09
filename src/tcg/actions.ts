@@ -35,7 +35,7 @@ import {
   standardPackAllowsCardCredits,
 } from "@/lib/pack-config-store";
 import { buildBonusCard } from "@/lib/pack-bonus";
-import { collectedKey, collectibleIdOf, ensureCollectionInitialised, getCollectedIds, recordCollected } from "@/lib/collection-store";
+import { findNewCards, getOwnedSetCardIds } from "@/lib/collection-store";
 import { getMemberAceCards, saveAceCardIds } from "@/lib/ace-cards-store";
 import type { AlbumCard, AlbumData, AlbumPack, AlbumSummary, AlbumTier } from "./album-types";
 import { rollAndDrawSlot, slotOverrides } from "@/lib/pack-draw";
@@ -468,10 +468,6 @@ export async function buyCardFromMarket(
       .sadd(LB_DIRTY_KEY, freshListing.sellerId, buyer.id)
       .exec();
 
-    // Bought set cards fill their page in the buyer's sticker book (the seller keeps theirs).
-    const boughtSetCardId = collectibleIdOf(transferredCard);
-    if (boughtSetCardId) await redis.sadd(collectedKey(buyer.id), boughtSetCardId).catch(() => {});
-
     // Update community pool for the old owner
     await removeFromCommunityPool(storedCard).catch(() => {});
 
@@ -643,9 +639,6 @@ export async function buyAndOpenCustomPack(
     const pulled: StoredMemberCard[] = [];
     const baseNow = Date.now();
 
-    // Fill the sticker book from the cards they already have BEFORE the new ones are saved, so these can show as new.
-    await ensureCollectionInitialised(user.id).catch((error) => console.error("[collection] init failed:", error));
-
     const tx = redis.multi();
     for (let i = 0; i < count; i++) {
       const source = pickSource();
@@ -738,8 +731,8 @@ export async function buyAndOpenCustomPack(
     tx.hincrby(`member:${user.id}`, "packsOpened", 1);
     await tx.exec();
 
-    // Add the set cards to their sticker book; the ones they had never had are marked new in the reveal.
-    const newCardIds = await recordCollected(user.id, pulled);
+    // The set cards they did not own before this pack are marked new in the reveal.
+    const newCardIds = await findNewCards(user.id, pulled);
 
     revalidatePath("/cards");
     revalidatePath("/admin/member-cards");
@@ -1097,9 +1090,6 @@ export async function openCustomPackWithCar(
     });
     const allCards = [...pulled, ...(bonusCard ? [bonusCard] : []), ...extraCards];
 
-    // Fill the sticker book from the cards they already have BEFORE the new ones are saved, so these can show as new.
-    await ensureCollectionInitialised(user.id).catch((error) => console.error("[collection] init failed:", error));
-
     const tx = redis.multi();
     for (const stored of allCards) {
       tx.set(memberCardKey(stored.id), JSON.stringify(stored));
@@ -1110,8 +1100,8 @@ export async function openCustomPackWithCar(
     await tx.exec();
     refund = null; // saved: nothing to refund from here on
 
-    // Add the set cards to their sticker book; the ones they had never had are marked new in the reveal.
-    const newCardIds = await recordCollected(user.id, allCards);
+    // The set cards they did not own before this pack are marked new in the reveal.
+    const newCardIds = await findNewCards(user.id, allCards);
 
     // The member's own car stands in the community pool, as it does after a Standard Pack.
     const ownCard = pulled.find((c, i) => sources[i].own && !c.setCardId);
@@ -1410,7 +1400,7 @@ async function buildAlbumCatalogue(livePacks: TcgCustomPackWithCards[]): Promise
 }
 
 async function buildAlbum(userId: string): Promise<AlbumData> {
-  const [catalogue, collectedIds] = await Promise.all([listLiveCustomPacks().then(albumCatalogue), getCollectedIds(userId)]);
+  const [catalogue, collectedIds] = await Promise.all([listLiveCustomPacks().then(albumCatalogue), getOwnedSetCardIds(userId)]);
   const has = (id: string | undefined) => Boolean(id) && collectedIds.has(id as string);
   const mark = (card: FullArtCardData): AlbumCard => ({ card, collected: has(card.id) });
 

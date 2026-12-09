@@ -8,7 +8,7 @@ import type { FullArtCardData, FullArtTier } from "@/lib/full-art-card";
 export interface AlbumCard {
   /** The card as the pack gives it out. `card.id` is the set card id the sticker book is keyed by. */
   card: FullArtCardData;
-  /** The member has had this card. A card that was sold or traded away stays collected. */
+  /** The member owns this card right now. Selling or trading it away greys it out again. */
   collected: boolean;
 }
 

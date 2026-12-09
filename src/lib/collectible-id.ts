@@ -1,5 +1,5 @@
 /**
- * Which album card a member card stands for. Pure (no server imports) so the server that records the sticker book and the
+ * Which album card a member card stands for. Pure (no server imports) so the server that works out the album and the
  * album page in the browser use the same rule.
  */
 

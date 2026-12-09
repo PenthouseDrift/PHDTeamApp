@@ -182,7 +182,7 @@ const CONFETTI: Array<[number, number, number, number, string, number]> = Array.
   ((i * 17) % 9 - 4) * 12,
 ]);
 
-/** A card in the reveal, with a small "NEW" mark in its corner when it is a card the member has never had before. */
+/** A card in the reveal, with a small "NEW" mark in its corner when it is a set card the member did not own before this pack. */
 function RevealCard({ card, isNew }: { card: MemberCard; isNew: boolean }) {
   return (
     <div className="relative">
