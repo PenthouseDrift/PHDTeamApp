@@ -19,6 +19,15 @@ import { randomUUID } from "crypto";
 /** Sorted set of all ASBO-RC sale IDs, scored by -soldAt (newest first). */
 const SALES_INDEX = "asbo-rc:sales";
 const saleKey = (id: string) => `asbo-rc:sale:${id}`;
+/**
+ * Sales already sent to ASBO-RC never change unless an admin edits them, so the report keeps a summary of them instead of
+ * reading every one each time it loads: which sales they are, and their totals. The summary is only trusted while its version
+ * matches LEDGER_VERSION_KEY, and every change that could alter it (marking a sale sent or unsent, deleting one) bumps that
+ * version first. A stale summary can therefore never be used, only thrown away and rebuilt from the sales themselves.
+ */
+const PAID_SUMMARY_KEY = "asbo-rc:paid-summary";
+const LEDGER_VERSION_KEY = "asbo-rc:ledger-version";
+const PAID_SUMMARY_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 /* ------------------------------------------------------------------ */
 /* Ledger primitives                                                  */
@@ -135,16 +144,98 @@ export async function createAsboRcSales(
   revalidatePath("/dashboard");
 }
 
-/** All sales in the ledger, newest first. */
-async function listAllSales(limit = 2000): Promise<AsboRcSale[]> {
-  const ids = await redis.zrange(SALES_INDEX, 0, limit - 1);
-  if (!ids || ids.length === 0) return [];
+const SALES_LIMIT = 2000;
+
+/** The sales with these ids, in the same order. A sale that no longer exists is left out. */
+async function readSales(ids: string[]): Promise<AsboRcSale[]> {
+  if (ids.length === 0) return [];
   const pipeline = redis.pipeline();
-  for (const id of ids) pipeline.hgetall(saleKey(id as string));
+  for (const id of ids) pipeline.hgetall(saleKey(id));
   const raws = await pipeline.exec();
-  return raws
-    .map((raw) => toSale(raw as Record<string, unknown> | null))
-    .filter((s): s is AsboRcSale => s !== null);
+  return raws.map((raw) => toSale(raw as Record<string, unknown> | null)).filter((s): s is AsboRcSale => s !== null);
+}
+
+/** What is kept about the sales already sent to ASBO-RC. */
+interface PaidSummary {
+  version: number;
+  /** Their ids, newest first. */
+  ids: string[];
+  /** Every listing they were sold from, so the product count stays right without reading them. */
+  listingIds: string[];
+  count: number;
+  totals: AsboRcTotals;
+}
+
+/** Say that the sent / not sent state of the sales may have changed, so any kept summary is no longer to be trusted. */
+async function bumpLedgerVersion(): Promise<void> {
+  await redis.incr(LEDGER_VERSION_KEY);
+}
+
+function addTotals(a: AsboRcTotals, b: AsboRcTotals): AsboRcTotals {
+  return {
+    itemCount: a.itemCount + b.itemCount,
+    unitCount: a.unitCount + b.unitCount,
+    totalRrp: round2(a.totalRrp + b.totalRrp),
+    penthouseCut: round2(a.penthouseCut + b.penthouseCut),
+    owedToAsboRc: round2(a.owedToAsboRc + b.owedToAsboRc),
+    totalSell: round2(a.totalSell + b.totalSell),
+    totalUplift: round2(a.totalUplift + b.totalUplift),
+  };
+}
+
+/** The kept summary, if it is still good: right version, well formed, and every sale in it still in the ledger. */
+function usableSummary(raw: unknown, version: number, ledgerIds: Set<string>): PaidSummary | null {
+  try {
+    const s = (typeof raw === "string" ? JSON.parse(raw) : raw) as PaidSummary | null;
+    if (!s || s.version !== version || !Array.isArray(s.ids) || !Array.isArray(s.listingIds) || !s.totals) return null;
+    if (s.ids.length !== s.count || s.ids.some((id) => !ledgerIds.has(id))) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+interface SalesSplit {
+  /** Sales not yet sent to ASBO-RC, newest first. */
+  unpaid: AsboRcSale[];
+  paid: PaidSummary;
+}
+
+/**
+ * The ledger split into sales still to send (read in full) and sales already sent (a kept summary). Normally that is a few
+ * reads for the sales still to send, plus three small ones. If there is no good summary (first time, or after a change) every
+ * sale is read once and the summary is rebuilt. Whatever happens, the totals come out the same as reading every sale.
+ */
+async function loadSalesSplit(): Promise<SalesSplit> {
+  const [versionRaw, summaryRaw, idsRaw] = await Promise.all([
+    redis.get(LEDGER_VERSION_KEY),
+    redis.get(PAID_SUMMARY_KEY),
+    redis.zrange(SALES_INDEX, 0, SALES_LIMIT - 1),
+  ]);
+  const version = Number(versionRaw) || 0;
+  const ids = ((idsRaw ?? []) as unknown[]).map(String);
+
+  const summary = usableSummary(summaryRaw, version, new Set(ids));
+  if (summary) {
+    const paidIds = new Set(summary.ids);
+    const unpaid = await readSales(ids.filter((id) => !paidIds.has(id)));
+    // A sale could have been marked sent after the summary was checked. If so the summary is out of date: rebuild it.
+    if (unpaid.every((s) => !s.paid)) return { unpaid, paid: summary };
+  }
+
+  // Build it from the sales themselves.
+  const all = await readSales(ids);
+  const paidSales = all.filter((s) => s.paid);
+  const rebuilt: PaidSummary = {
+    version,
+    ids: paidSales.map((s) => s.saleId),
+    listingIds: [...new Set(paidSales.map((s) => s.listingId))],
+    count: paidSales.length,
+    totals: sumTotals(paidSales.map(saleToRow)),
+  };
+  // Stored under the version read at the start: if a change landed meanwhile the version has moved on, so this is never trusted.
+  await redis.set(PAID_SUMMARY_KEY, JSON.stringify(rebuilt), { ex: PAID_SUMMARY_TTL_SECONDS }).catch(() => {});
+  return { unpaid: all.filter((s) => !s.paid), paid: rebuilt };
 }
 
 /* ------------------------------------------------------------------ */
@@ -289,14 +380,14 @@ export async function getAsboRcReport(): Promise<AsboRcReport | null> {
     return null;
   }
 
-  const [all, drafts, sales] = await Promise.all([
+  const [all, drafts, split] = await Promise.all([
     getListings(1000, { includeSold: true }),
     // ASBO-RC consignment drafts, regardless of which account created them, so
     // a partner sees all their consignment drafts (typically created by staff
     // on their behalf). Drafts live outside marketplace:all, so they must be
     // fetched separately to appear in the report.
     getAsboRcDraftListings(1000),
-    listAllSales(),
+    loadSalesSplit(),
   ]);
   const asboListings = all.filter((l) => l.soldByAsboRc);
   const asboDrafts = drafts; // already filtered to soldByAsboRc drafts
@@ -316,30 +407,31 @@ export async function getAsboRcReport(): Promise<AsboRcReport | null> {
   }
   const draftTotals = sumTotals(draftLines);
 
-  // Sold rows come from the ledger (newest first), independent of listings.
-  const sold = sales.map(saleToRow);
+  // Sold rows still to send come from the ledger (newest first), independent of listings. The ones already sent are only
+  // summed here (see loadSalesSplit); their rows are loaded when someone opens them.
+  const sold = split.unpaid.map(saleToRow);
+  const unpaidTotals = sumTotals(sold);
+  const soldTotals = addTotals(unpaidTotals, split.paid.totals);
 
   // Distinct products = listings currently flagged ASBO-RC, plus any listing
   // referenced only by historical sales (e.g. deleted/un-flagged listing).
   const productIds = new Set<string>(asboListings.map((l) => l.listingId));
-  for (const s of sales) productIds.add(s.listingId);
+  for (const s of split.unpaid) productIds.add(s.listingId);
+  for (const id of split.paid.listingIds) productIds.add(id);
 
-  const overallItems = [...inStock, ...sold];
-  const overall = { ...sumTotals(overallItems), itemCount: productIds.size };
+  const overall = { ...addTotals(sumTotals(inStock), soldTotals), itemCount: productIds.size };
 
-  const outstandingToAsboRc = round2(
-    sold.filter((i) => !i.paid).reduce((s, i) => s + i.owedToAsboRc, 0)
-  );
-  const paidToAsboRc = round2(
-    sold.filter((i) => i.paid).reduce((s, i) => s + i.owedToAsboRc, 0)
-  );
+  const outstandingToAsboRc = round2(sold.reduce((s, i) => s + i.owedToAsboRc, 0));
+  const paidToAsboRc = split.paid.totals.owedToAsboRc;
 
   return {
     inStock,
     sold,
     overall,
     inStockTotals: sumTotals(inStock),
-    soldTotals: sumTotals(sold),
+    soldTotals,
+    unpaidTotals,
+    paid: { count: split.paid.count, totals: split.paid.totals },
     outstandingToAsboRc,
     paidToAsboRc,
     draftTotals,
@@ -370,10 +462,13 @@ export async function setAsboRcSalePaid(
     }
 
     const now = Date.now();
+    // The version moves first, so no kept summary of the sent sales can be used while this change is going through.
+    await bumpLedgerVersion();
     await redis.hset(saleKey(saleId), {
       paid: String(paid),
       paidAt: paid ? String(now) : "",
     });
+    await bumpLedgerVersion();
 
     await logActivity({
       type: "purchase",
@@ -415,7 +510,9 @@ export async function deleteAsboRcSale(saleId: string): Promise<ActionResult<nul
       return { success: false, error: "Sale record not found" };
     }
 
+    await bumpLedgerVersion();
     await redis.multi().del(saleKey(saleId)).zrem(SALES_INDEX, saleId).exec();
+    await bumpLedgerVersion();
 
     await logActivity({
       type: "purchase",
@@ -436,5 +533,23 @@ export async function deleteAsboRcSale(saleId: string): Promise<ActionResult<nul
       success: false,
       error: error instanceof Error ? error.message : "Failed to delete sale record",
     };
+  }
+}
+
+/**
+ * The sales already sent to ASBO-RC, newest first, as report rows. The report only carries their totals; this is called when
+ * someone opens the "Sent to ASBO-RC" list, so the page does not read every old sale on each load. Admins and the ASBO-RC partner.
+ */
+export async function getPaidAsboRcSales(): Promise<AsboRcReportItem[] | null> {
+  const role = (await auth())?.user?.role;
+  if (role !== "admin" && role !== "asbo-rc") return null;
+  try {
+    const { paid } = await loadSalesSplit();
+    const rows = await readSales(paid.ids);
+    // Anything that turned out not to be sent any more (changed a moment ago) is left out; the report is refreshed after a change.
+    return rows.filter((s) => s.paid).map(saleToRow);
+  } catch (error) {
+    console.error("[asbo-rc] could not load the sent sales:", error);
+    return null;
   }
 }

@@ -123,14 +123,22 @@ export interface AsboRcTotals {
 export interface AsboRcReport {
   /** Available (in-stock) consignment items. */
   inStock: AsboRcReportItem[];
-  /** Sold consignment items (the settlement list). */
+  /**
+   * Sold consignment items that have NOT been sent to ASBO-RC yet (the settlement list). The ones already sent are not in this
+   * list: they are summed in `paid` and loaded when someone opens them (see getPaidAsboRcSales), so the page does not have to
+   * read every old sale each time it loads.
+   */
   sold: AsboRcReportItem[];
   /** Totals for every ASBO-RC item regardless of status. */
   overall: AsboRcTotals;
   /** Totals for in-stock items only. */
   inStockTotals: AsboRcTotals;
-  /** Totals for sold items only. */
+  /** Totals for EVERY sold item, sent or not. */
   soldTotals: AsboRcTotals;
+  /** Totals for the sold items that are still to be sent (the rows in `sold`). */
+  unpaidTotals: AsboRcTotals;
+  /** The sold items already sent to ASBO-RC: how many sales, and their totals. The rows themselves load on demand. */
+  paid: { count: number; totals: AsboRcTotals };
   /** Owed to ASBO-RC for sold items that have NOT been paid yet. */
   outstandingToAsboRc: number;
   /** Owed to ASBO-RC for sold items already paid. */
