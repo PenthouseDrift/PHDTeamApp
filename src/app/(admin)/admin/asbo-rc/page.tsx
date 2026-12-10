@@ -2,7 +2,9 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getAsboRcReport } from "@/actions/asbo-rc";
+import { getWishlist } from "@/actions/asbo-rc-wishlist";
 import { AsboRcReportClient } from "@/components/asbo-rc/AsboRcReportClient";
+import { AsboRcWishlist } from "@/components/asbo-rc/AsboRcWishlist";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +14,7 @@ export default async function AdminAsboRcPage() {
     redirect("/admin");
   }
 
-  const report = await getAsboRcReport();
+  const [report, wishlist] = await Promise.all([getAsboRcReport(), getWishlist()]);
 
   return (
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
@@ -36,6 +38,9 @@ export default async function AdminAsboRcPage() {
             sale; the rest is owed to ASBO-RC. Settle sold items manually, then tick them off.
           </p>
         </div>
+
+        {/* What customers have asked for, above the report. */}
+        <AsboRcWishlist items={wishlist} />
 
         {report ? (
           <AsboRcReportClient report={report} />

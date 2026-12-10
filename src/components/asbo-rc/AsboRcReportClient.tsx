@@ -23,15 +23,18 @@ function TotalsBar({
   totals,
   label,
   readOnly = false,
+  settlement,
 }: {
   totals: AsboRcTotals;
   label: string;
   readOnly?: boolean;
+  /** Sold tab only: how much of what is owed to ASBO-RC has been sent, and how much is still to send. */
+  settlement?: { sent: number; remaining: number };
 }) {
   return (
     <div
       className={`grid grid-cols-2 gap-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-3 sm:p-4 ${
-        readOnly ? "sm:grid-cols-2" : "sm:grid-cols-5"
+        settlement ? "sm:grid-cols-3" : readOnly ? "sm:grid-cols-2" : "sm:grid-cols-5"
       }`}
     >
       <Cell label={label} value={`${totals.itemCount} (${totals.unitCount} units)`} />
@@ -40,10 +43,13 @@ function TotalsBar({
           they're owed. */}
       {!readOnly && <Cell label="Total RRP" value={formatGBP(totals.totalRrp)} />}
       {!readOnly && <Cell label="Penthouse 7%" value={formatGBP(totals.penthouseCut)} tone="amber" />}
-      <Cell label="To ASBO-RC" value={formatGBP(totals.owedToAsboRc)} tone="teal" />
+      {/* On the sold tab the owed total is split into sent and still to send below, so it isn't shown a third time. */}
+      {!settlement && <Cell label="To ASBO-RC" value={formatGBP(totals.owedToAsboRc)} tone="teal" />}
       {!readOnly && (
         <Cell label="Avg unit RRP" value={formatGBP(totals.unitCount ? totals.totalRrp / totals.unitCount : 0)} />
       )}
+      {settlement && <Cell label="Sent to ASBO-RC" value={formatGBP(settlement.sent)} tone="green" />}
+      {settlement && <Cell label="Still to send" value={formatGBP(settlement.remaining)} tone="red" />}
     </div>
   );
 }
@@ -55,12 +61,14 @@ function Cell({
 }: {
   label: string;
   value: string;
-  tone?: "default" | "amber" | "teal";
+  tone?: "default" | "amber" | "teal" | "green" | "red";
 }) {
   const toneClasses: Record<string, string> = {
     default: "text-zinc-900 dark:text-zinc-100",
     amber: "text-amber-600 dark:text-amber-400",
     teal: "text-teal-600 dark:text-teal-400",
+    green: "text-emerald-600 dark:text-emerald-400",
+    red: "text-red-600 dark:text-red-400",
   };
   return (
     <div>
@@ -72,7 +80,8 @@ function Cell({
 
 export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportClientProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("stock");
+  // Opens on what has sold and what is owed, which is what the report is mostly used for.
+  const [tab, setTab] = useState<Tab>("sold");
   const [isPending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   // The settlement controls (Paid checkbox + delete) only appear on the sold
@@ -280,7 +289,16 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
             {formatGBP(item.penthouseCut)}
           </td>
         )}
-        <td className={`px-3 py-3 text-right tabular-nums font-bold text-teal-600 dark:text-teal-400 ${struck ? "line-through" : ""}`}>
+        <td
+          className={`px-3 py-3 text-right tabular-nums font-bold ${
+            // Sold rows: green once it has been sent to ASBO-RC, red while it is still to send.
+            tab === "sold"
+              ? item.paid
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-red-600 dark:text-red-400"
+              : "text-teal-600 dark:text-teal-400"
+          } ${struck ? "line-through" : ""}`}
+        >
           {formatGBP(item.owedToAsboRc)}
         </td>
       </tr>
@@ -397,7 +415,12 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
         </TabButton>
       </div>
 
-      <TotalsBar totals={totals} label={tab === "stock" ? "In stock" : "Sold"} readOnly={readOnly} />
+      <TotalsBar
+        totals={totals}
+        label={tab === "stock" ? "In stock" : "Sold"}
+        readOnly={readOnly}
+        settlement={tab === "sold" ? { sent: report.paidToAsboRc, remaining: report.outstandingToAsboRc } : undefined}
+      />
 
       {/* Table */}
       {items.length === 0 ? (

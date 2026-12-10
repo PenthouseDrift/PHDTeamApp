@@ -12,10 +12,13 @@ interface AsboRcReportsSummaryProps {
 function Stat({
   label,
   value,
+  sub,
   tone = "default",
 }: {
   label: string;
   value: string;
+  /** A smaller line under the main number. */
+  sub?: string;
   tone?: "default" | "amber" | "teal" | "emerald" | "red";
 }) {
   const toneClasses: Record<string, string> = {
@@ -33,6 +36,7 @@ function Stat({
       <p className={`mt-1 text-lg sm:text-2xl font-black leading-none ${toneClasses[tone]}`}>
         {value}
       </p>
+      {sub && <p className="mt-1.5 text-[10px] sm:text-xs font-bold text-zinc-500 dark:text-zinc-400">{sub}</p>}
     </div>
   );
 }
@@ -69,20 +73,29 @@ export function AsboRcReportsSummary({ report, detailHref }: AsboRcReportsSummar
 
       {/* Quick numbers — always shown (zeros when there's no stock yet). */}
       <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <Stat label="In stock" value={String(inStockTotals.unitCount)} tone="teal" />
+        {/* The big number is how many different products are in stock; the small one is every unit across them. */}
+        <Stat
+          label="In stock"
+          value={String(inStockTotals.itemCount)}
+          sub={`${inStockTotals.unitCount.toLocaleString("en-GB")} ${inStockTotals.unitCount === 1 ? "unit" : "units"} in stock`}
+          tone="teal"
+        />
         <Stat label="Outstanding" value={formatGBP(outstandingToAsboRc)} tone="red" />
         <Stat label="Paid to you" value={formatGBP(paidToAsboRc)} tone="emerald" />
       </div>
 
       {/* Draft consignment — items stocked but not yet published/live. Shown
           only when there are any, so the quick view stays clean otherwise. */}
-      {draftTotals.unitCount > 0 && (
+      {draftTotals.itemCount > 0 && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-amber-300 dark:border-amber-500/40 bg-amber-50/60 dark:bg-amber-500/5 px-3.5 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
             <span>📝</span> In draft (not live yet)
           </span>
           <span className="text-sm font-black text-amber-700 dark:text-amber-300">
-            {draftTotals.unitCount} {draftTotals.unitCount === 1 ? "item" : "items"}
+            {draftTotals.itemCount} {draftTotals.itemCount === 1 ? "item" : "items"}
+            <span className="ml-1.5 text-xs font-bold text-amber-700/70 dark:text-amber-300/70">
+              ({draftTotals.unitCount.toLocaleString("en-GB")} {draftTotals.unitCount === 1 ? "unit" : "units"})
+            </span>
           </span>
         </div>
       )}
