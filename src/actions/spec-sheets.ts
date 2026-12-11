@@ -17,6 +17,7 @@ import {
 } from "@/lib/spec-sheets";
 import { getMemberCars, updateCarParts } from "@/actions/cars";
 import { recordCommunityParts } from "@/actions/custom-parts";
+import { canonicalizeAndRecordChassis, canonicalizeChassis, canonicalizeParts } from "@/lib/rc-canonical";
 import type { ActionResult } from "@/types";
 
 const MAX_SPEC_SHEETS = 25;
@@ -58,7 +59,9 @@ async function loadRawSpecSheets(userId: string): Promise<CarSpecSheet[]> {
 export async function getMemberSpecSheets(userIdArg?: string): Promise<CarSpecSheet[]> {
   try {
     const session = await auth();
-    const userId = userIdArg || session?.user?.id;
+    // Only the signed-in member's own sheets: a different id from the browser is ignored, not trusted.
+    if (userIdArg && userIdArg !== session?.user?.id) return [];
+    const userId = session?.user?.id;
     if (!userId) return [];
 
     const existing = await loadRawSpecSheets(userId);
@@ -165,6 +168,8 @@ export interface SaveSpecSheetInput {
   chassis?: string;
   photoUrl?: string;
   parts?: Partial<PartValues>;
+  /** Set false when `chassis` is only a stand-in (the car's name) so it isn't added to the shared chassis list. Default true. */
+  recordChassis?: boolean;
 }
 
 /**
@@ -178,13 +183,22 @@ export async function saveSpecSheet(
 ): Promise<ActionResult<{ sheet: CarSpecSheet; sheets: CarSpecSheet[] }>> {
   try {
     const session = await auth();
-    const userId = userIdOverride || session?.user?.id;
-    if (!userId) return { success: false, error: "Please sign in to save a spec sheet." };
+    const userId = session?.user?.id;
+    if (!userId || (userIdOverride && userIdOverride !== userId)) {
+      return { success: false, error: "Please sign in to save a spec sheet." };
+    }
 
     const existing = await loadRawSpecSheets(userId);
-    const parts = sanitizeParts(input.parts);
+    // Parts and chassis are matched to the spelling already in the shared lists, so a respelling isn't saved as a new option.
+    const typedParts = sanitizeParts(input.parts);
+    const parts = await canonicalizeParts(typedParts).then(sanitizeParts, () => typedParts);
     const carName = cleanText(input.carName, 50);
-    const chassis = cleanText(input.chassis, 48);
+    const typedChassis = cleanText(input.chassis, 48);
+    const chassis = typedChassis
+      ? await (input.recordChassis === false ? canonicalizeChassis(typedChassis) : canonicalizeAndRecordChassis(typedChassis)).catch(
+          () => typedChassis
+        )
+      : "";
     const driver = cleanText(input.driver, 30);
     const team = cleanText(input.team, 30);
     const carId = typeof input.carId === "string" && input.carId ? cleanText(input.carId, 64) : null;

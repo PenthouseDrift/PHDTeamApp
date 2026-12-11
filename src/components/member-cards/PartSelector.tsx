@@ -2,11 +2,16 @@
 
 import { useId, useState } from "react";
 import { OTHER, splitPart, type PartCategory } from "@/lib/rc-parts-data";
+import { canonicalPart, partNames, suggestPart } from "@/lib/canonical-match";
 
 /**
  * Pick one RC part: choose the brand, then the model, or type your own when it isn't listed.
  * Reports "Brand Model" (or "" while nothing is chosen). The value is read once when the picker
  * appears, so going back to this step shows what was already picked.
+ *
+ * A name typed in "Other" is checked against the list: when it is the same as one that exists (case, spaces and dashes
+ * ignored) it switches to that choice, and when it looks like a typo of one it offers it as a "Did you mean". That keeps
+ * the same part from being added twice just spelt differently.
  */
 
 const select =
@@ -32,6 +37,28 @@ export function PartSelector({
   const brands = Object.keys(category.catalog).sort();
   const models = brand && brand !== OTHER ? (category.catalog[brand] ?? []) : [];
   const typing = brand === OTHER || model === OTHER;
+
+  const typed = brand === OTHER ? custom : `${brand} ${custom}`;
+  const suggestion = typing && custom.trim() ? suggestPart(category.catalog, typed) : null;
+  // Every "Brand Model" for autocomplete while typing a brand that isn't in the list.
+  const allNames = brand === OTHER ? partNames(category.catalog).sort((a, b) => a.localeCompare(b)) : [];
+
+  /** Show a full "Brand Model" value in the pickers (the dropdowns when it exists, the text box when it doesn't). */
+  const applyValue = (full: string) => {
+    const next = splitPart(category, full);
+    setBrand(next.brand);
+    setModel(next.model);
+    setCustom(next.custom);
+    onChange(full.trim());
+  };
+
+  /** When the typed name is the same as one that exists, use that spelling (and its dropdown choice) instead. */
+  const snapToExisting = () => {
+    const clean = custom.trim();
+    if (!clean) return;
+    const canon = canonicalPart(category.catalog, typed);
+    if (canon.value && canon.value !== typed.trim()) applyValue(canon.value);
+  };
 
   const pickBrand = (next: string) => {
     setBrand(next);
@@ -99,10 +126,32 @@ export function PartSelector({
             id={`${id}-custom`}
             className={text}
             value={custom}
-            maxLength={brand === OTHER ? 32 : 24}
+            maxLength={brand === OTHER ? 48 : 24}
             placeholder={brand === OTHER ? "e.g. Brand Model 13.5T" : "e.g. Model 13.5T"}
+            list={brand === OTHER ? `${id}-names` : undefined}
+            autoComplete="off"
             onChange={(e) => typeCustom(e.target.value)}
+            onBlur={snapToExisting}
           />
+          {brand === OTHER && (
+            <datalist id={`${id}-names`}>
+              {allNames.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          )}
+          {suggestion && (
+            <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400" role="status">
+              Did you mean <span className="font-semibold text-zinc-900 dark:text-zinc-100">{suggestion}</span>?{" "}
+              <button
+                type="button"
+                onClick={() => applyValue(suggestion)}
+                className="font-semibold text-amber-600 underline underline-offset-2 hover:text-amber-500 dark:text-amber-400"
+              >
+                Use {suggestion}
+              </button>
+            </p>
+          )}
         </div>
       )}
     </fieldset>

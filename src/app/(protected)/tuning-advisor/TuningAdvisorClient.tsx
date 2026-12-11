@@ -144,11 +144,16 @@ function applyChanges(base: CalibrationSetup, changes: TuningChange[]): Calibrat
   return next;
 }
 
-export default function TuningAdvisorClient() {
+export default function TuningAdvisorClient({
+  initialCarId,
+}: {
+  /** The car to start on. Without it the car comes from the page's ?carId= (or the first car). */
+  initialCarId?: string;
+} = {}) {
   const { data: session } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const paramCarId = searchParams.get("carId");
+  const paramCarId = initialCarId ?? searchParams.get("carId");
   const paramCalId = searchParams.get("calibrationId");
   const paramMode = searchParams.get("mode");
 

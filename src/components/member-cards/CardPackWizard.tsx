@@ -105,6 +105,8 @@ interface WizardProps {
   initialCredits: number;
   initialSpecSheets?: CarSpecSheet[];
   partCategories?: PartCategory[];
+  /** Chassis other members have added that aren't in the built-in list. */
+  communityChassis?: string[];
   /**
    * Opening a store pack that needs a car (instead of a Standard Pack). It costs P-Credits rather than
    * a pack credit, and is opened with the same car photo or community cars choice.
@@ -237,6 +239,7 @@ function CardPackWizardForm({
   initialCredits,
   initialSpecSheets = [],
   partCategories,
+  communityChassis,
     customPack,
   standardPack,
   remembered,
@@ -1100,7 +1103,7 @@ function CardPackWizardForm({
 
                 <div className="space-y-2">
                   <p className={label}>Chassis (optional)</p>
-                  <ChassisSelector value={chassis} onChange={setChassis} />
+                  <ChassisSelector value={chassis} onChange={setChassis} communityChassis={communityChassis} />
                   {car &&
                     (car.chassis.trim() ? (
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">Filled in from your garage. You can change it for the card.</p>

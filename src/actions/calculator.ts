@@ -1,6 +1,7 @@
 "use server";
 
 import { redis } from "@/lib/redis";
+import { isSessionUser, NOT_SIGNED_IN } from "@/lib/session-user";
 import { gearRatioSchema } from "@/lib/validators";
 import type { ActionResult, CarProfile } from "@/types";
 
@@ -11,6 +12,7 @@ export async function saveGearRatio(
 ): Promise<ActionResult<boolean>> {
   
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     // Verify car ownership
     const car = await redis.hgetall(`car:${carId}`);
     if (!car || car.userId !== userId) {
@@ -46,6 +48,7 @@ export async function getMemberCarsForSelect(
   userId: string
 ): Promise<ActionResult<Pick<CarProfile, "carId" | "name" | "chassis">[]>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     const carIds = await redis.smembers(`member:${userId}:cars`);
 
     if (carIds.length === 0) {
@@ -79,6 +82,7 @@ export async function removeGearRatio(
   index: number
 ): Promise<ActionResult<null>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     const car = await redis.hgetall(`car:${carId}`);
     if (!car || car.userId !== userId) {
       return { success: false, error: "Car not found or access denied" };

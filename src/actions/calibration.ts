@@ -1,6 +1,7 @@
 "use server";
 
 import { redis } from "@/lib/redis";
+import { isSessionUser, NOT_SIGNED_IN } from "@/lib/session-user";
 import { calibrationSchema } from "@/lib/validators";
 import { revalidatePath } from "next/cache";
 import type { CalibrationSetup, ActionResult } from "@/types";
@@ -12,6 +13,7 @@ export async function createCalibration(
   userId: string,
   data: Record<string, unknown>
 ): Promise<ActionResult<CalibrationSetup>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   // Verify car ownership
   const isMember = await redis.sismember(`member:${userId}:cars`, carId);
   if (!isMember) {
@@ -114,6 +116,7 @@ export async function saveAdvisedCalibration(
   setup: Omit<CalibrationSetup, "calibrationId" | "carId" | "userId" | "createdAt" | "name">,
   name: string
 ): Promise<ActionResult<CalibrationSetup>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   // Verify ownership
   const isMember = await redis.sismember(`member:${userId}:cars`, carId);
   if (!isMember) {
@@ -288,6 +291,7 @@ export async function deleteCalibration(
   calibrationId: string,
   userId: string
 ): Promise<ActionResult<null>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   const data = await redis.hgetall(`calibration:${calibrationId}`);
   if (!data || data.userId !== userId) {
     return { success: false, error: "Calibration not found or access denied" };
@@ -305,6 +309,7 @@ export async function shareCalibration(
   calibrationId: string,
   userId: string
 ): Promise<ActionResult<{ shareId: string; shareUrl: string }>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   const calData = await redis.hgetall(`calibration:${calibrationId}`);
   if (!calData || calData.userId !== userId) {
     return { success: false, error: "Calibration not found or access denied" };
@@ -329,6 +334,7 @@ export async function revokeShare(
   shareId: string,
   userId: string
 ): Promise<ActionResult<null>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   const shareData = await redis.hgetall(`share:${shareId}`);
   if (!shareData || shareData.userId !== userId) {
     return { success: false, error: "Share not found or access denied" };
@@ -343,6 +349,7 @@ export async function duplicateCalibration(
   userId: string,
   newName: string
 ): Promise<ActionResult<CalibrationSetup>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   const data = await redis.hgetall(`calibration:${calibrationId}`);
   if (!data || data.userId !== userId) {
     return { success: false, error: "Calibration not found or access denied" };

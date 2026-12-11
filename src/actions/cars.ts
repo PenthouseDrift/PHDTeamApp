@@ -1,11 +1,13 @@
 "use server";
 
 import { redis } from "@/lib/redis";
+import { isSessionUser, NOT_SIGNED_IN } from "@/lib/session-user";
 import { deleteImage } from "@/lib/blob";
 import { carProfileSchema } from "@/lib/validators";
 import { revalidatePath } from "next/cache";
 import { saveSpecSheet } from "@/actions/spec-sheets";
 import { emptyParts, type PartValues } from "@/lib/rc-parts-data";
+import { canonicalizeAndRecordChassis, canonicalizeChassis, canonicalizeParts } from "@/lib/rc-canonical";
 import type { CarProfile, ActionResult } from "@/types";
 
 const MAX_CARS_PER_MEMBER = 20;
@@ -36,11 +38,29 @@ function parseParts(raw: unknown): PartValues | undefined {
   return undefined;
 }
 
+/**
+ * The chassis and parts with each name in the spelling that already exists when it is the same name ("ReveD RDX" for
+ * "Reve D RDX"), so a respelling is never saved as a second option. If the lists can't be read the data is used as typed.
+ */
+async function withCanonicalNames<T extends { chassis?: string; parts?: Partial<PartValues> }>(data: T): Promise<T> {
+  try {
+    const next = { ...data };
+    if (typeof next.chassis === "string" && next.chassis.trim()) next.chassis = await canonicalizeChassis(next.chassis);
+    if (next.parts) next.parts = await canonicalizeParts(next.parts);
+    return next;
+  } catch (error) {
+    console.error("[cars] could not match names to the shared lists:", error);
+    return data;
+  }
+}
+
 export async function createCar(
   userId: string,
-  data: { name: string; chassis?: string; images: string[]; parts?: Partial<PartValues>; specSheetName?: string }
+  input: { name: string; chassis?: string; images: string[]; parts?: Partial<PartValues>; specSheetName?: string }
 ): Promise<ActionResult<CarProfile>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
+    const data = await withCanonicalNames(input);
     const parsed = carProfileSchema.safeParse(data);
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
@@ -83,6 +103,9 @@ export async function createCar(
 
     await redis.sadd(`member:${userId}:cars`, carId);
 
+    // A chassis nobody has used yet is kept for everyone's future choices.
+    if (car.chassis) await canonicalizeAndRecordChassis(car.chassis).catch(() => {});
+
     // Automatically save this car setup as a selectable spec sheet
     await saveSpecSheet(
       {
@@ -92,6 +115,7 @@ export async function createCar(
         chassis: car.chassis || car.name,
         photoUrl: car.images[0] || "",
         parts: data.parts,
+        recordChassis: false,
       },
       userId
     ).catch(() => {});
@@ -110,9 +134,11 @@ export async function createCar(
 export async function updateCar(
   carId: string,
   userId: string,
-  data: { name: string; chassis?: string; images: string[]; parts?: Partial<PartValues>; specSheetName?: string }
+  input: { name: string; chassis?: string; images: string[]; parts?: Partial<PartValues>; specSheetName?: string }
 ): Promise<ActionResult<CarProfile>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
+    const data = await withCanonicalNames(input);
     // Verify ownership
     const isMember = await redis.sismember(`member:${userId}:cars`, carId);
     if (!isMember) {
@@ -152,6 +178,8 @@ export async function updateCar(
       createdAt: updatedCar.createdAt,
     });
 
+    if (updatedCar.chassis) await canonicalizeAndRecordChassis(updatedCar.chassis).catch(() => {});
+
     if (data.parts || data.specSheetName) {
       await saveSpecSheet(
         {
@@ -161,6 +189,7 @@ export async function updateCar(
           chassis: updatedCar.chassis || updatedCar.name,
           photoUrl: updatedCar.images[0] || "",
           parts: data.parts,
+          recordChassis: false,
         },
         userId
       ).catch(() => {});
@@ -182,6 +211,7 @@ export async function deleteCar(
   userId: string
 ): Promise<ActionResult<null>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     // Verify ownership
     const isMember = await redis.sismember(`member:${userId}:cars`, carId);
     if (!isMember) {
@@ -236,6 +266,7 @@ export async function getMemberCars(
   userId: string
 ): Promise<ActionResult<CarProfile[]>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     const carIds = await redis.smembers(`member:${userId}:cars`);
 
     if (carIds.length === 0) {
@@ -278,6 +309,7 @@ export async function getCar(
   userId: string
 ): Promise<ActionResult<CarProfile>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     // Verify ownership
     const isMember = await redis.sismember(`member:${userId}:cars`, carId);
     if (!isMember) {
@@ -315,6 +347,7 @@ export async function updateCarParts(
   chassis?: string
 ): Promise<ActionResult<CarProfile>> {
   try {
+    if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
     const isMember = await redis.sismember(`member:${userId}:cars`, carId);
     if (!isMember) {
       return { success: false, error: "Car not found or access denied" };
@@ -324,6 +357,10 @@ export async function updateCarParts(
     if (!carData || Object.keys(carData).length === 0) {
       return { success: false, error: "Car not found" };
     }
+
+    // Names are matched to the spelling that already exists. Saving new ones to the shared lists is left to the caller.
+    parts = await canonicalizeParts(parts).catch(() => parts);
+    if (chassis && chassis.trim()) chassis = await canonicalizeChassis(chassis).catch(() => chassis);
 
     const existingParts = parseParts(carData.parts) || emptyParts();
     const mergedParts: PartValues = {

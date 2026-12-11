@@ -1,14 +1,28 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { chassisPresets, brands } from "@/lib/chassis-data";
+import { canonicalChassis, normKey, suggestChassis } from "@/lib/canonical-match";
 
 interface ChassisSelectorProps {
   value: string;
   onChange: (value: string) => void;
+  /** Chassis other members have added that aren't in the built-in list. They are offered as choices too. */
+  communityChassis?: string[];
 }
 
-export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
+export function ChassisSelector({ value, onChange, communityChassis = [] }: ChassisSelectorProps) {
+  const datalistId = useId();
+
+  // Every chassis name there is, the built-in ones first. Anything typed is matched against these so the same chassis
+  // spelt differently ("yokomo yd-2 series (standard)") is not added as a new one.
+  const presetNames = chassisPresets.map((c) => `${c.brand} ${c.model}`);
+  const extraNames = communityChassis.filter((n) => !presetNames.some((p) => normKey(p) === normKey(n)));
+  const allNames = [...presetNames, ...extraNames];
+
+  // Community chassis that start with a known brand are listed under that brand's models.
+  const communityByBrand = (brand: string) => extraNames.filter((n) => n.startsWith(brand + " "));
+
   // Derive initial state from value prop (e.g. "Yokomo YD-2 Series (Standard)" or "Other: Custom Name")
   function deriveInitialState(val: string): { brand: string; model: string; isOther: boolean; customText: string } {
     if (!val) return { brand: "", model: "", isOther: false, customText: "" };
@@ -16,6 +30,11 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
     const match = chassisPresets.find((c) => `${c.brand} ${c.model}` === val);
     if (match) {
       return { brand: match.brand, model: val, isOther: false, customText: "" };
+    }
+
+    const communityBrand = brands.find((b) => val.startsWith(b + " ") && communityByBrand(b).includes(val));
+    if (communityBrand) {
+      return { brand: communityBrand, model: val, isOther: false, customText: "" };
     }
 
     // Check if it matches a known brand but unknown model
@@ -45,6 +64,7 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
   }, [value]);
 
   const modelsForBrand = chassisPresets.filter((c) => c.brand === selectedBrand);
+  const communityForBrand = selectedBrand && selectedBrand !== "Other" ? communityByBrand(selectedBrand) : [];
   const selectedPreset = chassisPresets.find((c) => `${c.brand} ${c.model}` === selectedModel);
 
   function handleBrandChange(brand: string) {
@@ -77,6 +97,27 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
       onChange(text);
     }
   }
+
+  // The chassis as it would be saved from the text box.
+  const typedFull = selectedBrand && selectedBrand !== "Other" ? `${selectedBrand} ${customText}`.trim() : customText.trim();
+  const showingText = (isOther || selectedBrand === "Other") && customText.trim().length > 0;
+  const suggestion = showingText ? suggestChassis(allNames, typedFull) : null;
+
+  /** When the typed name is the same as one that exists, use that spelling (and its dropdown choice, with the ratio). */
+  function snapToExisting() {
+    if (!showingText) return;
+    const canon = canonicalChassis(allNames, brands, typedFull);
+    if (canon.value && canon.value !== typedFull) onChange(canon.value);
+  }
+
+  const customInputProps = {
+    type: "text" as const,
+    value: customText,
+    maxLength: 100,
+    autoComplete: "off",
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => handleCustomTextChange(e.target.value),
+    onBlur: snapToExisting,
+  };
 
   return (
     <div className="space-y-3">
@@ -117,6 +158,11 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
                 {c.model}{c.notes ? ` — ${c.notes}` : ""}
               </option>
             ))}
+            {communityForBrand.map((name) => (
+              <option key={name} value={name}>
+                {name.slice(selectedBrand.length + 1)}
+              </option>
+            ))}
             <option value="__other__">Other / Not listed</option>
           </select>
         </div>
@@ -130,11 +176,9 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
           </label>
           <input
             id="chassis-custom"
-            type="text"
-            value={customText}
-            onChange={(e) => handleCustomTextChange(e.target.value)}
+            {...customInputProps}
+            list={datalistId}
             placeholder="e.g. Custom Build, HPI RS4, Tamiya TT-02D..."
-            maxLength={100}
             className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-4 py-2.5 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 text-sm"
           />
         </div>
@@ -148,11 +192,8 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
           </label>
           <input
             id="chassis-custom-model"
-            type="text"
-            value={customText}
-            onChange={(e) => handleCustomTextChange(e.target.value)}
+            {...customInputProps}
             placeholder={`e.g. ${selectedBrand} Custom Model...`}
-            maxLength={100}
             className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-4 py-2.5 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 text-sm"
           />
         </div>
@@ -170,6 +211,25 @@ export function ChassisSelector({ value, onChange }: ChassisSelectorProps) {
             </p>
           </div>
         </div>
+      )}
+
+      <datalist id={datalistId}>
+        {allNames.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+
+      {suggestion && (
+        <p className="text-xs text-zinc-600 dark:text-zinc-400" role="status">
+          Did you mean <span className="font-semibold text-zinc-900 dark:text-zinc-100">{suggestion}</span>?{" "}
+          <button
+            type="button"
+            onClick={() => onChange(suggestion)}
+            className="font-semibold text-amber-600 underline underline-offset-2 hover:text-amber-500 dark:text-amber-400"
+          >
+            Use {suggestion}
+          </button>
+        </p>
       )}
 
       {(isOther || selectedBrand === "Other") && customText && (

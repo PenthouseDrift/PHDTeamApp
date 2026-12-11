@@ -6,7 +6,7 @@ import { getMemberHash } from "@/lib/dashboard-pref";
 import { getCardCredits } from "@/lib/card-credits";
 import { listMyCards } from "@/actions/member-cards";
 import { getMemberSpecSheets } from "@/actions/spec-sheets";
-import { getMergedPartCategories } from "@/actions/custom-parts";
+import { getCommunityChassis, getMergedPartCategories } from "@/actions/custom-parts";
 import { CardPackWizard } from "@/components/member-cards/CardPackWizard";
 import { redis } from "@/lib/redis";
 import { MEMBER_CARD_ID_PATTERN } from "@/lib/member-card-store";
@@ -58,13 +58,14 @@ export default async function NewCardPage({ searchParams }: { searchParams: Prom
       );
   const standardPaidInPCredits = standardPack?.allowCardCredits === false;
 
-  const [hash, carsResult, credits, myCards, initialSpecSheets, partCategories] = await Promise.all([
+  const [hash, carsResult, credits, myCards, initialSpecSheets, partCategories, communityChassis] = await Promise.all([
     getMemberHash(userId),
     getMemberCars(userId),
     getCardCredits(userId),
     listMyCards(),
     getMemberSpecSheets(userId),
     getMergedPartCategories(),
+    getCommunityChassis(),
   ]);
   const nickname = typeof hash?.nickname === "string" ? hash.nickname.trim() : "";
   const accountName = session.user.name?.trim() ?? "";
@@ -118,6 +119,7 @@ export default async function NewCardPage({ searchParams }: { searchParams: Prom
           standardPack={standardPack}
           initialSpecSheets={initialSpecSheets}
           partCategories={partCategories}
+          communityChassis={communityChassis}
         />
       </div>
     </div>

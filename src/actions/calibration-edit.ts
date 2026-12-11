@@ -1,6 +1,7 @@
 "use server";
 
 import { redis } from "@/lib/redis";
+import { isSessionUser, NOT_SIGNED_IN } from "@/lib/session-user";
 import { calibrationSchema } from "@/lib/validators";
 import { revalidatePath } from "next/cache";
 import type { CalibrationSetup, ActionResult } from "@/types";
@@ -10,6 +11,7 @@ export async function updateCalibration(
   userId: string,
   data: Record<string, unknown>
 ): Promise<ActionResult<CalibrationSetup>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   // Verify ownership
   const existing = await redis.hgetall(`calibration:${calibrationId}`);
   if (!existing || existing.userId !== userId) {
@@ -91,6 +93,7 @@ export async function getCalibration(
   calibrationId: string,
   userId: string
 ): Promise<ActionResult<CalibrationSetup>> {
+  if (!(await isSessionUser(userId))) return { success: false, error: NOT_SIGNED_IN };
   const data = await redis.hgetall(`calibration:${calibrationId}`);
   if (!data || data.userId !== userId) {
     return { success: false, error: "Calibration not found" };

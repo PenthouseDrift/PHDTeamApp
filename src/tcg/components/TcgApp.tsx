@@ -1,9 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardCollection } from "@/components/member-cards/CardCollection";
 import type { MemberCard } from "@/lib/card-roll";
+import type { CarProfile } from "@/types";
+import type { GarageView } from "./GarageTab";
+import type { GarageTarget } from "./GarageSummary";
 import type { TandemClashChallenge } from "@/tcg/challenges-types";
 import type { ComingSoonCard } from "@/lib/coming-soon";
 import type { ShowcaseRareCard } from "@/tcg/storage";
@@ -55,6 +59,12 @@ const AlbumTab = dynamic(() => import("@/tcg/components/AlbumTab").then((m) => m
   loading: () => <TabSkeleton label="Loading your collection" />,
 });
 
+// The garage (the member's own RC cars and the AI tuning tools) is loaded the same way.
+const GarageTab = dynamic(() => import("./GarageTab").then((m) => m.GarageTab), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading your garage" />,
+});
+
 // Drift Campaign is loaded the same way.
 const CampaignTab = dynamic(() => import("@/tcg/campaign/components/CampaignTab").then((m) => m.CampaignTab), {
   ssr: false,
@@ -91,6 +101,13 @@ const TABS: Array<{
     shortLabel: "Deck",
     icon: "🃏",
     badge: ({ cards }) => String(cards),
+  },
+  // Only shown in the game-only app (see visibleTabs). In the main app the garage is in the app's own navigation.
+  {
+    id: "garage",
+    label: "Garage",
+    shortLabel: "Garage",
+    icon: "🏎️",
   },
   // Links to the Pack Store and the P-Credits shop.
   {
@@ -142,6 +159,7 @@ export function TcgApp({
   initialBattlePass = null,
   initialXpGift = null,
   initialAceCardIds = [],
+  initialGarageCars = [],
 }: {
   userId: string;
   isAdmin?: boolean;
@@ -178,6 +196,8 @@ export function TcgApp({
   initialXpGift?: XpGiftView | null;
   /** Up to 3 car card IDs showcased on Home and on the Hall of Fame leaderboard. */
   initialAceCardIds?: string[];
+  /** The member's own RC cars (their garage), newest first. */
+  initialGarageCars?: CarProfile[];
 }) {
   const [tab, setTab] = useState<TcgTab>(initialTab);
   const [cards, setCards] = useState<MemberCard[]>(initialCards);
@@ -192,6 +212,10 @@ export function TcgApp({
   const [bp, setBp] = useState<{ view: BattlePassView | null; base: number }>({ view: initialBattlePass, base: initialClashStats.gameXp });
   const [xpGift, setXpGift] = useState<XpGiftView | null>(initialXpGift);
   const [aceCardIds, setAceCardIds] = useState<string[]>(initialAceCardIds);
+  const router = useRouter();
+  const [garageCars, setGarageCars] = useState<CarProfile[]>(initialGarageCars);
+  // What the garage opens on, set when a car or "add a car" is tapped on Home. Null means the garage's own list.
+  const [garageStart, setGarageStart] = useState<GarageView | null>(null);
   const gameXpRef = useRef(initialClashStats.gameXp);
   useEffect(() => {
     gameXpRef.current = clashStats.gameXp;
@@ -216,7 +240,7 @@ export function TcgApp({
   // When the page's data is refreshed (pull to refresh, or a server action that revalidates), the server's copy replaces
   // what this screen is holding, so the wallet, deck, listings and stats are never stale. This is state set while
   // rendering, which React allows for exactly this "props changed" case.
-  const [synced, setSynced] = useState({ initialTab, initialCards, initialPackCredits, initialPCredits, initialListings, initialClashStats, initialBattlePass, initialXpGift });
+  const [synced, setSynced] = useState({ initialTab, initialCards, initialPackCredits, initialPCredits, initialListings, initialClashStats, initialBattlePass, initialXpGift, initialGarageCars });
   if (
     synced.initialTab !== initialTab ||
     synced.initialCards !== initialCards ||
@@ -225,7 +249,8 @@ export function TcgApp({
     synced.initialListings !== initialListings ||
     synced.initialClashStats !== initialClashStats ||
     synced.initialBattlePass !== initialBattlePass ||
-    synced.initialXpGift !== initialXpGift
+    synced.initialXpGift !== initialXpGift ||
+    synced.initialGarageCars !== initialGarageCars
   ) {
     if (synced.initialTab !== initialTab) setTab(initialTab);
     if (synced.initialCards !== initialCards) setCards(initialCards);
@@ -235,7 +260,8 @@ export function TcgApp({
     if (synced.initialClashStats !== initialClashStats) setClashStats(initialClashStats);
     if (synced.initialBattlePass !== initialBattlePass) setBp({ view: initialBattlePass, base: initialClashStats.gameXp });
     if (synced.initialXpGift !== initialXpGift) setXpGift(initialXpGift);
-    setSynced({ initialTab, initialCards, initialPackCredits, initialPCredits, initialListings, initialClashStats, initialBattlePass, initialXpGift });
+    if (synced.initialGarageCars !== initialGarageCars) setGarageCars(initialGarageCars);
+    setSynced({ initialTab, initialCards, initialPackCredits, initialPCredits, initialListings, initialClashStats, initialBattlePass, initialXpGift, initialGarageCars });
   }
 
   const drift = useMemo(() => getGameXpProgress(clashStats.gameXp), [clashStats.gameXp]);
@@ -264,6 +290,7 @@ export function TcgApp({
     // Reaching the store any other way than by tapping a pack starts it on its first pack.
     if (next === "store") setStorePackId(null);
     if (next === "album") setAlbumPackId(null);
+    if (next === "garage") setGarageStart(null);
     if (next !== "clash") setClashOpponent(null);
     buzz(8);
     requestAnimationFrame(() => {
@@ -274,7 +301,9 @@ export function TcgApp({
 
   // The same sections and badges as the header panel, for the bar fixed to the bottom of a phone screen.
   // The Battle Pass is opened from its strip on the top bar, so it has no entry here.
-  const visibleTabs = TABS;
+  // The Garage tab is only in the game-only app. In the main app the garage is in the app's own navigation, and the Home page's
+  // garage section links to it.
+  const visibleTabs = TABS.filter((t) => t.id !== "garage" || gameOnly);
   const view: TcgTab = tab;
   // Sections opened from another page keep that page selected: Play modes from Home, My Collection from My Deck, and Pack Store / P-Credits from Store.
   const navActive: TcgTab = PLAY_SECTIONS.includes(view)
@@ -304,6 +333,20 @@ export function TcgApp({
       cancelled = true;
     };
   }, [needOpponent, opponentFailed]);
+
+  /** Open the garage from Home: the game's own Garage tab in the game-only app, the main app's garage everywhere else. */
+  const openGarage = useCallback(
+    (target?: GarageTarget) => {
+      if (gameOnly) {
+        selectTab("garage");
+        // After selectTab, which clears it, so the tapped car or "add a car" wins.
+        setGarageStart(target?.view === "add" ? { kind: "add" } : target?.carId ? { kind: "edit", carId: target.carId } : null);
+      } else {
+        router.push(target?.view === "add" ? "/cars/new" : target?.carId ? `/cars/${target.carId}` : "/cars");
+      }
+    },
+    [gameOnly, router, selectTab]
+  );
 
   /** Open one of the game modes listed on the Play page. */
   const openPlayMode = useCallback(
@@ -555,6 +598,8 @@ export function TcgApp({
           comingSoon={initialComingSoon}
           packCredits={packCredits}
           cards={cards}
+          garageCars={garageCars}
+          onOpenGarage={openGarage}
           onOpenChallenges={() => openPlayMode("challenges")}
           onOpenStore={(packId) => {
             selectTab("store");
@@ -750,6 +795,10 @@ export function TcgApp({
       )}
 
       {tab === "album" && <AlbumTab initialPackId={albumPackId} cards={cards} />}
+
+      {tab === "garage" && gameOnly && (
+        <GarageTab userId={userId} cars={garageCars} onCarsChange={setGarageCars} initialView={garageStart ?? undefined} />
+      )}
 
       {tab === "battle-pass" && battlePassOpen && (
         <BattlePassTab

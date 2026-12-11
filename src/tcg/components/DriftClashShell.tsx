@@ -28,7 +28,7 @@ export function DriftClashShell({
     { href: "/cards?tab=clash", label: "Play Clash", icon: "⚔️", exact: false },
     { href: "/cards", label: "Deck Hub", icon: "🃏", exact: true },
     { href: "/cards?tab=store", label: "Pack Store", icon: "🎁", exact: false },
-    { href: "/cars", label: "My Garage", icon: "🏎️", exact: false },
+    { href: "/cards?tab=garage", label: "My Garage", icon: "🏎️", exact: false },
   ];
 
   return (

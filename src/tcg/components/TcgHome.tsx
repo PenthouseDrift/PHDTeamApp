@@ -9,6 +9,8 @@ import { getEffectivePrice, getSaleDiscountPct, isOnSale } from "@/tcg/config";
 import type { ShowcaseRareCard } from "@/tcg/storage";
 import { PackArt } from "@/tcg/components/PackArt";
 import { CollectionTotal, useAlbumSummary } from "@/tcg/components/CollectionSummary";
+import { GarageSummary, type GarageTarget } from "@/tcg/components/GarageSummary";
+import type { CarProfile } from "@/types";
 import { packCardsLabel, packExtraLabel } from "@/tcg/pack-display";
 import type { TcgCustomPackWithCards } from "@/tcg/types";
 
@@ -59,6 +61,8 @@ export function TcgHome({
   onOpenStore,
   onOpenAlbum,
   cards,
+  garageCars,
+  onOpenGarage,
 }: {
   /** The Tandem Clash play section. */
   children: ReactNode;
@@ -82,6 +86,10 @@ export function TcgHome({
   onOpenAlbum: (packId?: string) => void;
   /** The member's cards, for the collection total at the top. */
   cards: MemberCard[];
+  /** The member's own RC cars (their garage). */
+  garageCars: CarProfile[];
+  /** Open the garage, the add car form, or one car. */
+  onOpenGarage: (target?: GarageTarget) => void;
 }) {
   const albumState = useAlbumSummary(cards);
   const done = new Set(completedIds);
@@ -92,6 +100,9 @@ export function TcgHome({
 
   return (
     <div id="tcg-home" className="scroll-mt-20 space-y-4 sm:space-y-5">
+      {/* The member's own RC cars: a slim strip right at the top. */}
+      {showShowcase && <GarageSummary cars={garageCars} onOpenGarage={onOpenGarage} />}
+
       {showShowcase && <CollectionTotal state={albumState} cards={cards} onOpenAlbum={onOpenAlbum} />}
 
       {children}
@@ -206,6 +217,7 @@ export function TcgHome({
               </section>
             )}
           </div>
+
 
           {/* ── Coming soon ─────────────────────────────────────────────── */}
           {comingSoon.length > 0 && (

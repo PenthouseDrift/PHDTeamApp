@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { isDriftClashHost } from "@/lib/app-host";
 import { getCardCredits } from "@/lib/card-credits";
 import { listMyCards } from "@/actions/member-cards";
+import { getMemberCars } from "@/actions/cars";
 import { redis } from "@/lib/redis";
 import { getComingSoonCards } from "@/lib/coming-soon-store";
 import { getCheckoutStatus } from "@/lib/sumup";
@@ -47,6 +48,7 @@ const VALID_TABS: TcgTab[] = [
   "campaign",
   "collection",
   "album",
+  "garage",
   "store",
   "marketplace",
   "p-credits",
@@ -63,6 +65,8 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
   // On the game-only Drift Clash host the page has no track app around it, so the game trims duplicated chrome.
   const requestHeaders = await headers();
   const gameOnly = isDriftClashHost(requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host"));
+  // The game's Garage tab is only in the game-only app. In the main app the garage is its own page.
+  if (params.tab === "garage" && !gameOnly) redirect("/cars");
 
   // Verify any returning or pending SumUp P-Credits checkout immediately
   let checkoutConfirmed = false;
@@ -110,6 +114,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     battlePass,
     xpGift,
     aceCardIds,
+    garage,
   ] = await Promise.all([
     listMyCards(),
     getCardCredits(userId),
@@ -128,6 +133,8 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     loadBattlePassView(userId),
     loadXpGiftView(userId),
     getAceCardIds(userId),
+    // The member's own RC cars, for the garage section on Home (and the Garage tab in the game-only app).
+    getMemberCars(userId),
   ]);
   const isAdmin = session.user.role === "admin";
 
@@ -181,6 +188,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
           initialBattlePass={battlePass}
           initialXpGift={xpGift}
           initialAceCardIds={aceCardIds}
+          initialGarageCars={garage.success ? garage.data : []}
         />
       </div>
     </div>
