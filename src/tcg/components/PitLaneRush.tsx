@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { cardKind, type MemberCard } from "@/lib/card-roll";
 import { isCarBroken } from "@/lib/mechanical-faults";
-import { PitGarageRepairModal } from "@/components/member-cards/PitGarageRepairModal";
 import { getNormalizedCardStats } from "@/tcg/progression";
 import { buzz } from "@/tcg/ui/feedback";
 import { MINIGAMES } from "@/tcg/minigames/config";
@@ -22,6 +22,11 @@ import { RushBoard } from "./RushBoard";
 import { RushCarPicker, type RushCarOption } from "./RushCarPicker";
 import { Burst, CountUp, GameStage, XpLine, prefersReducedMotion, stageBtnPrimary, stageBtnSecondary, type StageCue } from "./GameStage";
 
+// The repair screen is only needed when a broken car is tapped, so it is loaded then, not with the game.
+const PitGarageRepairModal = dynamic(() => import("@/components/member-cards/PitGarageRepairModal").then((m) => m.PitGarageRepairModal), {
+  ssr: false,
+});
+
 /** The countdown before the first gate (a beat each for 3, 2, 1, GO), and how long a hit or a miss stays on screen. */
 const COUNT_MS = 450;
 const HIT_MS = 450;
@@ -32,7 +37,7 @@ const REDUCED_MOTION_SLOWDOWN = 0.6;
 const FIRST_SPEED = 0.7;
 const TOP_SPEED = 2.4;
 
-type Phase = "lobby" | "starting" | "ready" | "running" | "flash" | "saving" | "done";
+type Phase = "lobby" | "starting" | "ready" | "running" | "flash" | "done";
 
 /** A member's cars with how much each widens the green zone and how worn it is. Cars that are ready come first, the widest gate first. */
 function carOptions(cards: MemberCard[]): RushCarOption[] {
@@ -92,6 +97,8 @@ export function PitLaneRush({
   const [count, setCount] = useState(3);
   const [flash, setFlash] = useState<{ kind: "hit" | "miss"; n: number; at: number } | null>(null);
   const [result, setResult] = useState<RushResult | null>(null);
+  // The end screen shows at once with the score the game already knows; the server's answer (XP, rank, the board) fills in after.
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cue, setCue] = useState<StageCue | null>(null);
   const [slow] = useState(() => (prefersReducedMotion() ? REDUCED_MOTION_SLOWDOWN : 1));
@@ -101,6 +108,9 @@ export function PitLaneRush({
   const stops = useRef<number[]>([]);
   const locked = useRef(false);
   const cueCount = useRef(0);
+  // The car's worn card is given to the rest of the app after the run, not at the start: updating the whole game's state just
+  // before a countdown would make it stutter.
+  const pendingCar = useRef<MemberCard | null>(null);
   const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
   // The car that will race: the one tapped if it is still ready, else the best ready car. A car that just broke drops out by itself.
@@ -114,6 +124,11 @@ export function PitLaneRush({
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
+  };
+  const flushCar = () => {
+    const car = pendingCar.current;
+    pendingCar.current = null;
+    if (car) onCardsUpdated?.([car]);
   };
 
   useEffect(() => {
@@ -129,11 +144,15 @@ export function PitLaneRush({
     return () => {
       cancelled = true;
       clearTimers();
+      // Leaving in the middle of a run: the car still wore, so the rest of the app is told now.
+      flushCar();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The marker moves with a transform (done on the graphics chip, no layout), never with left/top.
   const place = (position: number) => {
-    if (markerRef.current) markerRef.current.style.left = `${position * 100}%`;
+    if (markerRef.current) markerRef.current.style.transform = `translate3d(${position * 100}%,0,0)`;
   };
 
   // The marker: while a gate is live it follows the clock, and it starts over at each new gate.
@@ -152,23 +171,26 @@ export function PitLaneRush({
   }, [phase, run, gate, slow]);
 
   const finish = async (current: RushRun) => {
-    setPhase("saving");
+    // Show the end screen straight away. The run is saved and checked on the server in the background.
+    setSaving(true);
+    setResult(null);
+    setPhase("done");
+    later(flushCar, 400);
     try {
       const res = await finishRushAction({ runId: current.runId, stops: stops.current });
       if (!res.success) {
         setError(res.error);
-        setPhase("done");
         return;
       }
       setResult(res.data);
       if (res.data.summary) setSummary(res.data.summary);
       if (res.data.board) setBoard(res.data.board);
       if (res.data.gameXp !== null) onGameXp?.(res.data.gameXp);
-      setPhase("done");
       if (res.data.newBest) setCue({ kind: "good", n: ++cueCount.current });
     } catch {
       setError("Could not save that run. Please try again.");
-      setPhase("done");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -176,6 +198,7 @@ export function PitLaneRush({
     clearTimers();
     setError(null);
     setResult(null);
+    setSaving(false);
     setPhase("starting");
     try {
       const res = await startRushAction({ carId: carId || null });
@@ -186,8 +209,8 @@ export function PitLaneRush({
       }
       stops.current = [];
       locked.current = true;
-      // The car has used its repair unit: show it, in the collection too.
-      if (res.data.car) onCardsUpdated?.([res.data.car]);
+      // The car has used its repair unit. The rest of the app is told once the run is over.
+      pendingCar.current = res.data.car;
       setRun(res.data);
       setGate(0);
       setScore(0);
@@ -239,13 +262,19 @@ export function PitLaneRush({
   const g = run ? rushGate(run.seed, gate, run.widthBonus) : null;
   const speedFraction = g ? Math.min(1, Math.max(0, (g.speed - FIRST_SPEED) / (TOP_SPEED - FIRST_SPEED))) : 0;
   const label = streakLabel(score);
+  // The end screen: the score the game already knows, and what the car has left (the card the server returned already has this
+  // run's wear, while the rest of the app is told a moment later).
+  const shownScore = result?.score ?? score;
+  const nextCar = selectedOption ? (run?.car && run.car.id === selectedOption.card.id ? run.car : selectedOption.card) : null;
+  const nextLeft = nextCar ? (typeof nextCar.battlesRemaining === "number" ? nextCar.battlesRemaining : (nextCar.maxBattles ?? null)) : null;
+  const nextIsLastRun = nextCar !== null && nextLeft !== null && nextLeft <= MINIGAMES.rush.wearPerRun && !isCarBroken(nextCar);
 
   // Streaking road lines behind the game, faster as the marker is.
   const backdrop = (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 top-1/4 overflow-hidden opacity-80">
       <div
-        className="mg-lines absolute inset-0"
-        style={{ "--mg-lines-speed": `${(live && g ? 1.7 / (g.speed / FIRST_SPEED) : 1.7).toFixed(2)}s` } as CSSProperties}
+        className="mg-lines absolute inset-y-0 left-0 will-change-transform"
+        style={{ width: "calc(100% + 130px)", "--mg-lines-speed": `${(live && g ? 1.7 / (g.speed / FIRST_SPEED) : 1.7).toFixed(2)}s` } as CSSProperties}
       />
       <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-rose-600/20 to-transparent" />
     </div>
@@ -371,8 +400,8 @@ export function PitLaneRush({
                 className="mt-1 h-2 overflow-hidden rounded-full bg-white/10"
               >
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500 transition-[width] duration-300"
-                  style={{ width: `${Math.max(6, speedFraction * 100)}%` }}
+                  className="h-full origin-left rounded-full bg-gradient-to-r from-amber-400 to-rose-500 transition-transform duration-300"
+                  style={{ transform: `scaleX(${Math.max(0.06, speedFraction)})` }}
                 />
               </div>
               {summary && summary.rush.best > 0 && <p className="mt-1 text-[10px] text-zinc-500">Best {summary.rush.best}</p>}
@@ -404,17 +433,16 @@ export function PitLaneRush({
             {/* The green gate */}
             <div
               aria-hidden
-              className="mg-gate-glow absolute inset-y-0 border-x-2 border-emerald-300 bg-emerald-500/35"
+              className="absolute inset-y-0 border-x-2 border-emerald-300 bg-emerald-500/35 shadow-[inset_0_0_20px_rgba(52,211,153,0.5),0_0_20px_rgba(52,211,153,0.45)]"
               style={{ left: `${(g.center - g.half) * 100}%`, width: `${g.half * 200}%` }}
-            />
+            >
+              <span className="mg-gate-pulse absolute inset-0 bg-emerald-300/30" />
+            </div>
 
             {/* The marker */}
-            <div
-              ref={markerRef}
-              aria-hidden
-              className="absolute inset-y-0 w-2 -translate-x-1/2 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-200 shadow-[0_0_18px_4px_rgba(251,191,36,0.85)]"
-              style={{ left: "0%" }}
-            />
+            <div ref={markerRef} aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-full will-change-transform" style={{ transform: "translate3d(0,0,0)" }}>
+              <span className="absolute inset-y-0 left-0 w-2 -translate-x-1/2 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-200 shadow-[0_0_18px_4px_rgba(251,191,36,0.85)]" />
+            </div>
 
             {/* A hit: a ring and a +1 where the gate is. A miss: a crash where it was stopped. */}
             {flash?.kind === "hit" && (
@@ -486,64 +514,80 @@ export function PitLaneRush({
         </div>
       )}
 
-      {phase === "saving" && (
-        <div className="flex min-h-[calc(100dvh-7rem)] items-center justify-center text-sm font-bold uppercase tracking-[0.25em] text-zinc-400" role="status">
-          Checking your run…
-        </div>
-      )}
-
       {phase === "done" && (
         <div className="flex min-h-[calc(100dvh-7rem)] flex-col items-center justify-center gap-5 py-4 text-center">
-          {result ? (
-            <>
-              <div className="relative">
-                {result.newBest && <Burst count={34} spread={170} />}
-                <p className="mg-bounce text-6xl" aria-hidden>
-                  {result.newBest ? "🏆" : result.score >= 10 ? "🔥" : "🏁"}
-                </p>
-                <h3 className="mg-slam mt-2 text-3xl font-black uppercase tracking-tight text-white">
-                  {result.newBest ? "New best!" : "Run over"}
-                </h3>
-                <p className="mt-2 text-7xl font-black leading-none text-white drop-shadow-[0_0_18px_rgba(244,63,94,0.6)]">
-                  <CountUp value={result.score} active ms={700} />
-                </p>
-                <p className="mt-1 text-xs font-bold uppercase tracking-[0.3em] text-zinc-400">gates cleared</p>
-                <p className="mt-2 text-xs text-zinc-400">Your best: {result.best}</p>
-              </div>
-              <XpLine xp={result.xp} rewarded={result.rewarded} />
-              {run?.breakdown && (
-                <p role="status" className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                  {run.breakdown.faultIcon} <strong>{run.breakdown.carName}</strong> broke down: {run.breakdown.faultName}. Use a repair
-                  consumable to get it racing again.
-                </p>
-              )}
-              {result.board?.me.todayRank && (
-                <p className="text-xs font-bold text-zinc-300">
-                  {result.board.me.todayRank === 1 ? "🥇 You hold today's top score" : `You're #${result.board.me.todayRank} today`}
-                </p>
-              )}
-            </>
-          ) : (
-            <p role="alert" className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
-              {error ?? "Something went wrong."}
+          <div className="relative">
+            {result?.newBest && <Burst count={34} spread={170} />}
+            <p className="mg-bounce text-6xl" aria-hidden>
+              {result?.newBest ? "🏆" : shownScore >= 10 ? "🔥" : "🏁"}
+            </p>
+            <h3 className="mg-slam mt-2 text-3xl font-black uppercase tracking-tight text-white">{result?.newBest ? "New best!" : "Run over"}</h3>
+            <p className="mt-2 text-7xl font-black leading-none text-white drop-shadow-[0_0_18px_rgba(244,63,94,0.6)]">
+              <CountUp value={shownScore} active ms={700} />
+            </p>
+            <p className="mt-1 text-xs font-bold uppercase tracking-[0.3em] text-zinc-400">gates cleared</p>
+            {result && <p className="mt-2 text-xs text-zinc-400">Your best: {result.best}</p>}
+          </div>
+
+          {saving ? (
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-zinc-500" role="status">
+              Saving your run…
+            </p>
+          ) : result ? (
+            <XpLine xp={result.xp} rewarded={result.rewarded} />
+          ) : error ? (
+            <p role="alert" className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              {error}
+            </p>
+          ) : null}
+
+          {run?.breakdown && (
+            <p role="status" className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              {run.breakdown.faultIcon} <strong>{run.breakdown.carName}</strong> broke down: {run.breakdown.faultName}. Use a repair
+              consumable, or an instant repair, to get it racing again.
             </p>
           )}
+          {nextIsLastRun && nextCar && (
+            <p role="status" className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              🔧 <strong>{nextCar.name}</strong> is on its last run. Its next one breaks it, so pick a car before you race again.
+            </p>
+          )}
+          {result?.board?.me.todayRank && (
+            <p className="text-xs font-bold text-zinc-300">
+              {result.board.me.todayRank === 1 ? "🥇 You hold today's top score" : `You're #${result.board.me.todayRank} today`}
+            </p>
+          )}
+
           <div className="grid w-full gap-2">
-            {selectedOption || options.length === 0 ? (
+            {options.length === 0 ? (
               <button type="button" onClick={start} className={stageBtnPrimary}>
-                Go again{selectedOption ? ` (−${MINIGAMES.rush.wearPerRun} 🔧)` : ""}
+                Go again
               </button>
-            ) : null}
-            <div className="grid grid-cols-2 gap-2">
-              {options.length > 0 && (
-                <button type="button" onClick={() => setPhase("lobby")} className={stageBtnSecondary}>
+            ) : selectedOption && !nextIsLastRun ? (
+              <>
+                <button type="button" onClick={start} className={stageBtnPrimary}>
+                  Go again (−{MINIGAMES.rush.wearPerRun} 🔧)
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setPhase("lobby")} className={stageBtnSecondary}>
+                    Change car
+                  </button>
+                  <button type="button" onClick={onBack} className={stageBtnSecondary}>
+                    Leave
+                  </button>
+                </div>
+              </>
+            ) : (
+              // A car on its last run, or every car broken: choose a car (or repair one) before anything starts.
+              <>
+                <button type="button" onClick={() => setPhase("lobby")} className={stageBtnPrimary}>
                   {selectedOption ? "Change car" : "Repair a car"}
                 </button>
-              )}
-              <button type="button" onClick={onBack} className={`${stageBtnSecondary} ${options.length > 0 ? "" : "col-span-2"}`}>
-                Leave
-              </button>
-            </div>
+                <button type="button" onClick={onBack} className={stageBtnSecondary}>
+                  Leave
+                </button>
+              </>
+            )}
           </div>
 
           <RushBoard board={board} />

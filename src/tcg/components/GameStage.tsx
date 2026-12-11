@@ -65,6 +65,7 @@ export function GameStage({
     () => false
   );
   const [splash, setSplash] = useState(() => showSplash && !prefersReducedMotion());
+  const root = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
@@ -98,6 +99,29 @@ export function GameStage({
     };
   }, [mounted]);
 
+  // The page behind is covered, so it is switched off while the game is up: not painted, not focusable. Otherwise the browser keeps
+  // drawing and animating a whole screen nobody can see, which is what makes a game on top of it stutter.
+  useEffect(() => {
+    if (!mounted) return;
+    const self = root.current;
+    if (!self) return;
+    const switchedOff: Array<{ el: HTMLElement; visibility: string; inert: boolean }> = [];
+    for (const el of Array.from(document.body.children)) {
+      if (el === self || !(el instanceof HTMLElement)) continue;
+      const tag = el.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "LINK" || tag === "NOSCRIPT") continue;
+      switchedOff.push({ el, visibility: el.style.visibility, inert: el.hasAttribute("inert") });
+      el.style.visibility = "hidden";
+      el.setAttribute("inert", "");
+    }
+    return () => {
+      for (const { el, visibility, inert } of switchedOff) {
+        el.style.visibility = visibility;
+        if (!inert) el.removeAttribute("inert");
+      }
+    };
+  }, [mounted]);
+
   // Cues: a colour flash over the stage, or a shake of it.
   const cueN = cue?.n ?? 0;
   const cueKind = cue?.kind;
@@ -126,6 +150,7 @@ export function GameStage({
 
   return createPortal(
     <div
+      ref={root}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -135,7 +160,7 @@ export function GameStage({
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black" />
       <div
         aria-hidden
-        className="mg-glow-drift pointer-events-none absolute -top-1/4 left-1/2 h-[70%] w-[130%] -translate-x-1/2 rounded-full blur-3xl"
+        className="mg-glow-drift pointer-events-none absolute -top-1/4 left-1/2 h-[70%] w-[130%] -translate-x-1/2 rounded-full will-change-transform"
         style={{ background: `radial-gradient(closest-side, ${colors.glow}, transparent)` }}
       />
       {backdrop}

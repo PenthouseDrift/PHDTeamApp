@@ -1654,16 +1654,17 @@ body {
 }
 .mg-bounce { animation: mg-bounce 1.2s ease-in-out infinite; }
 @keyframes mg-cta-pulse {
-  0%, 100% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.35); transform: scale(1); }
-  50% { box-shadow: 0 0 40px rgba(245, 158, 11, 0.75); transform: scale(1.02); }
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
 }
 .mg-cta-pulse { animation: mg-cta-pulse 1.6s ease-in-out infinite; }
 
 /* Pit Lane Rush */
-@keyframes mg-lines { to { background-position: -480px 0; } }
+/* The road lines slide by moving a layer (a transform, done on the graphics chip) one stripe-width along a pattern that repeats
+   every 130px, so the loop has no seam and nothing is repainted. (Animating background-position repainted the whole screen.) */
+@keyframes mg-lines { to { transform: translate3d(-130px, 0, 0); } }
 .mg-lines {
-  background-image: repeating-linear-gradient(100deg, transparent 0 46px, rgba(255, 255, 255, 0.09) 46px 49px, transparent 49px 130px);
-  background-size: 480px 100%;
+  background-image: repeating-linear-gradient(90deg, transparent 0 46px, rgba(255, 255, 255, 0.09) 46px 49px, transparent 49px 130px);
   animation: mg-lines var(--mg-lines-speed, 1.6s) linear infinite;
 }
 @keyframes mg-count-pop {
@@ -1689,15 +1690,16 @@ body {
   100% { opacity: 0; transform: scale(0.7); }
 }
 .mg-countdown { animation: mg-countdown 0.45s ease-out both; }
-@keyframes mg-gate-glow {
-  0%, 100% { box-shadow: inset 0 0 14px rgba(52, 211, 153, 0.35), 0 0 12px rgba(52, 211, 153, 0.3); }
-  50% { box-shadow: inset 0 0 24px rgba(52, 211, 153, 0.65), 0 0 26px rgba(52, 211, 153, 0.6); }
+/* The gate's glow pulses by fading a layer in and out (opacity is cheap), not by animating a box-shadow (which repaints). */
+@keyframes mg-gate-pulse {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 1; }
 }
-.mg-gate-glow { animation: mg-gate-glow 0.9s ease-in-out infinite; }
+.mg-gate-pulse { animation: mg-gate-pulse 0.9s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .mg-stage, .mg-splash-title, .mg-sweep, .mg-splash, .mg-glow-drift, .mg-deal, .mg-slide-in, .mg-play-in, .mg-suspense,
-  .mg-back-glow, .mg-slam, .mg-bounce, .mg-cta-pulse, .mg-lines, .mg-count-pop, .mg-ring, .mg-float-up, .mg-countdown, .mg-gate-glow {
+  .mg-back-glow, .mg-slam, .mg-bounce, .mg-cta-pulse, .mg-lines, .mg-count-pop, .mg-ring, .mg-float-up, .mg-countdown, .mg-gate-pulse {
     animation: none !important;
   }
   .mg-splash { display: none; }

@@ -3,7 +3,7 @@
 import { randomInt, randomUUID } from "crypto";
 import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
-import type { MemberCard } from "@/lib/card-roll";
+import { cardKind, type MemberCard } from "@/lib/card-roll";
 import { memberCardKey, parseStoredCard } from "@/lib/member-card-store";
 import { isCarBroken, rollCarInitialDurability, rollMechanicalFault } from "@/lib/mechanical-faults";
 import { publicCard } from "@/tcg/trade-store";
@@ -13,7 +13,7 @@ import type { ActionResult } from "@/types";
 import { MINIGAMES } from "./config";
 import { duelXp, generateDuelRounds, replayDuel, type DuelOutcome, type DuelRound, type DuelStats } from "./duel";
 import { seededRng } from "./rng";
-import { loadCar, ownsAnyCar, sampleCars } from "./cars";
+import { ownsAnyCar, sampleCars } from "./cars";
 import { carWidthBonus, replayRush, rushXp } from "./rush";
 import { loadRushBoard, recordRushScore, type RushBoardData } from "./rush-board";
 
@@ -234,26 +234,32 @@ export interface RushRun {
 
 export async function startRushAction(input?: { carId?: string | null }): Promise<ActionResult<RushRun>> {
   return safely(async (id) => {
-    if (!(await startCooldownOk(id, "rush"))) return { success: false, error: "Hang on a second, then go again." };
-
     const carId = typeof input?.carId === "string" ? input.carId : "";
+
+    // The spacing check and the car are read together (one round trip, not two).
+    const [cooldownOk, rawCar] = await Promise.all([startCooldownOk(id, "rush"), carId ? redis.get(memberCardKey(carId)) : Promise.resolve(null)]);
+    if (!cooldownOk) return { success: false, error: "Hang on a second, then go again." };
+
     // A member with cars races one of them. (With none, they race without, and nothing wears.)
     if (!carId && (await ownsAnyCar(id))) return { success: false, error: "Pick a car to race." };
 
     let widthBonus = 0;
     let car: MemberCard | null = null;
     let breakdown: RushRun["breakdown"] = null;
+    let wornCard: ReturnType<typeof parseStoredCard> = null;
 
     if (carId) {
-      const listed = await loadCar(id, carId);
-      if (!listed) return { success: false, error: "That car isn't in your collection." };
-      if (isCarBroken(listed)) {
-        return { success: false, error: `${listed.name} has broken down. Repair it with a repair consumable to race it again.` };
+      const stored = parseStoredCard(rawCar);
+      if (!stored || stored.userId !== id || stored.archived || stored.kept === false || cardKind(publicCard(stored)) !== "car") {
+        return { success: false, error: "That car isn't in your collection." };
       }
+      if (isCarBroken(stored)) {
+        return { success: false, error: `${stored.name} has broken down. Repair it with a repair consumable to race it again.` };
+      }
+      const publicBefore = publicCard(stored);
+      widthBonus = carWidthBonus(statsOf(publicBefore), publicBefore.tier);
 
       // Every attempt uses up repair units (durability) on the car, the same as a Tandem Clash battle does. The last one breaks it.
-      const stored = parseStoredCard(await redis.get(memberCardKey(carId)));
-      if (!stored || stored.userId !== id || isCarBroken(stored)) return { success: false, error: "That car can't race right now." };
       const left = typeof stored.battlesRemaining === "number" ? stored.battlesRemaining : (stored.maxBattles ?? rollCarInitialDurability());
       if (left > MINIGAMES.rush.wearPerRun) {
         stored.battlesRemaining = left - MINIGAMES.rush.wearPerRun;
@@ -263,14 +269,13 @@ export async function startRushAction(input?: { carId?: string | null }): Promis
         stored.fault = fault;
         breakdown = { carName: stored.name, faultName: fault.name, faultIcon: fault.icon, battlesNeeded: fault.battlesNeeded };
       }
-      await redis.set(memberCardKey(stored.id), JSON.stringify(stored));
-
+      wornCard = stored;
       car = publicCard(stored);
-      widthBonus = carWidthBonus(statsOf(listed), listed.tier);
     }
 
     const run: StoredRun = { runId: randomUUID(), seed: randomInt(1, 2_000_000_000), startedAt: Date.now(), widthBonus };
-    await saveRun(id, "rush", run);
+    // The worn card and the run are saved together.
+    await Promise.all([wornCard ? redis.set(memberCardKey(wornCard.id), JSON.stringify(wornCard)) : null, saveRun(id, "rush", run)]);
     return { success: true, data: { runId: run.runId, seed: run.seed, widthBonus, car, breakdown } };
   });
 }
@@ -300,21 +305,26 @@ export async function finishRushAction(input: { runId: string; stops: number[] }
       return { success: false, error: "That run was too quick to count." };
     }
 
-    const stats = ((await redis.hgetall(statsKey(id))) ?? {}) as Record<string, unknown>;
+    // Saved in three steps, each one a single round trip: what is independent is done together.
+    // 1. The member's numbers, and whether this run is still one of today's rewarded ones.
+    const [statsRaw, rewarded] = await Promise.all([
+      redis.hgetall(statsKey(id)),
+      outcome.score > 0 ? claimDailyReward(id, "rush") : Promise.resolve(false),
+    ]);
+    const stats = (statsRaw ?? {}) as Record<string, unknown>;
     const previousBest = num(stats.rushBest);
     const best = Math.max(previousBest, outcome.score);
-    await redis.hset(statsKey(id), { rushRuns: num(stats.rushRuns) + 1, rushBest: best });
-
-    const rewarded = outcome.score > 0 && (await claimDailyReward(id, "rush"));
     const xp = rewarded ? rushXp(outcome.score) : 0;
-    let gameXp: number | null = null;
-    if (xp > 0) gameXp = await addGameXp(id, xp, { battlePass: false }).catch(() => null);
 
-    // The boards: this run goes on if it is the driver's best for today or ever, then they are read back.
-    await recordRushScore(id, outcome.score);
-    const board = await loadRushBoard(id).catch(() => null);
+    // 2. Everything that is written: the numbers, the XP, and the boards (this run goes on if it is a best for today or ever).
+    const [, gameXp] = await Promise.all([
+      redis.hset(statsKey(id), { rushRuns: num(stats.rushRuns) + 1, rushBest: best }),
+      xp > 0 ? addGameXp(id, xp, { battlePass: false }).catch(() => null) : Promise.resolve(null),
+      recordRushScore(id, outcome.score),
+    ]);
 
-    const summary = await summaryFor(id).catch(() => null);
+    // 3. What the end screen shows, read back together.
+    const [board, summary] = await Promise.all([loadRushBoard(id).catch(() => null), summaryFor(id).catch(() => null)]);
     return {
       success: true,
       data: { score: outcome.score, best, newBest: outcome.score > previousBest, xp, rewarded, gameXp, summary, board },
