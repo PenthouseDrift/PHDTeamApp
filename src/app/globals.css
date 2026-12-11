@@ -1541,3 +1541,192 @@ body {
   }
   .rc-spark { display: none; }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Quick games (Stat Duel and Pit Lane Rush): the full screen stage and its
+   effects. Classes are prefixed mg-. Every effect is switched off under
+   prefers-reduced-motion, and the screens still read without it.
+   ───────────────────────────────────────────────────────────────────────── */
+@keyframes mg-stage-in {
+  from { opacity: 0; transform: scale(1.05); }
+  to { opacity: 1; transform: none; }
+}
+.mg-stage { animation: mg-stage-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes mg-splash-title {
+  0% { opacity: 0; transform: scale(0.6) skewX(-8deg); letter-spacing: 0.7em; }
+  25% { opacity: 1; }
+  70% { opacity: 1; transform: scale(1) skewX(-8deg); letter-spacing: 0.1em; }
+  100% { opacity: 0; transform: scale(1.18) skewX(-8deg); letter-spacing: 0.14em; }
+}
+.mg-splash-title { animation: mg-splash-title 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes mg-sweep {
+  from { transform: translateX(-130%) skewX(-20deg); }
+  to { transform: translateX(260%) skewX(-20deg); }
+}
+.mg-sweep { animation: mg-sweep 1.1s 0.15s ease-in-out both; }
+@keyframes mg-splash-out {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+.mg-splash { animation: mg-splash-out 1.5s linear both; }
+
+@keyframes mg-drift {
+  0% { transform: translate3d(-4%, 0, 0) scale(1); }
+  50% { transform: translate3d(4%, 2%, 0) scale(1.08); }
+  100% { transform: translate3d(-4%, 0, 0) scale(1); }
+}
+.mg-glow-drift { animation: mg-drift 9s ease-in-out infinite; }
+
+/* Cards and panels arriving */
+@keyframes mg-rise {
+  from { opacity: 0; transform: translateY(70px) rotate(var(--r, 0deg)) scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
+.mg-deal { animation: mg-rise 0.55s cubic-bezier(0.2, 0.9, 0.25, 1) calc(var(--i, 0) * 90ms) both; }
+@keyframes mg-slide-in {
+  from { opacity: 0; transform: translateY(-14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.mg-slide-in { animation: mg-slide-in 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes mg-play-in {
+  0% { opacity: 0; transform: translateY(120px) scale(0.7) rotate(-6deg); }
+  70% { opacity: 1; transform: translateY(-6px) scale(1.04) rotate(1deg); }
+  100% { opacity: 1; transform: none; }
+}
+.mg-play-in { animation: mg-play-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+
+/* The rival's card: face down, then it turns over */
+.mg-flip { perspective: 900px; }
+.mg-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.mg-flip-inner[data-flipped="true"] { transform: rotateY(180deg); }
+.mg-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.mg-face-back { transform: rotateY(180deg); }
+@keyframes mg-suspense {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  20% { transform: translateY(-4px) rotate(-3deg); }
+  50% { transform: translateY(0) rotate(3deg); }
+  80% { transform: translateY(-3px) rotate(-2deg); }
+}
+.mg-suspense { animation: mg-suspense 0.5s ease-in-out infinite; }
+@keyframes mg-back-glow {
+  0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.25); }
+  50% { box-shadow: 0 0 30px rgba(56, 189, 248, 0.6); }
+}
+.mg-back-glow { animation: mg-back-glow 1.6s ease-in-out infinite; }
+
+/* Verdicts */
+@keyframes mg-slam {
+  0% { opacity: 0; transform: scale(2.6) rotate(-6deg); }
+  55% { opacity: 1; transform: scale(0.92) rotate(1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+.mg-slam { animation: mg-slam 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes mg-burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.5); }
+}
+.mg-burst-bit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.85rem;
+  margin: -0.4rem 0 0 -0.2rem;
+  border-radius: 2px;
+  background: var(--c);
+  animation: mg-burst 1.15s cubic-bezier(0.1, 0.7, 0.3, 1) calc(var(--d, 0) * 1ms) both;
+}
+@keyframes mg-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.mg-bounce { animation: mg-bounce 1.2s ease-in-out infinite; }
+@keyframes mg-cta-pulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.35); transform: scale(1); }
+  50% { box-shadow: 0 0 40px rgba(245, 158, 11, 0.75); transform: scale(1.02); }
+}
+.mg-cta-pulse { animation: mg-cta-pulse 1.6s ease-in-out infinite; }
+
+/* Pit Lane Rush */
+@keyframes mg-lines { to { background-position: -480px 0; } }
+.mg-lines {
+  background-image: repeating-linear-gradient(100deg, transparent 0 46px, rgba(255, 255, 255, 0.09) 46px 49px, transparent 49px 130px);
+  background-size: 480px 100%;
+  animation: mg-lines var(--mg-lines-speed, 1.6s) linear infinite;
+}
+@keyframes mg-count-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.4); }
+  100% { transform: scale(1); }
+}
+.mg-count-pop { animation: mg-count-pop 0.32s ease-out; }
+@keyframes mg-ring {
+  from { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+}
+.mg-ring { animation: mg-ring 0.55s ease-out both; }
+@keyframes mg-float-up {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, -46px); }
+}
+.mg-float-up { animation: mg-float-up 0.7s ease-out both; }
+@keyframes mg-countdown {
+  0% { opacity: 0; transform: scale(2.2); }
+  30% { opacity: 1; transform: scale(1); }
+  80% { opacity: 1; transform: scale(0.95); }
+  100% { opacity: 0; transform: scale(0.7); }
+}
+.mg-countdown { animation: mg-countdown 0.45s ease-out both; }
+@keyframes mg-gate-glow {
+  0%, 100% { box-shadow: inset 0 0 14px rgba(52, 211, 153, 0.35), 0 0 12px rgba(52, 211, 153, 0.3); }
+  50% { box-shadow: inset 0 0 24px rgba(52, 211, 153, 0.65), 0 0 26px rgba(52, 211, 153, 0.6); }
+}
+.mg-gate-glow { animation: mg-gate-glow 0.9s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-stage, .mg-splash-title, .mg-sweep, .mg-splash, .mg-glow-drift, .mg-deal, .mg-slide-in, .mg-play-in, .mg-suspense,
+  .mg-back-glow, .mg-slam, .mg-bounce, .mg-cta-pulse, .mg-lines, .mg-count-pop, .mg-ring, .mg-float-up, .mg-countdown, .mg-gate-glow {
+    animation: none !important;
+  }
+  .mg-splash { display: none; }
+  .mg-burst-bit { display: none; }
+  .mg-flip-inner { transition: none; }
+}
+
+/* The daily gift: boxes drop in, float, and the chosen one pops open. */
+@keyframes mg-box-in {
+  from { opacity: 0; transform: translateY(-160px) scale(0.4) rotate(-14deg); }
+  to { opacity: 1; transform: none; }
+}
+.mg-box-in { animation: mg-box-in 0.75s cubic-bezier(0.2, 0.9, 0.25, 1) calc(var(--i, 0) * 120ms) both; }
+@keyframes mg-box-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+.mg-box-float { animation: mg-box-float 2.8s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.6s); }
+@keyframes mg-box-pop {
+  0% { transform: scale(1) rotate(0); opacity: 1; }
+  45% { transform: scale(1.22) rotate(-7deg); opacity: 1; }
+  100% { transform: scale(1.9) rotate(4deg); opacity: 0; }
+}
+.mg-box-pop { animation: mg-box-pop 0.6s ease-out both; }
+@keyframes mg-sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.4) rotate(0); }
+  50% { opacity: 1; transform: scale(1) rotate(25deg); }
+}
+.mg-sparkle { animation: mg-sparkle 1.8s ease-in-out infinite; animation-delay: calc(var(--d, 0) * 1ms); }
+@media (prefers-reduced-motion: reduce) {
+  .mg-box-in, .mg-box-float, .mg-box-pop, .mg-sparkle { animation: none !important; }
+}

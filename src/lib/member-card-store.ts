@@ -31,6 +31,20 @@ export const MAX_FEATURED_WEIGHT = 100;
 
 export const MEMBER_CARD_ID_PATTERN = /^[a-z0-9-]{8,64}$/i;
 
+/**
+ * Read cards by id with no limit on how many. They are fetched in slices of `CARD_READ_SLICE` (so no single command is huge),
+ * and the slices are sent together as one batched request, so a big collection costs the same round trip as a small one. Rows
+ * come back in the order of `ids`.
+ */
+const CARD_READ_SLICE = 250;
+export async function mgetCards(ids: readonly string[]): Promise<unknown[]> {
+  if (ids.length === 0) return [];
+  const slices: string[][] = [];
+  for (let i = 0; i < ids.length; i += CARD_READ_SLICE) slices.push(ids.slice(i, i + CARD_READ_SLICE).map(String));
+  const parts = await Promise.all(slices.map((slice) => redis.mget(...slice.map(memberCardKey))));
+  return parts.flat();
+}
+
 /** A stored card from whatever Redis returned (a JSON string or an already-parsed object), or null if it isn't one. */
 export function parseStoredCard(raw: unknown): StoredMemberCard | null {
   try {
@@ -188,9 +202,9 @@ export async function removeFromCommunityPool(card: StoredMemberCard): Promise<v
   }
   await redis.multi().zrem(COMMUNITY_POOL_INDEX, card.id).hdel(POOL_BY_CAR, field).exec();
 
-  const ids = (await redis.zrange(memberCardsIndexKey(card.userId), 0, 499, { rev: true })) as string[];
+  const ids = (await redis.zrange(memberCardsIndexKey(card.userId), 0, -1, { rev: true })) as string[];
   if (!ids || ids.length === 0) return;
-  const rows = await redis.mget(...ids.map((id) => memberCardKey(String(id))));
+  const rows = await mgetCards(ids);
   const next = rows
     .map(parseStoredCard)
     .find((c) => isCommunityCard(c) && c.id !== card.id && communityKey(c) === field);

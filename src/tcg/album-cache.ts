@@ -1,13 +1,21 @@
 "use client";
 
 import { cardKind, type MemberCard } from "@/lib/card-roll";
-import { getAlbumAction, getAlbumSummaryAction } from "@/tcg/actions";
-import type { AlbumData, AlbumSummary } from "@/tcg/album-types";
+import { getAlbumCatalogueAction, getAlbumSummaryCatalogueAction } from "@/tcg/actions";
+import { deriveAlbumSummary, markAlbum } from "@/tcg/album-derive";
+import type { AlbumCataloguePack, AlbumData, AlbumSummary, AlbumSummaryCatalogue } from "@/tcg/album-types";
+
+/**
+ * The album in the browser. The server only sends what the album is made of (every pack's collectable cards), which is the same
+ * for everyone and is kept in memory there. What the member owns is worked out here, from the cards the page already holds, so
+ * opening the Home page or the album no longer reads their whole collection on the server, and a pack opened, a card sold or a
+ * trade changes the counts at once without asking the server anything.
+ */
 
 /**
  * Stable fingerprint of the member's active car cards.
  * Only changes when a car card is added, removed, or re-rolled (pack opened, trade/gift received, card sold).
- * Switching tabs, playing matches, or using repair kits leaves this identical so no re-fetch is triggered.
+ * Switching tabs, playing matches, or using repair kits leaves this identical.
  */
 export function carCardsFingerprint(cards: MemberCard[]): string {
   const ids: string[] = [];
@@ -18,102 +26,71 @@ export function carCardsFingerprint(cards: MemberCard[]): string {
   return `${ids.length}:${ids.join(",")}`;
 }
 
-interface CacheEntry<T> {
-  key: string;
-  value?: T;
-  promise?: Promise<T>;
+// What each page of the book is made of, fetched once per visit to the site and kept. A failed read is not kept, so the next
+// look tries again.
+let summaryCatalogue: AlbumSummaryCatalogue | undefined;
+let summaryCataloguePromise: Promise<AlbumSummaryCatalogue | null> | null = null;
+let fullCatalogue: AlbumCataloguePack[] | undefined;
+let fullCataloguePromise: Promise<{ catalogue: AlbumCataloguePack[] | null; error: string | null }> | null = null;
+
+/** The pack ids and card ids of the album, if they have been loaded already. */
+export function peekAlbumSummaryCatalogue(): AlbumSummaryCatalogue | undefined {
+  // The full catalogue has everything the summary does.
+  if (summaryCatalogue) return summaryCatalogue;
+  if (fullCatalogue) return { packs: fullCatalogue.map((p) => ({ packId: p.packId, name: p.name, ids: p.ids })) };
+  return undefined;
 }
 
-let summaryCache: CacheEntry<AlbumSummary | null> | null = null;
-let albumCache: CacheEntry<{ data: AlbumData | null; error: string | null }> | null = null;
-
-/** Synchronous cache lookup for the Home / Deck summary, or null if not yet loaded for this fingerprint. */
-export function peekAlbumSummary(key: string): { summary: AlbumSummary | null } | null {
-  if (summaryCache && summaryCache.key === key && summaryCache.value !== undefined) {
-    return { summary: summaryCache.value };
+export function loadAlbumSummaryCatalogue(): Promise<AlbumSummaryCatalogue | null> {
+  const have = peekAlbumSummaryCatalogue();
+  if (have) return Promise.resolve(have);
+  if (!summaryCataloguePromise) {
+    const promise = getAlbumSummaryCatalogueAction()
+      .then((res) => {
+        if (res.success) summaryCatalogue = res.data;
+        return res.success ? res.data : null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (summaryCataloguePromise === promise) summaryCataloguePromise = null;
+      });
+    summaryCataloguePromise = promise;
   }
-  return null;
+  return summaryCataloguePromise;
 }
 
-/** Fetches the album summary once per car-card fingerprint (and deduplicates concurrent calls). */
-export function loadAlbumSummary(key: string): Promise<AlbumSummary | null> {
-  if (summaryCache && summaryCache.key === key) {
-    if (summaryCache.value !== undefined) return Promise.resolve(summaryCache.value);
-    if (summaryCache.promise) return summaryCache.promise;
-  }
-
-  const entry: CacheEntry<AlbumSummary | null> = { key };
-  const promise = getAlbumSummaryAction()
-    .then((res) => {
-      const value = res.success ? res.data : null;
-      if (summaryCache === entry) {
-        entry.value = value;
-        entry.promise = undefined;
-        // Don't keep a failed read stuck in cache.
-        if (!res.success) summaryCache = null;
-      }
-      return value;
-    })
-    .catch(() => {
-      if (summaryCache === entry) summaryCache = null;
-      return null;
-    });
-
-  entry.promise = promise;
-  summaryCache = entry;
-  return promise;
+/** The counts for the Home page from the cards, or null while the album's pages haven't loaded. */
+export function peekAlbumSummary(cards: MemberCard[]): { summary: AlbumSummary | null } | null {
+  const catalogue = peekAlbumSummaryCatalogue();
+  return catalogue ? { summary: deriveAlbumSummary(catalogue, cards) } : null;
 }
 
-/** Synchronous cache lookup for the full My Collection page, or null if not yet loaded for this fingerprint. */
-export function peekAlbumData(key: string): { data: AlbumData | null; error: string | null } | null {
-  if (albumCache && albumCache.key === key && albumCache.value !== undefined) {
-    return albumCache.value;
-  }
-  return null;
+/** The full album from the cards, if the pages have been loaded already. */
+export function peekAlbumData(cards: MemberCard[]): { data: AlbumData | null; error: string | null } | null {
+  return fullCatalogue ? { data: markAlbum(fullCatalogue, cards), error: null } : null;
 }
 
-/** Fetches the full My Collection data once per car-card fingerprint (and populates the summary cache for free). */
-export function loadAlbumData(key: string, options?: { force?: boolean }): Promise<{ data: AlbumData | null; error: string | null }> {
-  if (!options?.force && albumCache && albumCache.key === key) {
-    if (albumCache.value !== undefined) return Promise.resolve(albumCache.value);
-    if (albumCache.promise) return albumCache.promise;
+/** Loads the album's pages (once) and marks them from the member's cards. `force` fetches the pages again (the "Try again" button). */
+export async function loadAlbumData(cards: MemberCard[], options?: { force?: boolean }): Promise<{ data: AlbumData | null; error: string | null }> {
+  if (options?.force) {
+    fullCatalogue = undefined;
+    fullCataloguePromise = null;
   }
-
-  const entry: CacheEntry<{ data: AlbumData | null; error: string | null }> = { key };
-  const promise = getAlbumAction()
-    .then((res) => {
-      const result = res.success ? { data: res.data, error: null } : { data: null, error: res.error };
-      if (albumCache === entry) {
-        if (res.success) {
-          entry.value = result;
-          entry.promise = undefined;
-          // Also warm the summary cache so navigating back to Home/Deck is instant.
-          const ids = new Set<string>();
-          for (const p of res.data.packs) {
-            for (const t of p.tiers) for (const c of t.cards) if (c.card.id) ids.add(c.card.id);
-            for (const c of p.bonus) if (c.card.id) ids.add(c.card.id);
-          }
-          summaryCache = {
-            key,
-            value: {
-              total: res.data.total,
-              collected: res.data.collected,
-              packs: res.data.packs.map((p) => ({ packId: p.packId, name: p.name, total: p.total, collected: p.collected })),
-              ids: [...ids],
-            },
-          };
-        } else {
-          albumCache = null;
-        }
-      }
-      return result;
-    })
-    .catch(() => {
-      if (albumCache === entry) albumCache = null;
-      return { data: null, error: "Could not load your collection. Please try again." };
-    });
-
-  entry.promise = promise;
-  albumCache = entry;
-  return promise;
+  if (!fullCatalogue) {
+    if (!fullCataloguePromise) {
+      const promise = getAlbumCatalogueAction()
+        .then((res) => {
+          if (res.success) fullCatalogue = res.data;
+          return { catalogue: res.success ? res.data : null, error: res.success ? null : res.error };
+        })
+        .catch(() => ({ catalogue: null, error: "Could not load your collection. Please try again." }))
+        .finally(() => {
+          if (fullCataloguePromise === promise) fullCataloguePromise = null;
+        });
+      fullCataloguePromise = promise;
+    }
+    const result = await fullCataloguePromise;
+    if (!result.catalogue) return { data: null, error: result.error ?? "Could not load your collection. Please try again." };
+  }
+  return { data: markAlbum(fullCatalogue as AlbumCataloguePack[], cards), error: null };
 }

@@ -23,7 +23,8 @@ import type {
   TcgMarketListing,
   TcgTab,
 } from "@/tcg/types";
-import { loadClashOpponentAction } from "@/tcg/clash";
+import { getDriftClashLeaderboard, loadClashOpponentAction } from "@/tcg/clash";
+import { expandDataImages } from "@/lib/card-images";
 import { DriftClashArena } from "./DriftClashArena";
 import { GameBottomNav, type GameNavItem } from "./GameBottomNav";
 import { PlayHub, type PlayMode } from "./PlayHub";
@@ -71,8 +72,18 @@ const CampaignTab = dynamic(() => import("@/tcg/campaign/components/CampaignTab"
   loading: () => <TabSkeleton label="Loading Drift Tournaments" />,
 });
 
+// The quick games are loaded the same way, only when opened.
+const StatDuelGame = dynamic(() => import("./StatDuelGame").then((m) => m.StatDuelGame), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading Stat Duel" />,
+});
+const PitLaneRush = dynamic(() => import("./PitLaneRush").then((m) => m.PitLaneRush), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading Pit Lane Rush" />,
+});
+
 /** The sections opened from the Home page's Play banner. The Home entry in the navigation stays selected while one of these is open. */
-const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "campaign"];
+const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "campaign", "duel", "rush"];
 
 const TABS: Array<{
   id: TcgTab;
@@ -135,7 +146,10 @@ export function TcgApp({
   userId,
   isAdmin = false,
   initialTab = "home",
-  initialCards,
+  initialCards: initialCardsSlim,
+  initialCardImages,
+  initialDailyGiftTaken = false,
+  initialRushTop = null,
   initialPackCredits,
   initialPCredits,
   initialStandardPackPrice,
@@ -146,7 +160,6 @@ export function TcgApp({
   initialCustomPacks,
   initialListings,
   initialClashStats,
-  initialLeaderboard = [],
   hasEarlyAccess = false,
   checkoutConfirmed = false,
   initialChallenges = [],
@@ -164,7 +177,14 @@ export function TcgApp({
   userId: string;
   isAdmin?: boolean;
   initialTab?: TcgTab;
+  /** The member's cards as the page sent them: repeated pictures are replaced by tokens (see `initialCardImages`). */
   initialCards: MemberCard[];
+  /** The pictures those tokens stand for. */
+  initialCardImages?: Record<string, string>;
+  /** Whether the member has already opened today's gift. */
+  initialDailyGiftTaken?: boolean;
+  /** The best Pit Lane Rush run so far today, by anyone. */
+  initialRushTop?: { name: string; gates: number } | null;
   initialPackCredits: number;
   initialPCredits: number;
   initialStandardPackPrice: number;
@@ -177,7 +197,6 @@ export function TcgApp({
   initialCustomPacks: TcgCustomPackWithCards[];
   initialListings: TcgMarketListing[];
   initialClashStats: ClashPlayerStats;
-  initialLeaderboard?: DriftClashLeaderboardEntry[];
   hasEarlyAccess?: boolean;
   checkoutConfirmed?: boolean;
   initialChallenges?: TandemClashChallenge[];
@@ -200,6 +219,7 @@ export function TcgApp({
   initialGarageCars?: CarProfile[];
 }) {
   const [tab, setTab] = useState<TcgTab>(initialTab);
+  const initialCards = useMemo(() => expandDataImages(initialCardsSlim, initialCardImages), [initialCardsSlim, initialCardImages]);
   const [cards, setCards] = useState<MemberCard[]>(initialCards);
   // Cards just received: the reveal plays for these, then they are marked as seen so it never plays for them again.
   const [reveal, setReveal] = useState<ReceivedCard[]>(initialReceived);
@@ -227,6 +247,23 @@ export function TcgApp({
   // The rival for Tandem Clash, picked when that screen opens (see the effect below).
   const [clashOpponent, setClashOpponent] = useState<ClashOpponent | null>(null);
   const [opponentFailed, setOpponentFailed] = useState(false);
+  // The Hall of Fame is only read when its tab is opened. (It used to be loaded, and sent, with every visit to the page.)
+  const [leaderboard, setLeaderboard] = useState<DriftClashLeaderboardEntry[] | null>(null);
+  useEffect(() => {
+    if (tab !== "leaderboard") return;
+    let cancelled = false;
+    // Read each time the tab is opened, so it shows the games played since (the server keeps it for a minute, so this is cheap).
+    getDriftClashLeaderboard(25, userId)
+      .then((entries) => {
+        if (!cancelled) setLeaderboard(entries);
+      })
+      .catch(() => {
+        if (!cancelled) setLeaderboard((prev) => prev ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, userId]);
   // On a phone the player's stats (cards by rarity, power, wins) fold away under the level bar; tap the bar to open them.
   const [hudOpen, setHudOpen] = useState(false);
   // The pack the store opens on, set when a pack is tapped on Home. Null means the store's own first pack.
@@ -601,6 +638,11 @@ export function TcgApp({
           garageCars={garageCars}
           onOpenGarage={openGarage}
           onOpenChallenges={() => openPlayMode("challenges")}
+          onOpenRush={() => openPlayMode("rush")}
+          dailyGiftTaken={initialDailyGiftTaken}
+          rushTop={initialRushTop}
+          onGiftCards={(gifted) => setCards((prev) => [...gifted, ...prev.filter((c) => !gifted.some((g) => g.id === c.id))])}
+          onGiftPCredits={setPCredits}
           onOpenStore={(packId) => {
             selectTab("store");
             // After selectTab, which clears it, so the tapped pack wins.
@@ -667,6 +709,28 @@ export function TcgApp({
             setCards((prev) => prev.map((c) => byId.get(c.id) ?? c));
           }}
         />}
+
+      {view === "duel" && (
+        <StatDuelGame
+          onBack={() => selectTab("play")}
+          onGameXp={(total) => setClashStats((prev) => ({ ...prev, gameXp: total }))}
+        />
+      )}
+
+      {view === "rush" && (
+        <PitLaneRush
+          cards={cards}
+          pCredits={pCredits}
+          onPCreditsChange={setPCredits}
+          onBack={() => selectTab("play")}
+          onGameXp={(total) => setClashStats((prev) => ({ ...prev, gameXp: total }))}
+          onCardsUpdated={(updated, removedIds = []) => {
+            const byId = new Map(updated.map((c) => [c.id, c]));
+            const gone = new Set(removedIds);
+            setCards((prev) => prev.filter((c) => !gone.has(c.id)).map((c) => byId.get(c.id) ?? c));
+          }}
+        />
+      )}
 
       {tab === "collection" && (
         <div className="space-y-4">
@@ -813,10 +877,11 @@ export function TcgApp({
       )}
 
       {tab === "leaderboard" && (
-        <DriftClashLeaderboard
-          entries={initialLeaderboard}
-          currentUserId={userId}
-        />
+        leaderboard === null ? (
+          <TabSkeleton label="Loading the Hall of Fame" />
+        ) : (
+          <DriftClashLeaderboard entries={leaderboard} currentUserId={userId} />
+        )
       )}
       </div>
     </div>

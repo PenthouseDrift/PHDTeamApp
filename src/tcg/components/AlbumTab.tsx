@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import { RARITY_RANK, rarityLabel, type MemberCard } from "@/lib/card-roll";
 import { otherCollectionCards } from "@/lib/collectible-id";
@@ -220,19 +220,22 @@ export function AlbumTab({ initialPackId = null, cards = [] }: { initialPackId?:
     setAttempt((n) => n + 1);
   }, []);
 
-  const cached = attempt === 0 ? peekAlbumData(key) : null;
-
+  // The album is marked from the cards the page already holds; only the pages themselves come from the server (once).
+  const cached = useMemo(() => (attempt === 0 ? peekAlbumData(cards) : null), [attempt, cards, fetched]);
+  const cardsRef = useRef(cards);
   useEffect(() => {
-    if (attempt === 0 && peekAlbumData(key)) return;
+    cardsRef.current = cards;
+  });
+  useEffect(() => {
+    if (attempt === 0 && peekAlbumData(cardsRef.current)) return;
     let cancelled = false;
-    loadAlbumData(key, { force: attempt > 0 }).then((res) => {
+    loadAlbumData(cardsRef.current, { force: attempt > 0 }).then((res) => {
       if (!cancelled) setFetched({ key, attempt, data: res.data, error: res.error });
     });
     return () => {
       cancelled = true;
     };
   }, [key, attempt]);
-
   const state = cached ?? (fetched && fetched.key === key && fetched.attempt === attempt ? { data: fetched.data, error: fetched.error } : null);
 
   const loaded = state?.data ?? null;

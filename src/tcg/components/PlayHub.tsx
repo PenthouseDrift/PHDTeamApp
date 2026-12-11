@@ -2,7 +2,7 @@
 
 import { DAILY_CLASH_WIN_REWARD_PCREDITS } from "@/tcg/progression";
 
-export type PlayMode = "quick" | "challenges" | "campaign";
+export type PlayMode = "quick" | "challenges" | "campaign" | "duel" | "rush";
 
 interface ModeCard {
   mode: PlayMode;
@@ -73,6 +73,30 @@ export function PlayHub({
 
   const [primary, ...others] = modes;
 
+  // Short games that are over in a minute. Kept apart from the main modes so the layout above is unchanged.
+  const quickGames: ModeCard[] = [
+    {
+      mode: "duel",
+      icon: "🃏",
+      title: "Stat Duel",
+      blurb: "Five cars, five rules. Play the right card for each rule, like lowest Grip or closest to 12.",
+      tag: "New",
+      cta: "Deal me in",
+      surface: "border-sky-500/40 from-sky-950/60 via-zinc-950 to-black",
+      ctaCls: "bg-sky-500 text-black",
+    },
+    {
+      mode: "rush",
+      icon: "🏎️",
+      title: "Pit Lane Rush",
+      blurb: "Stop the marker in the green gate. It gets faster and narrower every gate. How far can you go?",
+      tag: "New",
+      cta: "Start rushing",
+      surface: "border-rose-500/40 from-rose-950/60 via-zinc-950 to-black",
+      ctaCls: "bg-rose-500 text-black",
+    },
+  ];
+
   return (
     <section aria-label="Play DriftClash" className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -92,6 +116,19 @@ export function PlayHub({
 
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 lg:gap-5">
           {others.map((card) => (
+            <li key={card.mode} className="flex">
+              <ModeButton card={card} onSelect={onSelect} />
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="space-y-2 pt-1 sm:space-y-3">
+        <h3 className="text-sm font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+          Quick games <span className="text-[11px] font-bold normal-case tracking-normal text-zinc-500 dark:text-zinc-400">· over in a minute</span>
+        </h3>
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+          {quickGames.map((card) => (
             <li key={card.mode} className="flex">
               <ModeButton card={card} onSelect={onSelect} />
             </li>

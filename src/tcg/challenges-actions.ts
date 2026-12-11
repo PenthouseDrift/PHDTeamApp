@@ -452,13 +452,18 @@ export async function startChallengeBattleAction(
     }
 
     // Verify user owns at least 3 qualifying cars for this challenge
-    const userCardIds = (await redis.zrange(memberCardsIndexKey(userId), 0, 499, { rev: true })) as string[];
-    let userCars: MemberCard[] = [];
-    if (userCardIds && userCardIds.length > 0) {
-      const rows = await redis.mget(...userCardIds.map((id) => memberCardKey(String(id))));
-      userCars = rows.map(parseStoredCard).filter((c): c is StoredMemberCard => c !== null).map(toPublicCard);
+    // Count qualifying cars across the whole collection (there is no limit on its size), a slice at a time, and stop as soon as
+    // three are found: that is all the entry needs.
+    const userCardIds = ((await redis.zrange(memberCardsIndexKey(userId), 0, -1, { rev: true })) as unknown[]).map(String);
+    let qualifyingCount = 0;
+    for (let i = 0; i < userCardIds.length && qualifyingCount < 3; i += 100) {
+      const rows = await redis.mget(...userCardIds.slice(i, i + 100).map((id) => memberCardKey(id)));
+      for (const row of rows) {
+        const stored = parseStoredCard(row);
+        if (!stored || stored.userId !== userId) continue;
+        if (isCarEligibleForChallenge(toPublicCard(stored), challenge).eligible) qualifyingCount++;
+      }
     }
-    const qualifyingCount = userCars.filter((c) => isCarEligibleForChallenge(c, challenge).eligible).length;
     if (qualifyingCount < 3) {
       return {
         success: false,

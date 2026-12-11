@@ -75,7 +75,7 @@ export function CarFooter({
     // A broken car cannot race until it is fully repaired, so only kits of its kind that finish the job are offered.
     const usable = deck.filter(isMaintenanceKit).filter((k) => {
       if (!broken) return true;
-      if (!car.fault || k.targetFault !== car.fault.type) return false;
+      if (!car.fault) return false;
       return (k.repairBattles ?? 1) >= car.fault.battlesRemaining;
     });
     const byName = new Map<string, { kit: MemberCard; count: number }>();
@@ -190,7 +190,7 @@ function KitDialog({
             <h4 className="text-base font-black">{car.name}</h4>
             <p className="mt-0.5 text-xs text-zinc-400">
               {broken
-                ? `Broken down${car.fault ? ` (${car.fault.name})` : ""}. Only a matching kit that finishes the repair is shown.`
+                ? `Broken down${car.fault ? ` (${car.fault.name})` : ""}. Only a kit that finishes the repair is shown.`
                 : `It has ${left} of the ${ahead} battles ahead. Each kit adds the battles shown, up to ${ahead}.`}
             </p>
           </div>

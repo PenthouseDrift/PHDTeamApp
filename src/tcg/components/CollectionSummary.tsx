@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { cardKind, type MemberCard } from "@/lib/card-roll";
 import { otherCollectionCards } from "@/lib/collectible-id";
-import { carCardsFingerprint, loadAlbumSummary, peekAlbumSummary } from "@/tcg/album-cache";
-import type { AlbumSummary } from "@/tcg/album-types";
+import { loadAlbumSummaryCatalogue, peekAlbumSummaryCatalogue } from "@/tcg/album-cache";
+import { deriveAlbumSummary } from "@/tcg/album-derive";
+import type { AlbumSummary, AlbumSummaryCatalogue } from "@/tcg/album-types";
 import { Shimmer } from "@/tcg/ui/Shimmer";
 
 
@@ -25,27 +26,27 @@ function Bar({ done, total, label, complete }: { done: number; total: number; la
 }
 
 /**
- * Loads the member's album counts once and caches them for as long as their car cards stay the same.
- * Navigating between tabs costs 0 requests; opening a pack, trading, gifting, or selling a car card triggers a fresh read.
+ * The member's album counts. The server sends what each pack is made of once (the same for everyone), and the counts are worked
+ * out here from the member's own cards, so they follow a pack opened, a card sold or a trade at once with no request.
  */
 export function useAlbumSummary(cards: MemberCard[]) {
-  const key = useMemo(() => carCardsFingerprint(cards), [cards]);
-  const cached = peekAlbumSummary(key);
-  const [fetched, setFetched] = useState<{ key: string; summary: AlbumSummary | null } | null>(null);
+  const [catalogue, setCatalogue] = useState<AlbumSummaryCatalogue | null | undefined>(() => peekAlbumSummaryCatalogue());
 
   useEffect(() => {
-    if (peekAlbumSummary(key)) return;
+    if (catalogue !== undefined) return;
     let cancelled = false;
-    loadAlbumSummary(key).then((summary) => {
-      if (!cancelled) setFetched({ key, summary });
+    loadAlbumSummaryCatalogue().then((loaded) => {
+      if (!cancelled) setCatalogue(loaded);
     });
     return () => {
       cancelled = true;
     };
-  }, [key]);
+  }, [catalogue]);
 
-  if (cached) return cached;
-  return fetched?.key === key ? { summary: fetched.summary } : null;
+  return useMemo(() => {
+    if (catalogue === undefined) return null;
+    return { summary: catalogue ? deriveAlbumSummary(catalogue, cards) : null };
+  }, [catalogue, cards]);
 }
 
 /**

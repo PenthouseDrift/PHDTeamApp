@@ -1,3 +1,4 @@
+import { cache } from "react";
 import NextAuth from "next-auth";
 import { cookies } from "next/headers";
 import Google from "next-auth/providers/google";
@@ -26,7 +27,7 @@ const ADMIN_EMAILS: string[] = (() => {
   return [];
 })();
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "phd-auth-secret-fallback-key-2026",
   trustHost: true,
   providers: [
@@ -153,3 +154,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/**
+ * The signed-in session. Reading it means decrypting the session cookie, which costs real CPU, and a single page asks for it from
+ * the layout, the page and every loader or action it calls. `cache` shares one answer between all of them within a request, so the
+ * cookie is decrypted once per request instead of once per call. (Outside a page or action render it simply calls through.)
+ */
+export const auth = cache(nextAuth.auth) as typeof nextAuth.auth;

@@ -306,8 +306,8 @@ export function rollMaintenanceConsumableCard(rng: () => number = Math.random): 
 
   const isFull = repairBattles >= 5;
   const effect = isFull
-    ? `Instantly repairs any ${faultDef.shortName} and restores the car to full race-ready condition!`
-    : `Repairs ${faultDef.shortName} and reduces maintenance cooldown by ${repairBattles} battle${repairBattles > 1 ? "s" : ""}.`;
+    ? `Instantly repairs any mechanical fault and restores the car to full race-ready condition!`
+    : `Repairs any mechanical fault, taking ${repairBattles} repair point${repairBattles > 1 ? "s" : ""} off it.`;
 
   return {
     name: kitInfo.name,
@@ -347,7 +347,8 @@ export function isCarBroken(card: (Pick<MemberCard, "fault"> & { cardType?: stri
 }
 
 /**
- * Checks if a maintenance consumable card can be applied to a car.
+ * Checks if a maintenance consumable card can be applied to a car. Any repair consumable works on any fault: the kind printed on
+ * a kit (engine, suspension...) is only its look and name, so a member never holds a kit that cannot be used.
  */
 export function canRepairCarWithMaintenanceCard(
   car: MemberCard | null | undefined,
@@ -355,6 +356,6 @@ export function canRepairCarWithMaintenanceCard(
 ): boolean {
   if (!car || !consumable) return false;
   if (!isCarBroken(car)) return false;
-  if (consumable.cardType !== "maintenance") return false;
-  return car.fault?.type === consumable.targetFault;
+  if (!car.fault || car.fault.battlesRemaining <= 0) return false;
+  return consumable.cardType === "maintenance";
 }

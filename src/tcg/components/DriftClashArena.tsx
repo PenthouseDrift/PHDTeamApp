@@ -6388,7 +6388,7 @@ export function DriftClashArena({
                                   </button>
                                 ) : (
                                   <div className="rounded-xl bg-zinc-800/80 px-1 py-1 text-center text-[10px] text-zinc-500 italic">
-                                    Needs {c.fault?.type} Kit
+                                    Needs a Repair Kit
                                   </div>
                                 )}
                               </div>

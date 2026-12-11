@@ -2,7 +2,7 @@ import { randomInt } from "crypto";
 import type { MemberCard } from "@/lib/card-roll";
 import { isCarBroken } from "@/lib/mechanical-faults";
 import { applyMaintenanceRepairAction } from "../actions";
-import { ALL_MEMBER_CARDS_INDEX, memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/member-card-store";
+import { ALL_MEMBER_CARDS_INDEX, memberCardKey, memberCardsIndexKey, mgetCards, parseStoredCard } from "@/lib/member-card-store";
 import { redis } from "@/lib/redis";
 import { grantPCredits, spendPCredits } from "../storage";
 import { mulberry32 } from "../battle-sim";
@@ -193,9 +193,9 @@ export async function getCampaign(userId: string): Promise<CampaignView | null> 
 
 /** The member's own cards, as the cup will use them. The picture-source copy is left out. */
 async function loadMemberCards(userId: string): Promise<MemberCard[]> {
-  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, 499, { rev: true })) as string[]).map(String);
+  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, -1, { rev: true })) as string[]).map(String);
   if (ids.length === 0) return [];
-  const rows = await redis.mget(...ids.map(memberCardKey));
+  const rows = await mgetCards(ids);
   return rows
     .map(parseStoredCard)
     .filter((c): c is NonNullable<typeof c> => c !== null)

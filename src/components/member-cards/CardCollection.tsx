@@ -1011,6 +1011,7 @@ function CardViewer({
   index,
   total,
   now,
+  pCredits,
   onClose,
   onMove,
   onChange,
@@ -1018,6 +1019,7 @@ function CardViewer({
   onDeleted,
   onRequestQuickSell,
   onRepairApplied,
+  onPCreditsChange,
   onListingCreated,
   onListingRemoved,
 }: {
@@ -1338,10 +1340,12 @@ function CardViewer({
               setShowRepairModal(false);
               onClose();
             }}
+            pCredits={pCredits}
+            onPCreditsChange={onPCreditsChange}
             onRepairSuccess={(updatedCar, usedKitId) => {
               const message = !updatedCar.fault
                 ? "Car fully repaired! Restored to full battle-ready status."
-                : `Maintenance applied! Cooldown reduced to ${updatedCar.fault.battlesRemaining} battle(s).`;
+                : `Maintenance applied! ${updatedCar.fault.battlesRemaining} repair point(s) still needed.`;
               setStatusMessage(`✅ ${message}`);
               toast(message, "success");
               onRepairApplied?.(updatedCar, usedKitId);

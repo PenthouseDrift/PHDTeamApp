@@ -10,6 +10,8 @@ import type { ShowcaseRareCard } from "@/tcg/storage";
 import { PackArt } from "@/tcg/components/PackArt";
 import { CollectionTotal, useAlbumSummary } from "@/tcg/components/CollectionSummary";
 import { GarageSummary, type GarageTarget } from "@/tcg/components/GarageSummary";
+import { RushTodayStrip } from "@/tcg/components/RushTodayStrip";
+import { DailyGiftCard } from "@/tcg/components/DailyGiftCard";
 import type { CarProfile } from "@/types";
 import { packCardsLabel, packExtraLabel } from "@/tcg/pack-display";
 import type { TcgCustomPackWithCards } from "@/tcg/types";
@@ -63,6 +65,11 @@ export function TcgHome({
   cards,
   garageCars,
   onOpenGarage,
+  onOpenRush,
+  onGiftCards,
+  onGiftPCredits,
+  dailyGiftTaken,
+  rushTop,
 }: {
   /** The Tandem Clash play section. */
   children: ReactNode;
@@ -90,6 +97,15 @@ export function TcgHome({
   garageCars: CarProfile[];
   /** Open the garage, the add car form, or one car. */
   onOpenGarage: (target?: GarageTarget) => void;
+  /** Open Pit Lane Rush. */
+  onOpenRush: () => void;
+  /** Cards the daily gift added to the collection, and the wallet after a P-Credits gift. */
+  onGiftCards: (cards: MemberCard[]) => void;
+  onGiftPCredits: (pCredits: number) => void;
+  /** Whether today's gift has been opened. */
+  dailyGiftTaken: boolean;
+  /** The best Pit Lane Rush run so far today, by anyone. */
+  rushTop: { name: string; gates: number } | null;
 }) {
   const albumState = useAlbumSummary(cards);
   const done = new Set(completedIds);
@@ -104,6 +120,12 @@ export function TcgHome({
       {showShowcase && <GarageSummary cars={garageCars} onOpenGarage={onOpenGarage} />}
 
       {showShowcase && <CollectionTotal state={albumState} cards={cards} onOpenAlbum={onOpenAlbum} />}
+
+      {/* The free gift that can be taken once a day. */}
+      {showShowcase && <DailyGiftCard initialTaken={dailyGiftTaken} onCardsAdded={onGiftCards} onPCreditsChange={onGiftPCredits} />}
+
+      {/* The best Pit Lane Rush run today, by anyone. */}
+      {showShowcase && <RushTodayStrip top={rushTop} onPlay={onOpenRush} />}
 
       {children}
 

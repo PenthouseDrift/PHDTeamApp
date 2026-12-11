@@ -35,11 +35,12 @@ import {
   standardPackAllowsCardCredits,
 } from "@/lib/pack-config-store";
 import { buildBonusCard } from "@/lib/pack-bonus";
-import { findNewCards, getOwnedSetCardIds } from "@/lib/collection-store";
+import { findNewCards } from "@/lib/collection-store";
 import { getMemberAceCards, saveAceCardIds } from "@/lib/ace-cards-store";
-import type { AlbumCard, AlbumData, AlbumPack, AlbumSummary, AlbumTier } from "./album-types";
+import type { AlbumCataloguePack, AlbumSummaryCatalogue } from "./album-types";
 import { rollAndDrawSlot, slotOverrides } from "@/lib/pack-draw";
-import { rollCarInitialDurability } from "@/lib/mechanical-faults";
+import { isCarBroken, rollCarInitialDurability } from "@/lib/mechanical-faults";
+import { INSTANT_REPAIR_BATTLES, INSTANT_REPAIR_COST } from "@/tcg/campaign/config";
 import type { ActionResult } from "@/types";
 import {
   CUSTOM_BUNDLE_ID,
@@ -1259,35 +1260,28 @@ async function sessionUser(): Promise<{ id: string; role?: string } | null> {
   return id ? { id, role: session?.user?.role } : null;
 }
 
-export async function getAlbumAction(): Promise<ActionResult<AlbumData>> {
+/**
+ * The album's pages, the same for every member and with nothing marked: the browser marks them from the cards the member already
+ * holds. (It used to read the member's whole collection here on every visit, which was the dearest thing the Home page did.)
+ */
+export async function getAlbumCatalogueAction(): Promise<ActionResult<AlbumCataloguePack[]>> {
   try {
     const user = await sessionUser();
     if (!user) return { success: false, error: "Please sign in to see your collection." };
-    return { success: true, data: await buildAlbum(user.id) };
+    return { success: true, data: await listLiveCustomPacks().then(albumCatalogue) };
   } catch (error) {
     console.error("[tcg] could not load the album:", error);
     return { success: false, error: "Could not load your collection. Please try again." };
   }
 }
 
-/**
- * Just the counts from the album (how much of each pack is collected), for the summary on the game's Home page. Built the same
- * way as the album, so the two always agree, but it sends no card pictures or details.
- */
-export async function getAlbumSummaryAction(): Promise<ActionResult<AlbumSummary>> {
+/** Just the ids of each pack's collectable cards, for the counts on the game's Home page. It sends no pictures or card details. */
+export async function getAlbumSummaryCatalogueAction(): Promise<ActionResult<AlbumSummaryCatalogue>> {
   try {
     const user = await sessionUser();
     if (!user) return { success: false, error: "Please sign in to see your collections." };
-    const album = await buildAlbum(user.id);
-    return {
-      success: true,
-      data: {
-        total: album.total,
-        collected: album.collected,
-        packs: album.packs.map((p) => ({ packId: p.packId, name: p.name, total: p.total, collected: p.collected })),
-        ids: albumCardIds(album),
-      },
-    };
+    const pages = await listLiveCustomPacks().then(albumCatalogue);
+    return { success: true, data: { packs: pages.map((p) => ({ packId: p.packId, name: p.name, ids: p.ids })) } };
   } catch (error) {
     console.error("[tcg] could not load the collection summary:", error);
     return { success: false, error: "Could not load your collections." };
@@ -1320,26 +1314,6 @@ export async function getMemberAceCardsAction(targetUserId: string): Promise<Act
     console.error("[tcg] could not load member ace cards:", error);
     return { success: false, error: "Could not load Ace cards." };
   }
-}
-
-/** Every set card id the album lists. */
-function albumCardIds(album: AlbumData): string[] {
-  const ids = new Set<string>();
-  for (const p of album.packs) {
-    for (const t of p.tiers) for (const c of t.cards) if (c.card.id) ids.add(c.card.id);
-    for (const c of p.bonus) if (c.card.id) ids.add(c.card.id);
-  }
-  return [...ids];
-}
-
-/** One album page before it is marked for a member: the same for everyone. */
-interface AlbumCataloguePack {
-  packId: string;
-  name: string;
-  tiers: Array<{ tier: AlbumTier["tier"]; cards: FullArtCardData[] }>;
-  bonus: FullArtCardData[];
-  ids: string[];
-  hasDrawnCards: boolean;
 }
 
 /**
@@ -1397,36 +1371,6 @@ async function buildAlbumCatalogue(livePacks: TcgCustomPackWithCards[]): Promise
     pages.push({ packId: c.packId, name: c.name, tiers, bonus, ids: [...ids], hasDrawnCards: c.tiers.some((t) => t.drawn) });
   }
   return pages;
-}
-
-async function buildAlbum(userId: string): Promise<AlbumData> {
-  const [catalogue, collectedIds] = await Promise.all([listLiveCustomPacks().then(albumCatalogue), getOwnedSetCardIds(userId)]);
-  const has = (id: string | undefined) => Boolean(id) && collectedIds.has(id as string);
-  const mark = (card: FullArtCardData): AlbumCard => ({ card, collected: has(card.id) });
-
-  const allIds = new Set<string>();
-  const allCollected = new Set<string>();
-  const packs: AlbumPack[] = catalogue.map((page) => {
-    let collected = 0;
-    for (const id of page.ids) {
-      allIds.add(id);
-      if (collectedIds.has(id)) {
-        collected++;
-        allCollected.add(id);
-      }
-    }
-    return {
-      packId: page.packId,
-      name: page.name,
-      tiers: page.tiers.map((t) => ({ tier: t.tier, cards: t.cards.map(mark) })),
-      bonus: page.bonus.map(mark),
-      total: page.ids.length,
-      collected,
-      hasDrawnCards: page.hasDrawnCards,
-    };
-  });
-
-  return { packs, total: allIds.size, collected: allCollected.size };
 }
 
 export interface SaveCustomPackInput {
@@ -1754,13 +1698,6 @@ export async function applyMaintenanceRepairAction(input: {
     if (!car.fault || car.fault.battlesRemaining <= 0) {
       return { success: false, error: "This car does not have an active mechanical fault." };
     }
-    if (car.fault.type !== maint.targetFault) {
-      return {
-        success: false,
-        error: `This card repairs ${maint.team || maint.name}, but this car has an ${car.fault.name}.`,
-      };
-    }
-
     const repairPower = maint.repairBattles ?? 1;
     const remaining = Math.max(0, car.fault.battlesRemaining - repairPower);
     const fullyRepaired = remaining <= 0;
@@ -1802,5 +1739,55 @@ export async function applyMaintenanceRepairAction(input: {
   }
 }
 
+/**
+ * Pay P-Credits to repair a broken car on the spot, from anywhere (the collection, a quick game, the garage): the fault is
+ * cleared and the car goes back to full durability. It costs INSTANT_REPAIR_COST, the same as in a Drift Tournament, and the
+ * credits go back if the car can't be saved. A repair consumable does the same job without paying.
+ */
+export async function instantRepairCarAction(input: {
+  carCardId: string;
+}): Promise<ActionResult<{ car: MemberCard; pCredits: number }>> {
+  const user = await currentUser();
+  if (!user) return { success: false, error: "Please sign in to repair cars." };
+  const carId = typeof input?.carCardId === "string" ? input.carCardId : "";
+  if (!MEMBER_CARD_ID_PATTERN.test(carId)) return { success: false, error: "Car card not found in your collection." };
 
+  // One repair at a time per member, so a double tap can't charge twice.
+  const lockKey = `tcg:instantrepair:lock:${user.id}`;
+  if (!(await redis.set(lockKey, "1", { nx: true, ex: 15 }))) {
+    return { success: false, error: "A repair is already under way. Give it a moment." };
+  }
 
+  let charged = false;
+  try {
+    const { memberCardKey, parseStoredCard } = await import("@/lib/member-card-store");
+    const stored = parseStoredCard(await redis.get(memberCardKey(carId)));
+    if (!stored || stored.userId !== user.id) return { success: false, error: "Car card not found in your collection." };
+    if (stored.cardType || stored.crewCardId) return { success: false, error: "Only cars can be repaired." };
+    if (!isCarBroken(stored)) return { success: false, error: "That car is not broken down." };
+
+    const spent = await spendPCredits(user.id, INSTANT_REPAIR_COST);
+    if (!spent.ok) {
+      return {
+        success: false,
+        error: `Not enough P-Credits: an instant repair costs ${INSTANT_REPAIR_COST} and you have ${spent.balance.toLocaleString()}.`,
+      };
+    }
+    charged = true;
+
+    stored.fault = null;
+    stored.maxBattles = Math.max(stored.maxBattles ?? 0, INSTANT_REPAIR_BATTLES);
+    stored.battlesRemaining = INSTANT_REPAIR_BATTLES;
+    await redis.set(memberCardKey(stored.id), JSON.stringify(stored));
+    charged = false; // saved: nothing to give back
+
+    // No revalidatePath: the car and the new balance are sent back, and the game applies them without the page being drawn again.
+    return { success: true, data: { car: publicCard(stored), pCredits: spent.balance } };
+  } catch (error) {
+    console.error("[tcg] instantRepairCarAction error:", error);
+    if (charged) await grantPCredits(user.id, INSTANT_REPAIR_COST).catch(() => {});
+    return { success: false, error: "Couldn't repair that car. You haven't been charged." };
+  } finally {
+    await redis.del(lockKey).catch(() => {});
+  }
+}

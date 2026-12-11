@@ -1,8 +1,8 @@
 "use server";
 
 import { randomInt } from "crypto";
-import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
+import { createTtlCache } from "@/lib/ttl-cache";
 import { redis } from "@/lib/redis";
 import { CREW_CARD_SET, crewDefinitionToCardData, isCrewCard } from "@/lib/crew-cards";
 import {
@@ -10,6 +10,7 @@ import {
   COMMUNITY_POOL_INDEX,
   ensureCommunityPool,
   memberCardKey,
+  mgetCards,
   memberCardsIndexKey,
   parseStoredCard,
 } from "@/lib/member-card-store";
@@ -513,11 +514,15 @@ function isPlainCarCard(card: Pick<MemberCard, "cardType" | "crewCardId" | "name
   return !card.cardType && !card.crewCardId && !isCrewCard(card);
 }
 
-/** A member's car and Crew cards (not archived), newest first, de-duplicated. */
-async function loadCollection(userId: string, requireImage = true): Promise<{ cars: MemberCard[]; crew: MemberCard[] }> {
-  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, 199, { rev: true })) as string[]) || [];
+/**
+ * A member's car and Crew cards (not archived), newest first, de-duplicated. The player's own collection is read in full (every
+ * car counts towards how strong they are, however many they have). A rival is only a sample: their newest `RIVAL_SAMPLE` cards.
+ */
+const RIVAL_SAMPLE = 200;
+async function loadCollection(userId: string, requireImage = true, limit: number | null = RIVAL_SAMPLE): Promise<{ cars: MemberCard[]; crew: MemberCard[] }> {
+  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, limit === null ? -1 : limit - 1, { rev: true })) as string[]) || [];
   if (ids.length === 0) return { cars: [], crew: [] };
-  const rows = await redis.mget(...ids.map((id) => memberCardKey(String(id))));
+  const rows = await mgetCards(ids);
   const cars = new Map<string, MemberCard>();
   const crew = new Map<string, MemberCard>();
   for (const row of rows) {
@@ -529,6 +534,15 @@ async function loadCollection(userId: string, requireImage = true): Promise<{ ca
   }
   return { cars: [...cars.values()], crew: [...crew.values()] };
 }
+
+// Picking a rival read a lot for every battle: the player's collection, up to six other members' collections, and a hundred
+// community cards. Rivals' collections and the community cards are the same whoever asks and change slowly, and the player's own
+// barely changes between two battles, so each is kept for a short while on the server instead of being read again every time.
+const rivalCollectionCache = createTtlCache<{ cars: MemberCard[]; crew: MemberCard[] }>(90_000, 24);
+const ownCollectionCache = createTtlCache<{ cars: MemberCard[]; crew: MemberCard[] }>(20_000, 24);
+
+const loadRivalCollection = (userId: string) => rivalCollectionCache.get(userId, () => loadCollection(userId));
+const loadOwnCollection = (userId: string) => ownCollectionCache.get(userId, () => loadCollection(userId, false, null));
 
 const RIVAL_TITLES = ["Tandem Challenger", "P-Tile Specialist", "Night Touge Runner", "Outer-Clip Hunter", "Penthouse Contender"];
 /** How many members are looked at to find the closest match to the player. */
@@ -591,7 +605,7 @@ async function pickMatchedOpponent(profile: PlayerProfile, candidateIds: string[
   const targets = targetsFor(profile, Math.random);
   let best: { userId: string; match: ReturnType<typeof matchCars>; crew: MemberCard[]; lead: MemberCard } | null = null;
   for (const userId of candidateIds.slice(0, MATCH_CANDIDATES)) {
-    const col = await loadCollection(userId).catch(() => null);
+    const col = await loadRivalCollection(userId).catch(() => null);
     if (!col || col.cars.length === 0) continue;
     const lead = [...col.cars].sort((a, b) => getCardPower(b) - getCardPower(a))[0];
     const match = matchCars(targets, col.cars, Math.random, { driver: lead.driver?.trim() || "PHD Rival", team: lead.team?.trim() || "Community Crew" }, profile.carPoints);
@@ -628,6 +642,19 @@ async function pickMatchedBoss(profile: PlayerProfile, avoidImages: Set<string>)
   });
 }
 
+/** The newest community cards (a sample of up to 100), read and decoded once and kept for a minute. */
+const communityPoolCache = createTtlCache<StoredMemberCard[]>(60_000, 1);
+async function loadCommunityPoolSample(): Promise<StoredMemberCard[]> {
+  await ensureCommunityPool();
+  let poolIds = (await redis.zrange(COMMUNITY_POOL_INDEX, 0, 199, { rev: true })) as string[];
+  if (!poolIds || poolIds.length < 3) {
+    poolIds = (await redis.zrange(ALL_MEMBER_CARDS_INDEX, 0, 199, { rev: true })) as string[];
+  }
+  if (!poolIds || poolIds.length === 0) return [];
+  const rawRows = await redis.mget(...poolIds.slice(0, 100).map((id) => memberCardKey(String(id))));
+  return rawRows.map(parseStoredCard).filter((c): c is StoredMemberCard => Boolean(c && !c.archived && c.imageUrl));
+}
+
 export async function pickClashOpponent(excludeUserId?: string): Promise<ClashOpponent> {
   let profile: PlayerProfile | null = null;
   // The pictures of the player's own cars, so a generated rival is never given one of them.
@@ -641,25 +668,15 @@ export async function pickClashOpponent(excludeUserId?: string): Promise<ClashOp
 
     // How strong the player is, so the opponent can be built to match. Without a collection to read, the old pick is used.
     if (excludeUserId) {
-      const mine = await loadCollection(excludeUserId, false).catch(() => null);
+      const mine = await loadOwnCollection(excludeUserId).catch(() => null);
       // Every car counts, including ones in for repair: having your best cards in the garage must not make the rival easier.
       profile = mine ? profileOf(mine.cars, mine.crew) : null;
       avoidImages = new Set((mine?.cars ?? []).map((car) => car.imageUrl).filter(Boolean));
     }
 
-    await ensureCommunityPool();
-    let poolIds = (await redis.zrange(COMMUNITY_POOL_INDEX, 0, 199, { rev: true })) as string[];
-    if (!poolIds || poolIds.length < 3) {
-      poolIds = (await redis.zrange(ALL_MEMBER_CARDS_INDEX, 0, 199, { rev: true })) as string[];
-    }
-
-    if (poolIds && poolIds.length > 0) {
-      const sampleIds = poolIds.slice(0, 100);
-      const rawRows = await redis.mget(...sampleIds.map((id) => memberCardKey(String(id))));
-      const validCards = rawRows
-        .map(parseStoredCard)
-        .filter((c): c is StoredMemberCard => Boolean(c && !c.archived && c.imageUrl));
-
+    // The community cards to pick rivals from are the same for everyone, so they are kept for a minute.
+    const validCards = await communityPoolCache.get("pool", loadCommunityPoolSample);
+    if (validCards.length > 0) {
       // Strictly filter community cars: NEVER include the player's own cards
       const rivalCars = validCards
         .filter((c) => isPlainCarCard(c))
@@ -920,22 +937,6 @@ export async function getHazardGarageSamplesAction(): Promise<HazardGarageSample
   }
 }
 
-/** Whether a stored card is one a battle can change: a car that raced, or a car with a repair under way. */
-function changesAfterBattle(row: unknown, played: Set<string>): boolean {
-  let raw = row;
-  if (typeof raw === "string") {
-    try {
-      raw = JSON.parse(raw);
-    } catch {
-      return false;
-    }
-  }
-  if (!raw || typeof raw !== "object") return false;
-  const card = raw as { id?: unknown; fault?: { battlesRemaining?: unknown } | null };
-  if (typeof card.id === "string" && played.has(card.id)) return true;
-  return Boolean(card.fault && Number(card.fault.battlesRemaining) > 0);
-}
-
 /** What a finished Clash game sends: who won, the cars used, and the points and corners that set its Drift XP. */
 export interface ClashBattleInput {
   won: boolean;
@@ -1125,9 +1126,7 @@ async function recordClashBattle(input: {
     const savedCardsList: StoredMemberCard[] = [];
 
     try {
-      const { memberCardKey, memberCardsIndexKey, parseStoredCard } = await import(
-        "@/lib/member-card-store"
-      );
+      const { memberCardKey, parseStoredCard } = await import("@/lib/member-card-store");
       const { rollCarInitialDurability, rollMechanicalFault } = await import(
         "@/lib/mechanical-faults"
       );
@@ -1136,19 +1135,14 @@ async function recordClashBattle(input: {
         (input.playedCarCardIds || []).filter((id) => id && !id.startsWith("loaner-"))
       );
 
-      const userCardIds = (await redis.zrange(
-        memberCardsIndexKey(userId),
-        0,
-        999
-      )) as string[];
+      // Only the cars that raced change after a battle, so only those are read (by id), not the member's whole collection. Every
+      // card is checked to be theirs below. (A broken car no longer mends by sitting out battles, so nothing else needs a look.)
+      const playedIds = [...playedSet].slice(0, 12);
 
-      if (userCardIds && userCardIds.length > 0) {
-        const rows = await redis.mget(...userCardIds.map((id) => memberCardKey(String(id))));
+      if (playedIds.length > 0) {
+        const rows = await redis.mget(...playedIds.map((id) => memberCardKey(String(id))));
 
         for (const row of rows) {
-          // Only a car that raced, or one with a repair under way, changes after a battle. The rest are skipped without
-          // the full read (which, for Crew cards, builds their picture), since a member can own hundreds.
-          if (!changesAfterBattle(row, playedSet)) continue;
           const c = parseStoredCard(row);
           if (!c || c.userId !== userId) continue;
           if (
@@ -1160,7 +1154,7 @@ async function recordClashBattle(input: {
             continue;
           }
 
-          // Case 1: Car was played in this battle -> wear down durability
+          // A car that raced wears down. A broken car stays broken until it is repaired (a consumable, or an instant repair).
           if (playedSet.has(c.id)) {
             const currentDurability =
               typeof c.battlesRemaining === "number"
@@ -1186,27 +1180,6 @@ async function recordClashBattle(input: {
               });
             }
           }
-          // Case 2: Benched car with active fault -> decrement maintenance battles
-          else if (c.fault && c.fault.battlesRemaining > 0) {
-            const nextRemaining = c.fault.battlesRemaining - 1;
-            if (nextRemaining <= 0) {
-              // Fully repaired!
-              c.fault = null;
-              const freshBattles = rollCarInitialDurability();
-              c.maxBattles = freshBattles;
-              c.battlesRemaining = freshBattles;
-              savedCardsList.push(c);
-              faultEvents.push({
-                type: "repaired",
-                cardId: c.id,
-                cardName: c.name,
-                freshBattles,
-              });
-            } else {
-              c.fault.battlesRemaining = nextRemaining;
-              savedCardsList.push(c);
-            }
-          }
         }
 
         if (savedCardsList.length > 0) {
@@ -1219,8 +1192,8 @@ async function recordClashBattle(input: {
       console.error("[driftClash] error processing mechanical faults:", err);
     }
 
-    revalidatePath("/cards");
-    revalidatePath("/");
+    // No revalidatePath here: it would make the server draw the whole Cards page again after every battle just to send back what
+    // this response already carries (the stats, the wallet and the worn cars), and the game applies those as soon as it has them.
 
     const updatedCars = savedCardsList.map((c) => {
       const { referenceUrl, ...rest } = c;

@@ -9,11 +9,7 @@ import { redis } from "@/lib/redis";
 import { getComingSoonCards } from "@/lib/coming-soon-store";
 import { getCheckoutStatus } from "@/lib/sumup";
 import { processSuccessfulPaymentReference } from "@/lib/membership-activation";
-import {
-  getDriftClashLeaderboard,
-  getPlayerClashStats,
-  hasClashEarlyAccess,
-} from "@/tcg/clash";
+import { getPlayerClashStats, hasClashEarlyAccess } from "@/tcg/clash";
 import {
   getFeaturedShowcaseCards,
   getPCredits,
@@ -29,7 +25,10 @@ import { getUnseenReceived } from "@/tcg/trade-store";
 import { loadBattlePassView } from "@/tcg/battle-pass/store";
 import { loadXpGiftView } from "@/tcg/xp-gift-store";
 import { getAceCardIds } from "@/lib/ace-cards-store";
-import { markLeaderboardDirty, syncSnapshotFromCards } from "@/tcg/leaderboard";
+import { syncSnapshotFromCards } from "@/tcg/leaderboard";
+import { dedupeDataImages } from "@/lib/card-images";
+import { dailyGiftTakenToday } from "@/tcg/daily-gift-store";
+import { loadRushTopToday } from "@/tcg/minigames/rush-board";
 import type { TcgTab } from "@/tcg/types";
 
 export const dynamic = "force-dynamic";
@@ -104,7 +103,6 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     customPacks,
     listings,
     clashStats,
-    leaderboard,
     hasEarlyAccess,
     challengeData,
     rareCards,
@@ -115,6 +113,8 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     xpGift,
     aceCardIds,
     garage,
+    dailyGiftTaken,
+    rushTop,
   ] = await Promise.all([
     listMyCards(),
     getCardCredits(userId),
@@ -123,7 +123,6 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     listLiveCustomPacks(),
     listActiveMarketListings(),
     getPlayerClashStats(userId),
-    getDriftClashLeaderboard(25, userId),
     hasClashEarlyAccess(userId, session.user.role),
     listTandemClashChallengesAction(),
     getFeaturedShowcaseCards(12),
@@ -135,18 +134,26 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     getAceCardIds(userId),
     // The member's own RC cars, for the garage section on Home (and the Garage tab in the game-only app).
     getMemberCars(userId),
+    // Home shows the daily gift and the best Pit Lane Rush run today. They ride along with the rest of the page's reads (one
+    // batched request) instead of costing a request each from the browser.
+    dailyGiftTakenToday(userId).catch(() => false),
+    loadRushTopToday().catch(() => null),
   ]);
   const isAdmin = session.user.role === "admin";
 
   // Keep this member's line on the Hall of Fame right, for free: their cards are already in hand, so one small read compares them
-  // with what the board holds, and a write happens only if something changed. (A collection too big to list in full is added up
-  // by the board itself instead.) This is what repairs the board for anyone who plays, whatever changed their cards.
+  // with what the board holds, and a write happens only if something changed. This is what repairs the board for anyone who
+  // plays, whatever changed their cards.
   try {
-    if (cards.length >= 500) await markLeaderboardDirty(userId);
-    else await syncSnapshotFromCards(userId, cards);
+    await syncSnapshotFromCards(userId, cards);
   } catch (error) {
     console.error("[cards] could not update the Hall of Fame summary:", error);
   }
+
+  // Repair kits and Crew cards carry a picture of a few KB each, and most are copies of the same few. Send each picture once.
+  const { cards: slimCards, images: cardImages } = dedupeDataImages(cards);
+  // The Pack Store and Home only need a pack's first card (for its picture) up front; the full list is read when a pack is opened.
+  const slimPacks = customPacks.map(withoutOdds).map((p) => ({ ...p, setList: p.setList.slice(0, 1) }));
 
   // ?tab=clash opens Tandem Clash itself. The Play page (?tab=play) lists it with the other game modes.
   const requestedTab = params.tab as TcgTab | undefined;
@@ -164,7 +171,8 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
           userId={userId}
           isAdmin={session.user.role === "admin"}
           initialTab={initialTab}
-          initialCards={cards}
+          initialCards={slimCards}
+          initialCardImages={cardImages}
           initialPackCredits={packCredits}
           initialPCredits={pCredits}
           initialStandardPackPrice={storeConfig.standardPackPrice}
@@ -172,10 +180,11 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
           initialStandardAllowsCardCredits={standardAllowsCardCredits}
           initialStandardPackEnabled={storeConfig.standardPackEnabled !== false}
           initialPCreditBundles={storeConfig.pCreditBundles}
-          initialCustomPacks={customPacks.map(withoutOdds)}
+          initialCustomPacks={slimPacks}
           initialListings={listings}
           initialClashStats={clashStats}
-          initialLeaderboard={leaderboard}
+          initialDailyGiftTaken={dailyGiftTaken}
+          initialRushTop={rushTop}
           hasEarlyAccess={hasEarlyAccess}
           initialChallenges={challengeData.success ? challengeData.data.challenges : []}
           initialCompletedChallengeIds={challengeData.success ? challengeData.data.completedIds : []}

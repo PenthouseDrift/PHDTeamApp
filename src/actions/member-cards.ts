@@ -41,6 +41,7 @@ import {
   fullArtCardKey,
   memberCardKey as cardKey,
   memberCardsIndexKey as indexKey,
+  mgetCards,
   parseStoredCard as parseCard,
   pickCommunityCardSource,
 } from "@/lib/member-card-store";
@@ -73,8 +74,6 @@ import type { ActionResult } from "@/types";
  */
 
 const lockKey = (userId: string) => `cardgen:lock:${userId}`;
-/** Most cards listed on the collection page. */
-const MAX_LISTED = 500;
 /** A pack is rolled and drawn within this long; the lock stops a second pack being opened at the same time. */
 const LOCK_SECONDS = 150;
 
@@ -185,13 +184,13 @@ export async function getMyCardCredits(): Promise<number> {
   return user ? getCardCredits(user.id) : 0;
 }
 
-/** The signed-in member's cards, newest first. */
+/** The signed-in member's cards, newest first. Every card they own: there is no limit on how many a member can hold. */
 export async function listMyCards(): Promise<MemberCard[]> {
   const user = await currentUser();
   if (!user) return [];
-  const ids = (await redis.zrange(indexKey(user.id), 0, MAX_LISTED - 1, { rev: true })) as string[];
+  const ids = (await redis.zrange(indexKey(user.id), 0, -1, { rev: true })) as string[];
   if (!ids || ids.length === 0) return [];
-  const rows = await redis.mget(...ids.map((id) => cardKey(String(id))));
+  const rows = await mgetCards(ids);
   const cards = rows
     .map(parseCard)
     .filter((c): c is StoredMemberCard => c !== null && c.userId === user.id && !c.archived)

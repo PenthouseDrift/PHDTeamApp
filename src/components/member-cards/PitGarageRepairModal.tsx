@@ -4,7 +4,8 @@ import React, { useState, useMemo } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import type { MemberCard } from "@/lib/card-roll";
 import { canRepairCarWithMaintenanceCard } from "@/lib/mechanical-faults";
-import { applyMaintenanceRepairAction } from "@/tcg/actions";
+import { applyMaintenanceRepairAction, instantRepairCarAction } from "@/tcg/actions";
+import { INSTANT_REPAIR_BATTLES, INSTANT_REPAIR_COST } from "@/tcg/campaign/config";
 import { useToast } from "@/tcg/ui/Toast";
 import { buzz } from "@/tcg/ui/feedback";
 
@@ -13,7 +14,12 @@ export interface PitGarageRepairModalProps {
   allCards: MemberCard[];
   onBack: () => void;
   onClose: () => void;
+  /** `usedKitId` is the consumable that was used up, or "" for an instant repair (nothing was used up). */
   onRepairSuccess: (updatedCar: MemberCard, usedKitId: string) => void;
+  /** The member's P-Credits. When given, an instant repair is offered. */
+  pCredits?: number;
+  /** Told the new balance after an instant repair. */
+  onPCreditsChange?: (pCredits: number) => void;
 }
 
 /**
@@ -27,6 +33,8 @@ export function PitGarageRepairModal({
   onBack,
   onClose,
   onRepairSuccess,
+  pCredits,
+  onPCreditsChange,
 }: PitGarageRepairModalProps) {
   const toast = useToast();
   const [repairPending, setRepairPending] = useState(false);
@@ -66,6 +74,31 @@ export function PitGarageRepairModal({
   const repairPower = selectedKit?.repairBattles ?? 0;
   const newRemaining = Math.max(0, currentRemaining - repairPower);
   const isFullyRepaired = isCompatible && newRemaining === 0;
+
+  async function handleInstantRepair() {
+    if (repairPending) return;
+    setRepairPending(true);
+    setError(null);
+    try {
+      const res = await instantRepairCarAction({ carCardId: car.id });
+      if (res.success) {
+        buzz(20);
+        onPCreditsChange?.(res.data.pCredits);
+        onRepairSuccess(res.data.car, "");
+      } else {
+        setError(res.error);
+        toast(res.error, "error");
+      }
+    } catch {
+      const message = "Network error occurred while repairing.";
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setRepairPending(false);
+    }
+  }
+
+  const canAffordInstant = typeof pCredits === "number" && pCredits >= INSTANT_REPAIR_COST;
 
   async function handleConfirmRepair() {
     if (!selectedKit || !isCompatible || repairPending) return;
@@ -146,7 +179,7 @@ export function PitGarageRepairModal({
         </div>
 
         <span className="shrink-0 rounded-full border border-rose-500/40 bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-black text-rose-300">
-          Sits out {car.fault?.battlesRemaining} battle(s)
+          Needs {car.fault?.battlesRemaining} repair point{car.fault?.battlesRemaining === 1 ? "" : "s"}
         </span>
       </div>
 
@@ -177,9 +210,9 @@ export function PitGarageRepairModal({
             </div>
             <h4 className="text-base font-black text-white">No Repair Kits in your Pit Garage</h4>
             <p className="mx-auto max-w-sm text-xs leading-relaxed text-zinc-400">
-              You don&apos;t have any Maintenance Consumable cards in your deck right now. Open packs
-              from the Pack Store to collect repair kits, or let this chassis cool down naturally over{" "}
-              <strong className="text-rose-400">{car.fault?.battlesRemaining}</strong> more battle(s).
+              You don&apos;t have any repair consumables right now. Open packs from the Pack Store or claim your daily gift to
+              get one. A car needs <strong className="text-rose-400">{car.fault?.battlesRemaining}</strong> repair point(s) to be
+              fixed, or you can pay for an instant repair below.
             </p>
           </div>
         ) : (
@@ -333,7 +366,7 @@ export function PitGarageRepairModal({
                       >
                         {isFullyRepaired
                           ? "Ready to Drift"
-                          : `${newRemaining} battle${newRemaining === 1 ? "" : "s"} left`}
+                          : `${newRemaining} repair point${newRemaining === 1 ? "" : "s"} left`}
                       </span>
                     </div>
                   </div>
@@ -381,6 +414,24 @@ export function PitGarageRepairModal({
 
       {/* ── STICKY BOTTOM CONFIRMATION ACTION BAR ── */}
       <footer className="gx-safe-b shrink-0 border-t border-zinc-800/80 bg-zinc-950/95 px-4 pt-3 shadow-2xl backdrop-blur-md md:rounded-b-3xl">
+        {typeof pCredits === "number" && (
+          <button
+            type="button"
+            disabled={!canAffordInstant || repairPending}
+            onClick={handleInstantRepair}
+            className="gx-tap mx-auto mb-2.5 flex min-h-12 w-full max-w-xl items-center justify-between gap-3 rounded-xl border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-left transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-black text-white">⚡ Instant repair</span>
+              <span className="block text-[11px] text-zinc-400">
+                {canAffordInstant
+                  ? `Fixes the car now with ${INSTANT_REPAIR_BATTLES} durability. No kit needed.`
+                  : `You have 🪙 ${pCredits.toLocaleString()}. You need ${INSTANT_REPAIR_COST} for an instant repair.`}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-black text-black">🪙 {INSTANT_REPAIR_COST}</span>
+          </button>
+        )}
         <div className="mx-auto flex max-w-xl items-center gap-2.5">
           <button
             type="button"

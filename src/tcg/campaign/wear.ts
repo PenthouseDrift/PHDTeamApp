@@ -1,6 +1,6 @@
 import type { MemberCard } from "@/lib/card-roll";
 import { rollCarInitialDurability, rollMechanicalFault } from "@/lib/mechanical-faults";
-import { memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/member-card-store";
+import { memberCardKey, parseStoredCard } from "@/lib/member-card-store";
 import { redis } from "@/lib/redis";
 import type { PitEvent } from "./types";
 
@@ -9,10 +9,11 @@ import type { PitEvent } from "./types";
  * maintenance as a normal Tandem Clash battle (the rules are those of completeClashBattleAction in clash.ts):
  *
  *   - each car that raced loses one battle of durability; at zero it breaks down with a random mechanical fault
- *   - any other car in the garage that is already broken moves one battle closer to being repaired
+ *   - a broken car stays broken until it is repaired with a repair consumable (or an instant repair); sitting out battles
+ *     does not mend it
  *
- * The changed cards are saved to the member's real deck. Crew, Maintenance, Debuff and Track cards are not cars and are
- * left alone.
+ * Only the cars that raced are read and saved (by id), so a member's collection can be any size. The changed cards are saved to
+ * the member's real deck. Crew, Maintenance, Debuff and Track cards are not cars and are left alone.
  */
 export async function wearAfterBattle(
   userId: string,
@@ -22,7 +23,7 @@ export async function wearAfterBattle(
   const updated = new Map<string, MemberCard>();
   const events: PitEvent[] = [];
 
-  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, 999)) as string[]).map(String);
+  const ids = [...raced].filter(Boolean).slice(0, 12);
   if (ids.length === 0) return { updated, events };
   const rows = await redis.mget(...ids.map(memberCardKey));
 
@@ -50,21 +51,8 @@ export async function wearAfterBattle(
         });
       }
       toSave.push(c);
-    } else if (c.fault && c.fault.battlesRemaining > 0) {
-      const next = c.fault.battlesRemaining - 1;
-      if (next <= 0) {
-        c.fault = null;
-        const fresh = rollCarInitialDurability();
-        c.maxBattles = fresh;
-        c.battlesRemaining = fresh;
-        events.push({ type: "repaired", cardId: c.id, cardName: c.name, freshBattles: fresh });
-      } else {
-        c.fault.battlesRemaining = next;
-      }
-      toSave.push(c);
     }
   }
-
   await Promise.all(toSave.map((c) => redis.set(memberCardKey(c.id), JSON.stringify(c))));
   for (const c of toSave) {
     const { referenceUrl, ...card } = c;

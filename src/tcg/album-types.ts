@@ -46,3 +46,22 @@ export interface AlbumData {
   total: number;
   collected: number;
 }
+
+/**
+ * What the album is made of, the same for every member: each pack's collectable cards, with nothing marked. The browser marks them
+ * from the cards the member already has, so working out the album never needs a read of their collection on the server.
+ */
+export interface AlbumCataloguePack {
+  packId: string;
+  name: string;
+  tiers: Array<{ tier: AlbumTier["tier"]; cards: FullArtCardData[] }>;
+  bonus: FullArtCardData[];
+  /** Every set card id on the page. */
+  ids: string[];
+  hasDrawnCards: boolean;
+}
+
+/** Just the ids of each pack, for the counts on the game's Home page (no pictures or card details). */
+export interface AlbumSummaryCatalogue {
+  packs: Array<{ packId: string; name: string; ids: string[] }>;
+}
