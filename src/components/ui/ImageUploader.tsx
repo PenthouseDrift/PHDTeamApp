@@ -33,7 +33,13 @@ interface ImageUploaderProps {
   label?: string;
 }
 
-const DEFAULT_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const DEFAULT_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+
+// Some systems hand over an AVIF with no type at all, so fall back to the file extension.
+function fileMime(file: File): string {
+  if (file.type) return file.type;
+  return /\.avif$/i.test(file.name) ? "image/avif" : "";
+}
 
 export default function ImageUploader({
   maxFiles = 1,
@@ -80,7 +86,7 @@ export default function ImageUploader({
 
   const validateFile = useCallback(
     (file: File): string | null => {
-      if (!acceptedTypes.includes(file.type)) {
+      if (!acceptedTypes.includes(fileMime(file))) {
         const allowed = acceptedTypes
           .map((t) => t.split("/")[1]?.toUpperCase())
           .join(", ");
@@ -303,7 +309,11 @@ export default function ImageUploader({
           <span className="font-medium">Choose from gallery</span> or drag and drop
         </p>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-500">
-          JPEG, PNG, or WebP (max {maxSizeMB}MB)
+          {acceptedTypes
+            .map((t) => t.split("/")[1]?.toUpperCase())
+            .filter(Boolean)
+            .join(", ")}{" "}
+          (max {maxSizeMB}MB)
         </p>
         <input
           ref={fileInputRef}

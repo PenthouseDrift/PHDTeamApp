@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import type { MarketplaceListing } from "@/types";
 import { deleteListing, setListingStatus, setListingSoldCount, sellAsboRcUnits, publishListing, adjustVariantSold, addListingStock, addVariantStock } from "@/actions/marketplace";
 import { isListingReserved } from "@/lib/marketplace-reserved";
@@ -61,6 +61,15 @@ export function ListingCard({
   const [addQty, setAddQty] = useState(1);
   const [variantAddQty, setVariantAddQty] = useState<Record<string, number>>({});
   const [manageOpen, setManageOpen] = useState(false);
+  // Inline confirmation / error shown inside the Manage sheet after a stock or sales change.
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string; n: number } | null>(null);
+  const flash = (tone: "ok" | "error", text: string) =>
+    setNotice((prev) => ({ tone, text, n: (prev?.n ?? 0) + 1 }));
+  useEffect(() => {
+    if (!notice || notice.tone === "error") return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   // Server-driven changes (reserving, cancelling, a purchase) arrive as a new
   // listing prop after router.refresh(). Re-sync local copies when updatedAt moves.
@@ -81,9 +90,10 @@ export function ListingCard({
       if (result.success) {
         setQuantityState(result.data.quantity);
         setStatus(result.data.status);
+        flash("ok", `Stock updated. Added ${n}, now ${result.data.quantity} in stock.`);
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -97,9 +107,11 @@ export function ListingCard({
           vs.map((v) => (v.id === variantId ? { ...v, quantity: result.data.variantQuantity } : v))
         );
         setStatus(result.data.status);
+        const name = variants.find((v) => v.id === variantId)?.name ?? "variation";
+        flash("ok", `Stock updated. Added ${n} to ${name}.`);
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -160,9 +172,19 @@ export function ListingCard({
           )
         );
         setStatus(result.data.status);
+        const v = variants.find((x) => x.id === variantId);
+        if (v) {
+          const left = Math.max(0, v.quantity - result.data.variantSoldCount);
+          flash(
+            "ok",
+            delta > 0
+              ? `Sale recorded. 1 ${v.name} sold, ${left} left.`
+              : `Sale undone. ${v.name} now has ${left} left.`
+          );
+        }
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -206,14 +228,15 @@ export function ListingCard({
         if (result.success) {
           setStatus(result.data.status);
           setSoldCount(next === "sold" ? quantity : 0);
+          flash("ok", next === "sold" ? "Marked as sold." : "Marked as available again.");
           router.refresh();
         } else {
           // Previously a failure here was silent, so the button looked dead.
-          alert(result.error);
+          flash("error", result.error);
         }
       } catch (error) {
         console.error("[marketplace] could not update listing status:", error);
-        alert("Couldn't update this listing. Please refresh the page and try again.");
+        flash("error", "Couldn't update this listing. Please refresh the page and try again.");
       }
     });
   };
@@ -226,9 +249,13 @@ export function ListingCard({
       if (result.success) {
         setSoldCount(result.data.soldCount);
         setStatus(result.data.status);
+        flash(
+          "ok",
+          `${delta > 0 ? "Sale recorded" : "Sale undone"}. ${result.data.soldCount} of ${quantity} sold, ${Math.max(0, quantity - result.data.soldCount)} left.`
+        );
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -239,9 +266,14 @@ export function ListingCard({
       const result = await sellAsboRcUnits(listing.listingId, 1);
       if (result.success) {
         setStatus(result.data.status);
+        setQuantityState(result.data.available);
+        flash(
+          "ok",
+          `Sale recorded and logged to the ASBO-RC ledger. ${result.data.available} left.`
+        );
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -490,6 +522,29 @@ export function ListingCard({
                   <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                     {hasVariations ? listing.variationLabel || "Variations" : "Stock & sales"}
                   </h3>
+
+                  <div aria-live="polite" role="status">
+                    {notice && (
+                      <div
+                        key={notice.n}
+                        className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${
+                          notice.tone === "ok"
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                            : "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                        }`}
+                      >
+                        <span>{notice.tone === "ok" ? "✓ " : ""}{notice.text}</span>
+                        <button
+                          type="button"
+                          onClick={() => setNotice(null)}
+                          aria-label="Dismiss message"
+                          className="shrink-0 px-1 text-base leading-none opacity-60 hover:opacity-100"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
                   {hasVariations ? (
                     <>

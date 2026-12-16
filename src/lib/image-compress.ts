@@ -5,9 +5,9 @@ export class ImageUploadError extends Error {}
 const MAX_INPUT_PIXELS = 100_000_000;
 
 /**
- * Prepare a picture someone uploaded for storage: check it really is a JPEG, PNG or WebP (by reading it, not by trusting its
+ * Prepare a picture someone uploaded for storage: check it really is a JPEG, PNG, WebP or AVIF (by reading it, not by trusting its
  * name or type), turn it the right way up using its camera orientation, shrink it to fit inside `maxWidth` x `maxWidth`, and
- * save it as a WebP. Saving as WebP also drops the camera details, including where a photo was taken.
+ * save it as a WebP (AVIF uploads are converted the same way). Saving as WebP also drops the camera details, including where a photo was taken.
  * Throws ImageUploadError for anything that can't be read.
  */
 export async function optimizeUpload(
@@ -20,8 +20,11 @@ export async function optimizeUpload(
   const sharp = (await import("sharp")).default;
   try {
     const meta = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
-    if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format)) {
-      throw new ImageUploadError("Please upload a JPEG, PNG or WebP image.");
+    // sharp reports AVIF as "heif" with AV1 compression. HEIC (the iPhone format) is also "heif" but uses HEVC, which the
+    // bundled decoder can't read, so only the AV1 kind is let through.
+    const isAvif = meta.format === "heif" && meta.compression === "av1";
+    if (!meta.format || !(["jpeg", "png", "webp"].includes(meta.format) || isAvif)) {
+      throw new ImageUploadError("Please upload a JPEG, PNG, WebP or AVIF image.");
     }
     const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()

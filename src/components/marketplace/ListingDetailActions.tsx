@@ -66,6 +66,23 @@ export function ListingDetailActions({
   const [variants, setVariants] = useState(initialVariants);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
+  // Confirmation inside the "Which size sold?" window, plus the row that just changed.
+  const [pickerNote, setPickerNote] = useState<string | null>(null);
+  const [changedVariantId, setChangedVariantId] = useState<string | null>(null);
+  // Confirmation / error for stock and sales changes on the page itself.
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string; n: number } | null>(null);
+  const flash = (tone: "ok" | "error", text: string) =>
+    setNotice((prev) => ({ tone, text, n: (prev?.n ?? 0) + 1 }));
+  useEffect(() => {
+    if (!notice || notice.tone === "error") return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  useEffect(() => {
+    if (!changedVariantId) return;
+    const t = setTimeout(() => setChangedVariantId(null), 2500);
+    return () => clearTimeout(t);
+  }, [changedVariantId, variants]);
   const optionWord = (variationLabel || "option").toLowerCase();
 
   // The "add a new variation" form: a name, its own price, and starting stock.
@@ -101,15 +118,17 @@ export function ListingDetailActions({
         setQuantityState(result.data.quantity);
         if (soldByAsboRc) setAsboAvailable(result.data.available);
         setStatus(result.data.status);
+        flash("ok", `Stock updated. Added ${n}, now ${soldByAsboRc ? result.data.available : result.data.quantity} in stock.`);
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
 
   const addStockToVariant = (variantId: string) => {
     setPickerError(null);
+    setPickerNote(null);
     const n = Math.max(1, Math.floor(variantAddQty[variantId] ?? 1) || 1);
     startTransition(async () => {
       const result = await addVariantStock(listingId, variantId, n);
@@ -118,9 +137,14 @@ export function ListingDetailActions({
           list.map((v) => (v.id === variantId ? { ...v, quantity: result.data.variantQuantity } : v))
         );
         setStatus(result.data.status);
+        const name = variants.find((v) => v.id === variantId)?.name ?? optionWord;
+        setPickerNote(`Stock updated. Added ${n} to ${name}.`);
+        setChangedVariantId(variantId);
+        flash("ok", `Stock updated. Added ${n} to ${name}.`);
         router.refresh();
       } else {
-        alert(result.error);
+        setPickerError(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -174,13 +198,14 @@ export function ListingDetailActions({
         if (result.success) {
           setStatus(result.data.status);
           setSoldCount(next === "sold" ? totalUnits : 0);
+          flash("ok", next === "sold" ? "Marked as sold." : "Marked as available again.");
           router.refresh();
         } else {
-          alert(result.error);
+          flash("error", result.error);
         }
       } catch (error) {
         console.error("[marketplace] could not update listing status:", error);
-        alert("Couldn't update this listing. Please refresh the page and try again.");
+        flash("error", "Couldn't update this listing. Please refresh the page and try again.");
       }
     });
   };
@@ -193,9 +218,13 @@ export function ListingDetailActions({
       if (result.success) {
         setSoldCount(result.data.soldCount);
         setStatus(result.data.status);
+        flash(
+          "ok",
+          `${delta > 0 ? "Sale recorded" : "Sale undone"}. ${result.data.soldCount} of ${totalUnits} sold, ${Math.max(0, totalUnits - result.data.soldCount)} left.`
+        );
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -206,10 +235,12 @@ export function ListingDetailActions({
       const result = await sellAsboRcUnits(listingId, 1);
       if (result.success) {
         setAsboAvailable(result.data.available);
+        setQuantityState(result.data.available);
         setStatus(result.data.status);
+        flash("ok", `Sale recorded and logged to the ASBO-RC ledger. ${result.data.available} left.`);
         router.refresh();
       } else {
-        alert(result.error);
+        flash("error", result.error);
       }
     });
   };
@@ -217,6 +248,7 @@ export function ListingDetailActions({
     // Variant listings: sell (or undo) one unit of a chosen variation.
   const adjustVariant = (variantId: string, delta: number) => {
     setPickerError(null);
+    setPickerNote(null);
     startTransition(async () => {
       const result = await adjustVariantSold(listingId, variantId, delta);
       if (result.success) {
@@ -224,6 +256,17 @@ export function ListingDetailActions({
           list.map((v) => (v.id === variantId ? { ...v, soldCount: result.data.variantSoldCount } : v))
         );
         setStatus(result.data.status);
+        const v = variants.find((x) => x.id === variantId);
+        if (v) {
+          const left = Math.max(0, v.quantity - result.data.variantSoldCount);
+          const text =
+            delta > 0
+              ? `Sale recorded. 1 ${v.name} sold, ${left} left.`
+              : `Sale undone. ${v.name} now has ${left} left.`;
+          setPickerNote(text);
+          setChangedVariantId(variantId);
+          flash("ok", text);
+        }
         router.refresh();
       } else {
         setPickerError(result.error);
@@ -261,6 +304,28 @@ export function ListingDetailActions({
 
   return (
     <div className="space-y-3">
+      <div aria-live="polite" role="status">
+        {notice && (
+          <div
+            key={notice.n}
+            className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${
+              notice.tone === "ok"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                : "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            }`}
+          >
+            <span>{notice.tone === "ok" ? "✓ " : ""}{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss message"
+              className="shrink-0 px-1 text-base leading-none opacity-60 hover:opacity-100"
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </div>
             {hasVariations ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/40">
           <div className="text-sm">
@@ -276,6 +341,7 @@ export function ListingDetailActions({
             type="button"
             onClick={() => {
               setPickerError(null);
+              setPickerNote(null);
               setPickerOpen(true);
             }}
             disabled={isPending || variants.length === 0}
@@ -541,7 +607,12 @@ export function ListingDetailActions({
                 {variants.map((v) => {
                   const left = Math.max(0, v.quantity - v.soldCount);
                   return (
-                    <li key={v.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <li
+                      key={v.id}
+                      className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-700 ${
+                        changedVariantId === v.id ? "bg-emerald-50 dark:bg-emerald-950/30" : ""
+                      }`}
+                    >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{v.name}</p>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -576,6 +647,15 @@ export function ListingDetailActions({
                 })}
               </ul>
 
+              {pickerNote && !pickerError && (
+                <p
+                  key={pickerNote}
+                  role="status"
+                  className="border-t border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
+                >
+                  ✓ {pickerNote}
+                </p>
+              )}
               {pickerError && (
                 <p role="alert" className="border-t border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
                   {pickerError}
