@@ -55,15 +55,19 @@ export function ReservedListings({ listings, holders = {} }: ReservedListingsPro
         {listings.map((l) => (
           <li key={l.listingId} className="px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800">
+            <Link
+              href={`/marketplace/${l.listingId}`}
+              aria-label={`Open ${l.title} in the marketplace`}
+              className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800"
+            >
               {l.image ? (
-                <Image src={l.image} alt={l.title} fill sizes="48px" className="object-cover" />
+                <Image src={l.image} alt="" fill sizes="48px" className="object-cover" />
               ) : (
                 <span className="flex h-full w-full items-center justify-center text-[10px] text-zinc-400">
                   No image
                 </span>
               )}
-            </div>
+            </Link>
 
             <div className="min-w-0 flex-1">
               <Link

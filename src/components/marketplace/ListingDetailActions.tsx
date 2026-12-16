@@ -12,6 +12,7 @@ import {
   sellAsboRcUnits,
   addListingStock,
   addVariantStock,
+  addListingVariant,
 } from "@/actions/marketplace";
 
 /** What the "mark a variation sold" window needs to know about each variation. */
@@ -29,6 +30,8 @@ interface ListingDetailActionsProps {
   quantity?: number;
   initialSoldCount?: number;
   soldByAsboRc?: boolean;
+  /** "Facilitated by PHD" listings also take an owner payout on each variation. */
+  facilitatedByPhd?: boolean;
   /** Whether this listing uses per-option variants (stock managed per variant). */
     hasVariations?: boolean;
   /** The listing's variations (variant listings only), for the "mark a variation sold" window. */
@@ -44,6 +47,7 @@ export function ListingDetailActions({
   quantity = 1,
   initialSoldCount = 0,
   soldByAsboRc = false,
+  facilitatedByPhd = false,
     hasVariations = false,
   variants: initialVariants = [],
   variationLabel,
@@ -63,6 +67,15 @@ export function ListingDetailActions({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const optionWord = (variationLabel || "option").toLowerCase();
+
+  // The "add a new variation" form: a name, its own price, and starting stock.
+  const [newName, setNewName] = useState("");
+  const [newPrice, setNewPrice] = useState(() => (initialVariants.length > 0 ? String(initialVariants[0].price) : ""));
+  const [newQty, setNewQty] = useState(1);
+  const [newConsignment, setNewConsignment] = useState("");
+  const [newPayout, setNewPayout] = useState("");
+  const [newError, setNewError] = useState<string | null>(null);
+  const [newNote, setNewNote] = useState<string | null>(null);
 
   // Variant listings keep their stock on each variation: the listing-level quantity is everything
   // ever stocked, so what is left is the sum of each variation's remaining units.
@@ -108,6 +121,47 @@ export function ListingDetailActions({
         router.refresh();
       } else {
         alert(result.error);
+      }
+    });
+  };
+
+  const addNewVariant = () => {
+    setNewError(null);
+    setNewNote(null);
+    const name = newName.trim();
+    if (!name) {
+      setNewError(`Give the new ${optionWord} a name.`);
+      return;
+    }
+    if (variants.some((v) => v.name.trim().toLowerCase() === name.toLowerCase())) {
+      setNewError(`There is already a ${optionWord} called "${name}".`);
+      return;
+    }
+    const price = Number(newPrice);
+    if (newPrice.trim() === "" || !Number.isFinite(price) || price < 0) {
+      setNewError("Enter a price for it.");
+      return;
+    }
+    startTransition(async () => {
+      const result = await addListingVariant(listingId, {
+        name,
+        price,
+        quantity: Math.max(0, Math.floor(newQty) || 0),
+        consignmentPrice: soldByAsboRc && newConsignment.trim() !== "" ? Number(newConsignment) : null,
+        ownerPayoutPrice: facilitatedByPhd && newPayout.trim() !== "" ? Number(newPayout) : null,
+      });
+      if (result.success) {
+        const added = result.data.variant;
+        setVariants((list) => [...list, { id: added.id, name: added.name, price: added.price, quantity: added.quantity, soldCount: added.soldCount }]);
+        setStatus(result.data.status);
+        setNewName("");
+        setNewQty(1);
+        setNewConsignment("");
+        setNewPayout("");
+        setNewNote(`Added ${added.name}.`);
+        router.refresh();
+      } else {
+        setNewError(result.error);
       }
     });
   };
@@ -352,6 +406,70 @@ export function ListingDetailActions({
               );
             })}
           </ul>
+
+          {/* A new size, colour... that the listing doesn't have yet. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addNewVariant();
+            }}
+            className="space-y-2 border-t border-emerald-200 pt-3 dark:border-emerald-900/50"
+          >
+            <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">Add a new {optionWord}</span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <label className="col-span-2 block sm:col-span-1">
+                <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Name</span>
+                <input type="text" value={newName} maxLength={60} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. 96" className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm font-semibold text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200" />
+              </label>
+              <label className="block">
+                <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Price (£)</span>
+                <input type="number" min={0} step="0.01" inputMode="decimal" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm font-semibold text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200" />
+              </label>
+              <label className="block">
+                <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Stock</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={newQty}
+                  onChange={(e) => setNewQty(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                  className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm font-semibold text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 text-center"
+                />
+              </label>
+              {soldByAsboRc && (
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">ASBO price (£)</span>
+                  <input type="number" min={0} step="0.01" inputMode="decimal" value={newConsignment} onChange={(e) => setNewConsignment(e.target.value)} placeholder="same as price" className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm font-semibold text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200" />
+                </label>
+              )}
+              {facilitatedByPhd && (
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Owner payout (£)</span>
+                  <input type="number" min={0} step="0.01" inputMode="decimal" value={newPayout} onChange={(e) => setNewPayout(e.target.value)} placeholder="same as price" className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm font-semibold text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200" />
+                </label>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={isPending}
+                className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {isPending ? "Adding…" : `+ Add ${optionWord}`}
+              </button>
+              {newError && (
+                <p role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">
+                  {newError}
+                </p>
+              )}
+              {newNote && !newError && (
+                <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  {newNote}
+                </p>
+              )}
+            </div>
+          </form>
         </div>
       )}
 

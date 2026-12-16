@@ -266,6 +266,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                   quantity={listing.quantity}
                   initialSoldCount={listing.soldCount}
                   soldByAsboRc={listing.soldByAsboRc}
+                  facilitatedByPhd={listing.facilitatedByPhd}
                                     hasVariations={listing.hasVariations}
                   variationLabel={listing.variationLabel}
                   variants={listing.variants.map((v) => ({

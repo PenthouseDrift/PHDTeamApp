@@ -2215,3 +2215,99 @@ export async function addVariantStock(
     };
   }
 }
+
+/** Most variations a listing can have (the same limit the listing form enforces). */
+const MAX_VARIANTS_PER_LISTING = 50;
+
+/**
+ * Add a new variation (a new size, colour...) to a listing that already uses variations, with its own price and starting stock.
+ * For a restock of an existing variation use `addVariantStock`. The listing's price (the lowest variation price), quantity and
+ * status are worked out again. Owner or staff only, with the same limits the listing form applies.
+ */
+export async function addListingVariant(
+  listingId: string,
+  input: { name: string; price: number; quantity: number; consignmentPrice?: number | null; ownerPayoutPrice?: number | null }
+): Promise<
+  ActionResult<{ variant: import("@/types").ListingVariant; status: "available" | "sold"; price: number }>
+> {
+  try {
+    const session = await auth();
+    if (!session?.user) return { success: false, error: "You must be logged in" };
+
+    const data = await redis.hgetall(`listing:${listingId}`);
+    const listing = toListing(data as Record<string, unknown> | null);
+    if (!listing) return { success: false, error: "Listing not found" };
+    if (!listing.hasVariations) {
+      return { success: false, error: "This listing does not use variations. Edit the listing to turn them on." };
+    }
+
+    const isOwner = listing.userId === session.user.id;
+    const isStaff = session.user.role === "admin" || session.user.role === "moderator";
+    if (!isOwner && !isStaff) return { success: false, error: "You can only update your own listings" };
+
+    const label = (listing.variationLabel || "option").toLowerCase();
+    const name = String(input?.name ?? "").trim().replace(/\s+/g, " ");
+    if (!name) return { success: false, error: `Give the new ${label} a name.` };
+    if (name.length > 60) return { success: false, error: `A ${label} name can be at most 60 characters.` };
+    if (listing.variants.some((v) => v.name.trim().toLowerCase() === name.toLowerCase())) {
+      return { success: false, error: `This listing already has a ${label} called "${name}".` };
+    }
+    if (listing.variants.length >= MAX_VARIANTS_PER_LISTING) {
+      return { success: false, error: `A listing can have at most ${MAX_VARIANTS_PER_LISTING} variations.` };
+    }
+
+    const price = Number(input?.price);
+    if (!Number.isFinite(price) || price < 0 || price > 100000) {
+      return { success: false, error: "Enter a price between £0 and £100,000." };
+    }
+    const quantity = Math.floor(Number(input?.quantity));
+    if (!Number.isFinite(quantity) || quantity < 0 || quantity > MAX_LISTING_QUANTITY) {
+      return { success: false, error: `Stock must be between 0 and ${MAX_LISTING_QUANTITY}.` };
+    }
+
+    // The ASBO-RC consignment base and the owner payout are optional (unset, they fall back to the price) and can't exceed the price.
+    const optionalMoney = (v: unknown): number | undefined => {
+      if (v === undefined || v === null || v === "") return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(0, n) : undefined;
+    };
+    const consignmentPrice = listing.soldByAsboRc ? optionalMoney(input?.consignmentPrice) : undefined;
+    const ownerPayoutPrice = listing.facilitatedByPhd ? optionalMoney(input?.ownerPayoutPrice) : undefined;
+    if (consignmentPrice !== undefined && consignmentPrice > price) {
+      return { success: false, error: "Consignment price can't be higher than the sell price." };
+    }
+    if (ownerPayoutPrice !== undefined && ownerPayoutPrice > price) {
+      return { success: false, error: "Owner payout can't be higher than the sell price." };
+    }
+
+    const variant: import("@/types").ListingVariant = {
+      id: randomUUID(),
+      name,
+      price,
+      ...(consignmentPrice !== undefined ? { consignmentPrice } : {}),
+      ...(ownerPayoutPrice !== undefined ? { ownerPayoutPrice } : {}),
+      quantity,
+      soldCount: 0,
+      reservedCount: 0,
+    };
+    const nextVariants = [...listing.variants, variant];
+    const derived = deriveFromVariants(nextVariants);
+
+    await redis.hset(`listing:${listingId}`, {
+      variants: JSON.stringify(nextVariants),
+      price: String(derived.price),
+      quantity: String(derived.quantity),
+      soldCount: String(derived.soldCount),
+      status: derived.status,
+      updatedAt: Date.now(),
+    });
+    await reindexAfterStockChange(listing, derived.status);
+    revalidateAfterStockChange(listingId);
+    return { success: true, data: { variant, status: derived.status, price: derived.price } };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to add the variation",
+    };
+  }
+}
