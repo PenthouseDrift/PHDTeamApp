@@ -83,6 +83,17 @@ async function mayUseCar(id: string, carId: string): Promise<boolean> {
   return (await loadCar(id, carId)) !== null;
 }
 
+/**
+ * A car's progress, after checking the member may use it. A car that already has progress saved is theirs: progress is only
+ * written after this check (or by a run, which checks the card), and it is cleared whenever a card changes hands. So the card
+ * itself is only read for a car that hasn't been raced or built yet.
+ */
+async function ownedCarProgress(id: string, carId: string): Promise<CarProgress | null> {
+  const raw = await redis.hget(driftCarsKey(id), carId);
+  if (raw !== null && raw !== undefined) return cleanProgress(raw);
+  return (await mayUseCar(id, carId)) ? cleanProgress(null) : null;
+}
+
 // ── The lobby ───────────────────────────────────────────────────────────────
 
 export interface DriftLobby {
@@ -107,8 +118,8 @@ export async function loadDriftLobbyAction(): Promise<ActionResult<DriftLobby>> 
 export async function saveDriftBuildAction(input: { carId: string; build: Partial<CarBuild> }): Promise<ActionResult<Partial<CarBuild>>> {
   return safely(async (id) => {
     const carId = input?.carId;
-    if (!validCarId(carId) || !(await mayUseCar(id, carId))) return { success: false, error: "That car isn't in your collection." };
-    const progress = await readCar(id, carId);
+    const progress = validCarId(carId) ? await ownedCarProgress(id, carId) : null;
+    if (!progress) return { success: false, error: "That car isn't in your collection." };
     const clean = cleanBuild(input.build, carLevel(progress.xp), []);
     // Only the choices this car is allowed are kept.
     const build: Partial<CarBuild> = {};
@@ -129,8 +140,8 @@ export async function buyDriftPartAction(input: { carId: string; part: PartId })
     const lockKey = `tcg:drift:lock:${id}`;
     if ((await redis.set(lockKey, "1", { nx: true, ex: 5 })) !== "OK") return { success: false, error: "Hang on, the last purchase is still going through." };
     try {
-      if (!(await mayUseCar(id, carId))) return { success: false, error: "That car isn't in your collection." };
-      const [player, progress] = await Promise.all([readPlayer(id), readCar(id, carId)]);
+      const [player, progress] = await Promise.all([readPlayer(id), ownedCarProgress(id, carId)]);
+      if (!progress) return { success: false, error: "That car isn't in your collection." };
       const level = progress.parts[input.part];
       const cost = nextPartCost(level);
       if (cost === null || level >= MAX_PART_LEVEL) return { success: false, error: "That part is already maxed out." };
@@ -220,8 +231,8 @@ export interface DriftRunResult {
 
 export async function finishDriftRunAction(input: { runId: string; inputs: string; clientScore?: number }): Promise<ActionResult<DriftRunResult>> {
   return safely(async (id) => {
-    // Take the run; it is deleted as it is taken, so a run can only be finished once.
-    const raw = await redis.get(driftRunKey(id));
+    // Take the run in one step (read and delete together), so a run can only be finished once.
+    const raw = await redis.getdel(driftRunKey(id));
     let run: StoredRun | null = null;
     try {
       run = (typeof raw === "string" ? JSON.parse(raw) : raw) as StoredRun | null;
@@ -229,7 +240,6 @@ export async function finishDriftRunAction(input: { runId: string; inputs: strin
       run = null;
     }
     if (!run || typeof input?.runId !== "string" || run.runId !== input.runId) return { success: false, error: "That run has expired. Start a new one." };
-    if ((await redis.del(driftRunKey(id))) === 0) return { success: false, error: "That run has already been saved." };
 
     const inputs = unpackInputs(input.inputs);
     if (!inputs) return { success: false, error: "That run could not be checked." };

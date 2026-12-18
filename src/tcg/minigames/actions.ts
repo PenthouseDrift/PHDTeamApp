@@ -15,7 +15,7 @@ import { duelXp, generateDuelRounds, replayDuel, type DuelOutcome, type DuelRoun
 import { seededRng } from "./rng";
 import { ownsAnyCar, sampleCars } from "./cars";
 import { carWidthBonus, replayRush, rushXp } from "./rush";
-import { loadRushBoard, recordRushScore, type RushBoardData } from "./rush-board";
+import { createScoreBoard, loadRushBoard, recordRushScore, type RushBoardData } from "./rush-board";
 
 /**
  * The quick games (Stat Duel and Pit Lane Rush), server side.
@@ -28,6 +28,12 @@ import { loadRushBoard, recordRushScore, type RushBoardData } from "./rush-board
  */
 
 type Game = "duel" | "rush";
+
+/** Stat Duel's board ranks the best run of won games in a row. */
+const duelBoard = createScoreBoard("duel");
+/** The quick games that have a leaderboard, for the Leaderboards page. */
+export type BoardGame = "rush" | "drift" | "duel";
+const BOARD_GAMES: BoardGame[] = ["rush", "drift", "duel"];
 
 const runKey = (userId: string, game: Game) => `tcg:minigame:run:${userId}:${game}`;
 const cooldownKey = (userId: string, game: Game) => `tcg:minigame:cd:${userId}:${game}`;
@@ -80,13 +86,12 @@ async function startCooldownOk(id: string, game: Game): Promise<boolean> {
   return (await redis.set(cooldownKey(id, game), "1", { nx: true, ex: MINIGAMES.minSecondsBetweenRuns })) === "OK";
 }
 
-/** Take the stored run for finishing. It is deleted as it is taken, so a run can only be finished once. */
+/** Take the stored run for finishing. It is read and deleted in one step, so a run can only be finished once. */
 async function takeRun(id: string, game: Game, runId: unknown): Promise<StoredRun | null> {
-  const raw = await redis.get(runKey(id, game));
+  const raw = await redis.getdel(runKey(id, game));
   const run = (typeof raw === "string" ? safeParse(raw) : raw) as StoredRun | null;
   if (!run || typeof runId !== "string" || run.runId !== runId) return null;
-  const removed = await redis.del(runKey(id, game));
-  return removed > 0 ? run : null;
+  return run;
 }
 
 function safeParse(raw: string): unknown {
@@ -207,12 +212,16 @@ export async function finishDuelAction(input: { runId: string; picks: number[] }
     // Best streak of won runs.
     const previous = (((await redis.hgetall(statsKey(id))) ?? {}) as Record<string, unknown>);
     const streak = outcome.won ? num(previous.duelStreak) + 1 : 0;
-    await redis.hset(statsKey(id), {
-      duelRuns: num(previous.duelRuns) + 1,
-      duelWins: num(previous.duelWins) + (outcome.won ? 1 : 0),
-      duelStreak: streak,
-      duelBestStreak: Math.max(num(previous.duelBestStreak), streak),
-    });
+    await Promise.all([
+      redis.hset(statsKey(id), {
+        duelRuns: num(previous.duelRuns) + 1,
+        duelWins: num(previous.duelWins) + (outcome.won ? 1 : 0),
+        duelStreak: streak,
+        duelBestStreak: Math.max(num(previous.duelBestStreak), streak),
+      }),
+      // The board keeps each driver's longest streak (today, and ever).
+      streak > 0 ? duelBoard.record(id, streak) : null,
+    ]);
 
     const summary = await summaryFor(id).catch(() => null);
     return { success: true, data: { outcome, xp, rewarded, gameXp, summary } };
@@ -329,5 +338,15 @@ export async function finishRushAction(input: { runId: string; stops: number[] }
       success: true,
       data: { score: outcome.score, best, newBest: outcome.score > previousBest, xp, rewarded, gameXp, summary, board },
     };
+  });
+}
+
+// ── Leaderboards page ───────────────────────────────────────────────────────
+
+/** One quick game's board (today and all time, the top 25) and where the member stands, for the Leaderboards page. */
+export async function loadGameBoardAction(game: BoardGame): Promise<ActionResult<RushBoardData>> {
+  return safely(async (id) => {
+    if (!BOARD_GAMES.includes(game)) return { success: false, error: "That board doesn't exist." };
+    return { success: true, data: await createScoreBoard(game).load(id, 25) };
   });
 }
