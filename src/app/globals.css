@@ -1707,6 +1707,61 @@ body {
   .mg-flip-inner { transition: none; }
 }
 
+/* Drift Run HUD: feed items slide in from the right edge and out again, the countdown punches in, a banked drift flies up
+   to the score, a lost one shakes and drops, and the finish slams in. Transforms and opacity only. */
+@keyframes dr-feed {
+  0% { opacity: 0; transform: translate3d(48px, 0, 0) skewX(-12deg); }
+  9% { opacity: 1; transform: translate3d(-4px, 0, 0) skewX(-12deg); }
+  14% { transform: translate3d(0, 0, 0) skewX(-12deg); }
+  84% { opacity: 1; transform: translate3d(0, 0, 0) skewX(-12deg); }
+  100% { opacity: 0; transform: translate3d(28px, 0, 0) skewX(-12deg); }
+}
+.dr-feed { animation: dr-feed 2.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes dr-shine {
+  0% { transform: translateX(-120%); }
+  35%, 100% { transform: translateX(360%); }
+}
+.dr-shine { animation: dr-shine 1.4s ease-out both; }
+@keyframes dr-count {
+  0% { opacity: 0; transform: scale(2.4) skewX(-10deg); filter: blur(6px); }
+  22% { opacity: 1; transform: scale(1) skewX(-10deg); filter: blur(0); }
+  78% { opacity: 1; transform: scale(0.94) skewX(-10deg); }
+  100% { opacity: 0; transform: scale(0.72) skewX(-10deg); }
+}
+.dr-count { animation: dr-count 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes dr-bank {
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(1.25); }
+  18% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  55% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-34vw, -4px, 0) scale(0.55); }
+}
+.dr-bank { animation: dr-bank 0.95s cubic-bezier(0.5, 0, 0.6, 1) both; }
+@keyframes dr-lost {
+  0% { opacity: 0; transform: scale(1.3); }
+  15% { opacity: 1; transform: scale(1) translateX(0); }
+  30% { transform: translateX(-9px); }
+  45% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  75% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateY(14px); }
+}
+.dr-lost { animation: dr-lost 0.95s ease-out both; }
+@keyframes dr-slam {
+  0% { opacity: 0; transform: scale(1.9); }
+  45% { opacity: 1; transform: scale(0.97); }
+  60%, 100% { opacity: 1; transform: scale(1); }
+}
+.dr-slam { animation: dr-slam 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes dr-rise {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.dr-rise { animation: dr-rise 0.4s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .dr-feed, .dr-shine, .dr-count, .dr-bank, .dr-lost, .dr-slam, .dr-rise { animation: none !important; }
+  .dr-bank, .dr-lost, .dr-shine { display: none; }
+}
+
 /* The daily gift: boxes drop in, float, and the chosen one pops open. */
 @keyframes mg-box-in {
   from { opacity: 0; transform: translateY(-160px) scale(0.4) rotate(-14deg); }

@@ -19,6 +19,7 @@ import {
 } from "@/tcg/minigames/actions";
 import type { RushBoardData } from "@/tcg/minigames/rush-board";
 import { RushBoard } from "./RushBoard";
+import { favouritesFirst, useFavouriteCars } from "@/tcg/favourite-cars";
 import { RushCarPicker, type RushCarOption } from "./RushCarPicker";
 import { Burst, CountUp, GameStage, XpLine, prefersReducedMotion, stageBtnPrimary, stageBtnSecondary, type StageCue } from "./GameStage";
 
@@ -39,7 +40,7 @@ const TOP_SPEED = 2.4;
 
 type Phase = "lobby" | "starting" | "ready" | "running" | "flash" | "done";
 
-/** A member's cars with how much each widens the green zone and how worn it is. Cars that are ready come first, the widest gate first. */
+/** A member's cars with how much each widens the green zone and how worn it is, the widest gate first (broken or not). */
 function carOptions(cards: MemberCard[]): RushCarOption[] {
   return cards
     .filter((c) => cardKind(c) === "car" && c.kept !== false && !c.archived)
@@ -50,7 +51,8 @@ function carOptions(cards: MemberCard[]): RushCarOption[] {
       max: typeof card.maxBattles === "number" ? card.maxBattles : null,
       broken: isCarBroken(card),
     }))
-    .sort((a, b) => Number(a.broken) - Number(b.broken) || b.bonus - a.bonus || a.card.name.localeCompare(b.card.name));
+    // Widest gate first, whether or not the car needs a repair, so the order never jumps about.
+    .sort((a, b) => b.bonus - a.bonus || a.card.name.localeCompare(b.card.name));
 }
 
 const percent = (fraction: number) => `${Math.round(fraction * 1000) / 10}%`;
@@ -69,6 +71,7 @@ function streakLabel(score: number): string | null {
  * dealt the gates and plays back where you stopped, so a score can't be made up.
  */
 export function PitLaneRush({
+  userId,
   cards,
   onBack,
   onGameXp,
@@ -76,6 +79,8 @@ export function PitLaneRush({
   pCredits,
   onPCreditsChange,
 }: {
+  /** The member, for their favourite cars (kept on this device). */
+  userId?: string;
   cards: MemberCard[];
   /** The member's P-Credits, for the instant repair of a broken car. */
   pCredits?: number;
@@ -85,7 +90,9 @@ export function PitLaneRush({
   /** Cards that changed (a car that wore down or was repaired) and cards that were used up (repair consumables). */
   onCardsUpdated?: (updated: MemberCard[], removedIds?: string[]) => void;
 }) {
-  const options = useMemo(() => carOptions(cards), [cards]);
+  const [favourites, toggleFavourite] = useFavouriteCars(userId);
+  // Favourites first, then the widest gate.
+  const options = useMemo(() => favouritesFirst(carOptions(cards), favourites), [cards, favourites]);
   const [pickedId, setPickedId] = useState<string>("");
   const [repairing, setRepairing] = useState<MemberCard | null>(null);
   const [summary, setSummary] = useState<MiniGameSummary | null>(null);
@@ -341,6 +348,8 @@ export function PitLaneRush({
               onSelect={setPickedId}
               onRepair={setRepairing}
               wearPerRun={MINIGAMES.rush.wearPerRun}
+              favourites={favourites}
+              onToggleFavourite={toggleFavourite}
             />
           ) : (
             <p className="text-xs text-zinc-400">No car cards yet. You can still play with the standard gate.</p>

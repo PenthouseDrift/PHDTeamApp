@@ -77,13 +77,18 @@ const StatDuelGame = dynamic(() => import("./StatDuelGame").then((m) => m.StatDu
   ssr: false,
   loading: () => <TabSkeleton label="Loading Stat Duel" />,
 });
+// Drift Run brings three.js with it, so it is only downloaded when the game is opened.
+const DriftRun = dynamic(() => import("./DriftRun").then((m) => m.DriftRun), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading Drift Run" />,
+});
 const PitLaneRush = dynamic(() => import("./PitLaneRush").then((m) => m.PitLaneRush), {
   ssr: false,
   loading: () => <TabSkeleton label="Loading Pit Lane Rush" />,
 });
 
 /** The sections opened from the Home page's Play banner. The Home entry in the navigation stays selected while one of these is open. */
-const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "campaign", "duel", "rush"];
+const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "campaign", "duel", "rush", "drift"];
 
 const TABS: Array<{
   id: TcgTab;
@@ -719,6 +724,23 @@ export function TcgApp({
 
       {view === "rush" && (
         <PitLaneRush
+          userId={userId}
+          cards={cards}
+          pCredits={pCredits}
+          onPCreditsChange={setPCredits}
+          onBack={() => selectTab("play")}
+          onGameXp={(total) => setClashStats((prev) => ({ ...prev, gameXp: total }))}
+          onCardsUpdated={(updated, removedIds = []) => {
+            const byId = new Map(updated.map((c) => [c.id, c]));
+            const gone = new Set(removedIds);
+            setCards((prev) => prev.filter((c) => !gone.has(c.id)).map((c) => byId.get(c.id) ?? c));
+          }}
+        />
+      )}
+
+      {view === "drift" && (
+        <DriftRun
+          userId={userId}
           cards={cards}
           pCredits={pCredits}
           onPCreditsChange={setPCredits}

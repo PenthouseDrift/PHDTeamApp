@@ -6,6 +6,7 @@ import { memberCardKey, memberCardsIndexKey, parseStoredCard } from "@/lib/membe
 import { getListingIdForCard, parseMarketListing, tcgMarketListingKey, tcgMarketLockKey } from "./storage";
 import { loadActiveRun } from "./campaign/store";
 import { OFFER_OPEN_DAYS, OFFER_RESULT_DAYS, type OfferStatus, type ReceivedCard, type TradeOffer } from "./trade-types";
+import { driftCarsKey } from "@/tcg/drift/keys";
 
 /**
  * Redis access for gifts and trade offers. Plain functions (no "use server"); the actions are in trade-actions.ts.
@@ -118,7 +119,10 @@ export function queueTransfer(tx: Tx, card: StoredMemberCard, toUserId: string, 
     .zrem(memberCardsIndexKey(card.userId), card.id)
     .zadd(memberCardsIndexKey(toUserId), { score: now, member: card.id })
     // Both members' cards changed, so both lines on the Hall of Fame need adding up again.
-    .sadd(LB_DIRTY_KEY, card.userId, toUserId);
+    .sadd(LB_DIRTY_KEY, card.userId, toUserId)
+    // A car's Drift Run progress (level, build, parts) belongs to it for its owner, so it starts fresh with the new one.
+    .hdel(driftCarsKey(card.userId), card.id)
+    .hdel(driftCarsKey(toUserId), card.id);
   return moved;
 }
 

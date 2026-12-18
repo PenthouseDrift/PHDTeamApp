@@ -17,9 +17,10 @@ export type TcgTab =
   | "play"
   | "clash"
   | "campaign"
-  // The quick games opened from the Play page: Stat Duel and Pit Lane Rush.
+  // The quick games opened from the Play page: Stat Duel, Pit Lane Rush and Drift Run (a 3D test).
   | "duel"
   | "rush"
+  | "drift"
   | "collection"
   // The sticker book: every pack's set cards, greyed out until the member has them.
   | "album"

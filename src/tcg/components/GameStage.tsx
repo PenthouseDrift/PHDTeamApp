@@ -23,12 +23,13 @@ export interface StageCue {
   n: number;
 }
 
-type Accent = "sky" | "rose" | "emerald";
+type Accent = "sky" | "rose" | "emerald" | "amber";
 
 const ACCENT: Record<Accent, { glow: string; ring: string; text: string }> = {
   sky: { glow: "rgba(56,189,248,0.28)", ring: "border-sky-400/50", text: "text-sky-300" },
   rose: { glow: "rgba(244,63,94,0.28)", ring: "border-rose-400/50", text: "text-rose-300" },
   emerald: { glow: "rgba(52,211,153,0.28)", ring: "border-emerald-400/50", text: "text-emerald-300" },
+  amber: { glow: "rgba(245,158,11,0.28)", ring: "border-amber-400/50", text: "text-amber-300" },
 };
 
 export function GameStage({

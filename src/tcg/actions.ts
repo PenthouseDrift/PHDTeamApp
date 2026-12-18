@@ -91,6 +91,7 @@ import type {
   TcgPackStatus,
   TcgStoreConfig,
 } from "./types";
+import { driftCarsKey } from "@/tcg/drift/keys";
 
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 
@@ -467,6 +468,9 @@ export async function buyCardFromMarket(
       .zrem(TCG_MARKET_ACTIVE_KEY, listingId)
       .hdel(TCG_MARKET_BY_CARD_KEY, transferredCard.id)
       .sadd(LB_DIRTY_KEY, freshListing.sellerId, buyer.id)
+      // The car's Drift Run progress starts fresh with its new owner.
+      .hdel(driftCarsKey(freshListing.sellerId), transferredCard.id)
+      .hdel(driftCarsKey(buyer.id), transferredCard.id)
       .exec();
 
     // Update community pool for the old owner

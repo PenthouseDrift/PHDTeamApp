@@ -11,6 +11,7 @@ import { getQuickSellPrice } from "./config";
 import { LB_DIRTY_KEY } from "./leaderboard-keys";
 import { getListingIdForCard, grantPCredits, removeMarketListingRecord } from "./storage";
 import { cardsInUse, loadCard, tradeUser, withCardLocks } from "./trade-store";
+import { driftCarsKey } from "@/tcg/drift/keys";
 
 /** The most cards one batch can sell. A pack is at most about 8; this is for a deck selection. */
 const MAX_BATCH = 40;
@@ -61,7 +62,11 @@ export async function quickSellCards(cardIds: string[]): Promise<ActionResult<Qu
         if (listingId) await removeMarketListingRecord(listingId, card.id);
       }
       const tx = redis.multi();
-      for (const card of toSell) tx.del(memberCardKey(card.id)).zrem(memberCardsIndexKey(user.id), card.id).zrem(ALL_MEMBER_CARDS_INDEX, card.id);
+      for (const card of toSell) {
+        tx.del(memberCardKey(card.id)).zrem(memberCardsIndexKey(user.id), card.id).zrem(ALL_MEMBER_CARDS_INDEX, card.id);
+        // Its Drift Run progress goes with it.
+        tx.hdel(driftCarsKey(user.id), card.id);
+      }
       // Fewer cards changes this member's line on the Hall of Fame.
       tx.sadd(LB_DIRTY_KEY, user.id);
       await tx.exec();

@@ -2,7 +2,7 @@
 
 import { DAILY_CLASH_WIN_REWARD_PCREDITS } from "@/tcg/progression";
 
-export type PlayMode = "quick" | "challenges" | "campaign" | "duel" | "rush";
+export type PlayMode = "quick" | "challenges" | "campaign" | "duel" | "rush" | "drift";
 
 interface ModeCard {
   mode: PlayMode;
@@ -95,6 +95,16 @@ export function PlayHub({
       surface: "border-rose-500/40 from-rose-950/60 via-zinc-950 to-black",
       ctaCls: "bg-rose-500 text-black",
     },
+    {
+      mode: "drift",
+      icon: "💨",
+      title: "Drift Run",
+      blurb: "Drive your car card in 3D. Hold the angle, clip the wall, beat the clock, and build your car in the garage.",
+      tag: "New",
+      cta: "Start drifting",
+      surface: "border-amber-500/40 from-amber-950/60 via-zinc-950 to-black",
+      ctaCls: "bg-amber-500 text-black",
+    },
   ];
 
   return (
@@ -127,7 +137,7 @@ export function PlayHub({
         <h3 className="text-sm font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
           Quick games <span className="text-[11px] font-bold normal-case tracking-normal text-zinc-500 dark:text-zinc-400">· over in a minute</span>
         </h3>
-        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {quickGames.map((card) => (
             <li key={card.mode} className="flex">
               <ModeButton card={card} onSelect={onSelect} />
