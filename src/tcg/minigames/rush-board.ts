@@ -43,6 +43,8 @@ export interface RushBoardRow {
   rank: number;
   name: string;
   gates: number;
+  /** The driver's picture, when they have one. */
+  avatarUrl?: string | null;
   /** True for the member looking at the board. (Ids are never sent to the browser.) */
   isMe: boolean;
 }
@@ -62,10 +64,11 @@ interface Top {
   today: Array<[string, number]>;
   allTime: Array<[string, number]>;
   names: Record<string, string>;
+  avatars?: Record<string, string>;
 }
 
 const topMemory = new Map<string, { at: number; top: Top }>();
-const nameMemory = new Map<string, { at: number; name: string }>();
+const nameMemory = new Map<string, { at: number; name: string; avatar: string }>();
 /** Day keys this server has already set to expire (once is enough). */
 const expirySet = new Set<string>();
 
@@ -77,37 +80,44 @@ async function topOf(key: string): Promise<Array<[string, number]>> {
   return out;
 }
 
-/** Drivers' names (a nickname, else their name). Only the ones not seen recently are looked up, in one request. */
-async function namesFor(ids: string[]): Promise<Record<string, string>> {
+/**
+ * Drivers' names (a nickname, else their name) and pictures (their own upload, else their sign-in picture), the same as the
+ * Hall of Fame. Only the ones not seen recently are looked up, in one request.
+ */
+async function namesFor(ids: string[]): Promise<{ names: Record<string, string>; avatars: Record<string, string> }> {
   const now = Date.now();
   const names: Record<string, string> = {};
+  const avatars: Record<string, string> = {};
   const missing: string[] = [];
   for (const id of ids) {
     const kept = nameMemory.get(id);
-    if (kept && now - kept.at < NAME_MEMORY_MS) names[id] = kept.name;
-    else missing.push(id);
+    if (kept && now - kept.at < NAME_MEMORY_MS) {
+      names[id] = kept.name;
+      if (kept.avatar) avatars[id] = kept.avatar;
+    } else missing.push(id);
   }
   if (missing.length > 0) {
     const p = redis.pipeline();
-    for (const id of missing) p.hmget(`member:${id}`, "nickname", "name");
+    for (const id of missing) p.hmget(`member:${id}`, "nickname", "name", "customAvatar", "image");
     const rows = (await p.exec()) as Array<Record<string, unknown> | null>;
     missing.forEach((id, i) => {
       const row = rows[i];
-      const nickname = typeof row?.nickname === "string" ? row.nickname.trim() : "";
-      const full = typeof row?.name === "string" ? row.name.trim() : "";
-      const name = nickname || full || "PHD Driver";
+      const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+      const name = text(row?.nickname) || text(row?.name) || "PHD Driver";
+      const avatar = text(row?.customAvatar) || text(row?.image);
       names[id] = name;
-      nameMemory.set(id, { at: now, name });
+      if (avatar) avatars[id] = avatar;
+      nameMemory.set(id, { at: now, name, avatar });
     });
   }
-  return names;
+  return { names, avatars };
 }
 
 /** Read the top rows fresh from the boards and share them. */
 async function buildTop(game: string, day: string): Promise<Top> {
   const [today, allTime] = await Promise.all([topOf(dayKey(game, day)), topOf(allKey(game))]);
-  const names = await namesFor([...new Set([...today, ...allTime].map(([id]) => id))]);
-  const top: Top = { day, today, allTime, names };
+  const { names, avatars } = await namesFor([...new Set([...today, ...allTime].map(([id]) => id))]);
+  const top: Top = { day, today, allTime, names, avatars };
   topMemory.set(game, { at: Date.now(), top });
   await redis.set(topKey(game, day), JSON.stringify(top), { ex: TOP_REDIS_SECONDS }).catch(() => null);
   return top;
@@ -152,7 +162,13 @@ async function loadBoardFor(game: string, userId: string, limit: number): Promis
   if (behind(top.today, todayRank, todayBest) || behind(top.allTime, allRank, allTimeBest)) top = await buildTop(game, day);
 
   const rows = (list: Array<[string, number]>): RushBoardRow[] =>
-    list.slice(0, limit).map(([id, gates], i) => ({ rank: i + 1, name: top.names[id] ?? "PHD Driver", gates, isMe: id === userId }));
+    list.slice(0, limit).map(([id, gates], i) => ({
+      rank: i + 1,
+      name: top.names[id] ?? "PHD Driver",
+      avatarUrl: top.avatars?.[id] ?? null,
+      gates,
+      isMe: id === userId,
+    }));
   return {
     today: rows(top.today),
     allTime: rows(top.allTime),

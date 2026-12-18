@@ -33,7 +33,6 @@ import { AlbumLinkCard } from "./AlbumLinkCard";
 import { AceCardsShowcase } from "./AceCardsShowcase";
 import { ShopHub } from "./ShopHub";
 import { DriftClashLeaderboard } from "./DriftClashLeaderboard";
-import { GameLeaderboards } from "./GameLeaderboards";
 import { TcgMarketplace } from "./TcgMarketplace";
 import { TcgPackStore } from "./TcgPackStore";
 import { TcgPCreditsShop } from "./TcgPCreditsShop";
@@ -900,15 +899,11 @@ export function TcgApp({
       )}
 
       {tab === "leaderboard" && (
-        <GameLeaderboards
-          hallOfFame={
-            leaderboard === null ? (
-              <TabSkeleton label="Loading the Hall of Fame" />
-            ) : (
-              <DriftClashLeaderboard entries={leaderboard} currentUserId={userId} />
-            )
-          }
-        />
+        leaderboard === null ? (
+          <TabSkeleton label="Loading the Hall of Fame" />
+        ) : (
+          <DriftClashLeaderboard entries={leaderboard} currentUserId={userId} />
+        )
       )}
       </div>
     </div>
