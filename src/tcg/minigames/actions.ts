@@ -22,7 +22,7 @@ import { createScoreBoard, loadRushBoard, recordRushScore, type RushBoardData } 
  *
  * The server deals the run (the hand, the rivals, the gates) from a seed it keeps, the browser plays it, and the server plays the
  * same picks or stops back to get the real result, so the result can't just be claimed. A run can be finished once. XP is
- * small, only the first few runs of each game each day pay, and it does not count towards the Battle Pass.
+ * small, only the first few runs of each game each day pay, and it counts towards the Battle Pass like every game.
  *
  * The user is always the signed-in member, never an id sent from the browser.
  */
@@ -207,7 +207,7 @@ export async function finishDuelAction(input: { runId: string; picks: number[] }
     const rewarded = await claimDailyReward(id, "duel");
     const xp = rewarded ? duelXp(outcome) : 0;
     let gameXp: number | null = null;
-    if (xp > 0) gameXp = await addGameXp(id, xp, { battlePass: false }).catch(() => null);
+    if (xp > 0) gameXp = await addGameXp(id, xp).catch(() => null);
 
     // Best streak of won runs.
     const previous = (((await redis.hgetall(statsKey(id))) ?? {}) as Record<string, unknown>);
@@ -328,7 +328,7 @@ export async function finishRushAction(input: { runId: string; stops: number[] }
     // 2. Everything that is written: the numbers, the XP, and the boards (this run goes on if it is a best for today or ever).
     const [, gameXp] = await Promise.all([
       redis.hset(statsKey(id), { rushRuns: num(stats.rushRuns) + 1, rushBest: best }),
-      xp > 0 ? addGameXp(id, xp, { battlePass: false }).catch(() => null) : Promise.resolve(null),
+      xp > 0 ? addGameXp(id, xp).catch(() => null) : Promise.resolve(null),
       recordRushScore(id, outcome.score),
     ]);
 

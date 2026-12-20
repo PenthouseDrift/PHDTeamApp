@@ -325,14 +325,6 @@ export function TcgApp({
     setPCredits(balance);
   }, []);
   const handleBattlePassView = useCallback((view: BattlePassView) => setBp({ view, base: gameXpRef.current }), []);
-  // Stat Duel, Pit Lane Rush and Drift Run raise the Drift XP total but don't count towards the Battle Pass (the server leaves
-  // them out), so their XP moves the pass's base up too. Otherwise the HUD would show XP and gifts the pass doesn't have.
-  const handleOffPassXp = useCallback((total: number) => {
-    const gained = Math.max(0, total - gameXpRef.current);
-    gameXpRef.current = Math.max(gameXpRef.current, total);
-    if (gained > 0) setBp((prev) => ({ ...prev, base: prev.base + gained }));
-    setClashStats((prev) => ({ ...prev, gameXp: total }));
-  }, []);
 
   /** Go to a section: a light tap buzz, and the page starts at the top of the new section instead of mid-scroll. */
   const selectTab = useCallback((next: TcgTab) => {
@@ -726,7 +718,7 @@ export function TcgApp({
       {view === "duel" && (
         <StatDuelGame
           onBack={() => selectTab("play")}
-          onGameXp={handleOffPassXp}
+          onGameXp={(total) => setClashStats((prev) => ({ ...prev, gameXp: total }))}
         />
       )}
 
@@ -737,7 +729,7 @@ export function TcgApp({
           pCredits={pCredits}
           onPCreditsChange={setPCredits}
           onBack={() => selectTab("play")}
-          onGameXp={handleOffPassXp}
+          onGameXp={(total) => setClashStats((prev) => ({ ...prev, gameXp: total }))}
           onCardsUpdated={(updated, removedIds = []) => {
             const byId = new Map(updated.map((c) => [c.id, c]));
             const gone = new Set(removedIds);
@@ -753,7 +745,7 @@ export function TcgApp({
           pCredits={pCredits}
           onPCreditsChange={setPCredits}
           onBack={() => selectTab("play")}
-          onGameXp={handleOffPassXp}
+          onGameXp={(total) => setClashStats((prev) => ({ ...prev, gameXp: total }))}
           onCardsUpdated={(updated, removedIds = []) => {
             const byId = new Map(updated.map((c) => [c.id, c]));
             const gone = new Set(removedIds);

@@ -2,7 +2,7 @@
  * The quick games (Stat Duel and Pit Lane Rush): every number you might want to tune is here. Pure, so the browser and the
  * server read the same values.
  *
- * Rewards are Drift XP only (no P-Credits), they do not count towards the Battle Pass, and only the first
+ * Rewards are Drift XP only (no P-Credits), they count towards the Battle Pass, and only the first
  * `dailyRewardedRuns` runs of each game each UTC day pay out. After that a game is still playable, for fun and a best score.
  */
 export const MINIGAMES = {

@@ -268,7 +268,7 @@ export async function finishDriftRunAction(input: { runId: string; inputs: strin
 
     const [dCredits, gameXp] = await Promise.all([
       redis.hincrby(driftPlayerKey(id), "dCredits", earned),
-      xp > 0 ? addGameXp(id, xp, { battlePass: false }).catch(() => null) : Promise.resolve(null),
+      xp > 0 ? addGameXp(id, xp).catch(() => null) : Promise.resolve(null),
       redis.hset(driftPlayerKey(id), { earned: player.earned + earned, runs: player.runs + 1, best }),
       redis.hset(driftCarsKey(id), { [run.carId]: JSON.stringify(nextProgress) }),
       board.record(id, totals.score),

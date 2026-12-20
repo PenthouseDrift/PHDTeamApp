@@ -168,7 +168,7 @@ export function BattlePassTab({
           {atTop
             ? "You've reached the top of the pass this month. Every gift is yours."
             : nextLocked
-              ? `Next gift in ${fmt(nextLocked.xp - view.xp)} XP. Win Clash battles, challenges and Campaign rounds to earn XP.`
+              ? `Next gift in ${fmt(nextLocked.xp - view.xp)} XP. Every game you play earns XP.`
               : "Every gift is unlocked."}
         </p>
       </section>
