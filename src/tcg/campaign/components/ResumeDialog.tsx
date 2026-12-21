@@ -19,7 +19,7 @@ export function ResumeDialog({
   roundName: string;
   roundsWon: number;
   totalRounds: number;
-  /** Why the round starts again, when the last battle was cut off. */
+  /** A note from the server about the cup, if it has one. */
   note?: string;
   /** What withdrawing would pay now, (0 when no round that pays has been won). */
   prize: number | null;

@@ -981,6 +981,9 @@ export function CampaignTab({
             <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-400">
               Every battle costs each car one battle of durability. A car that breaks down cannot play until it is repaired.
             </p>
+            <p className="mt-1.5 text-[11px] font-bold leading-relaxed text-amber-300">
+              Once a battle starts, play it through. Closing or reloading the page counts as a loss and ends the cup.
+            </p>
           </section>
 
           <Disclosure title="Your Crew cards">

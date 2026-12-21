@@ -22,11 +22,15 @@ import type { ArtEntry } from "./types";
  * Step 3 builds the actual rival for the round and checks it by simulation, nudging the strength once or twice if the
  * rival that came out is easier or harder than the curve promised (a single rival is one draw, the curve is an average).
  *
- * "Win rate" means a typical player: half the simulated battles are played by a casual player (picks the shiny debuff)
- * and half by a good one (picks the damaging one), the same split the game's other difficulty curves use.
+ * "Win rate" means a good player: one who picks the car and the debuff that hurt the rival most and saves their best Crew
+ * card for the corner that needs it. Cups used to be tuned for a mix of casual and good play, like the game's other
+ * difficulty curves, but real players beat those rivals far more often than that mix did (a strong Crew card played at
+ * the right corner swings a battle much more than the casual player, who plays its Crew in order, makes of it).
  */
 
 const DUMMY_PERSONA = { driver: "Sim", team: "Sim" };
+/** Who the rivals are tuned against. See above. */
+const CALIBRATION_PLAYER: PlayerKind = "good";
 /** Different rivals shared across a grid point's battles, so the curve is an average over rival luck and not one lucky team. */
 const GRID_VARIANTS = 6;
 
@@ -37,11 +41,10 @@ export function winPct(side: PlayerSide, rivalFor: (rng: Rng) => RivalBuild, bat
   const rng = mulberry32(seed);
   let wins = 0;
   for (let i = 0; i < battles; i++) {
-    const kind: PlayerKind = i % 2 === 0 ? "casual" : "good";
     const result = simulateBattle(
       {
         ...DEFAULT_SIM,
-        player: kind,
+        player: CALIBRATION_PLAYER,
         playerBuilder: () => ({ cars: side.cars, crew: side.crew }),
         rivalBuilder: (r) => {
           const build = rivalFor(r);

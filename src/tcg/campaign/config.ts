@@ -47,12 +47,6 @@ export const OFFER_TIER_WEIGHTS = [40, 30, 20, 10] as const;
  */
 export const REROLLS_PER_CUP = 3;
 
-/**
- * How many times a cup's battle can be interrupted (the page closed or reloaded mid-battle) and picked up again from the
- * start of that round. Past this, leaving mid-battle counts as a loss again, so a round can't be redone for free any number of times.
- */
-export const MAX_INTERRUPTIONS = 3;
-
 /** How many cars each rival brings to choose its three from. */
 export const RIVAL_POOL_SIZE = 6;
 
@@ -94,8 +88,9 @@ export const ENTRY_FEES = [50, 100, 200];
 /**
  * The prize as a multiple of the entry fee, by how many rounds were won (index 0 = none, 6 = the whole cup). The prize is
  * paid when the cup ends, however it ends, so losing never costs more than the entry and stopping early is never better
- * than playing on. With the win chances of 80/70/60/50/30/20% a typical player gets back about 94% of the fee on average;
- * change these numbers to change the economy.
+ * than playing on. With the round win chances in targets.ts (85/75/65/55/45/35% for a good player), a good player gets
+ * back about 1.2 times the fee on average and wins the whole cup about 1 time in 28; a casual player gets back far less.
+ * Change these numbers to change the economy.
  */
 export const PRIZE_MULTIPLIERS = [0, 0.25, 0.5, 1, 2, 4, 10];
 

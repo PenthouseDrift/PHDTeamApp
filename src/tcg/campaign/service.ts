@@ -8,7 +8,7 @@ import { grantPCredits, spendPCredits } from "../storage";
 import { mulberry32 } from "../battle-sim";
 import { loadArtPoolCached } from "./art-pool";
 import { calibrateRound, measureCurve, type CalibratedRound } from "./calibrate";
-import { CAMPAIGN_ROUNDS, CARS_TO_PICK, CREW_TO_PICK, ENTRY_FEES, INSTANT_REPAIR_BATTLES, INSTANT_REPAIR_COST, MAX_INTERRUPTIONS, MIN_BATTLE_MS, OFFER_SIZE, prizeFor, REROLLS_PER_CUP, RIVAL_POOL_SIZE } from "./config";
+import { CAMPAIGN_ROUNDS, CARS_TO_PICK, CREW_TO_PICK, ENTRY_FEES, INSTANT_REPAIR_BATTLES, INSTANT_REPAIR_COST, MIN_BATTLE_MS, OFFER_SIZE, prizeFor, REROLLS_PER_CUP, RIVAL_POOL_SIZE } from "./config";
 import { dealOffer, deckProblem, tierSlotOf, type DealtSlot } from "./deal";
 import { gameXpFor } from "../game-xp";
 import { addCupWon, addGameResult, addGameXp } from "../game-xp-store";
@@ -101,7 +101,6 @@ function toView(run: CampaignRun, note?: string, balance?: number): CampaignView
     rounds: run.rounds.map((plan) => roundView(run, plan)),
     currentRound: run.currentRound,
     battleStarted: run.battleStarted,
-    resumesLeft: Math.max(0, MAX_INTERRUPTIONS - (run.interruptions ?? 0)),
     note,
     entry,
     wins,
@@ -157,9 +156,9 @@ function isCurrentRun(run: CampaignRun): boolean {
 
 /**
  * The member's current run, or null. A battle that was started and never reported (the page was closed or reloaded) cannot
- * be continued mid-way, since it was played in the browser. The cup is kept instead: that round starts again from the
- * beginning when the member resumes, with no result, wear or XP counted for the cut-off battle. This can happen
- * MAX_INTERRUPTIONS times in a cup; after that, leaving mid-battle counts as a loss as it used to.
+ * be continued mid-way, since it was played in the browser, and it is never played again: replaying a battle that was going
+ * badly would make every round easier than it was built to be. So it counts as a loss, which ends the cup and pays the
+ * prize for the rounds already won.
  */
 export async function getCampaign(userId: string): Promise<CampaignView | null> {
   const run = await loadActiveRun(userId);
@@ -170,13 +169,6 @@ export async function getCampaign(userId: string): Promise<CampaignView | null> 
         const fresh = await loadActiveRun(userId);
         if (!fresh) return null;
         if (fresh.status === "active" && fresh.battleStarted) {
-          const used = fresh.interruptions ?? 0;
-          if (used < MAX_INTERRUPTIONS) {
-            fresh.interruptions = used + 1;
-            fresh.battleStarted = false;
-            await saveRun(fresh);
-            return toView(fresh, "Your battle was cut off, so this round starts again from the beginning. Nothing was counted against you.");
-          }
           forfeit(fresh, "left-track");
           const balance = await settle(userId, fresh);
           await saveRun(fresh);

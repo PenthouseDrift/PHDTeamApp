@@ -111,7 +111,7 @@ export interface CampaignRun {
   battleStarted: boolean;
   /** When the open battle was started (server time), used to turn away results reported impossibly fast. Missing on older cups. */
   battleStartedAt?: number;
-  /** How many times a battle was cut off (page closed or reloaded) and the round picked up again. Missing on older cups. */
+  /** How many times a battle was cut off and the round picked up again, from before restarts were removed. Only on older cups. */
   interruptions?: number;
   results: CampaignRoundResult[];
   /** Missing on cups saved before entry fees existed, which count as free test cups. */
@@ -148,8 +148,6 @@ export interface CampaignView {
   rounds: CampaignRoundView[];
   currentRound: number;
   battleStarted: boolean;
-  /** How many more times a cut-off battle can be picked up again before leaving counts as a loss. */
-  resumesLeft?: number;
   /** Set after a result that ended the run by a forfeit, so the screen can say why. */
   note?: string;
   entry: CampaignEntry;
