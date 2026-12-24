@@ -1655,8 +1655,8 @@ export async function listClashEarlyAccessRosterAction(): Promise<
 
 /**
  * Apply a Maintenance Consumable Card to repair a mechanical fault on a car card.
- * Reduces the car's cooldown battles by the card's repair power.
- * If cooldown reaches 0, the car is fully repaired and gets a fresh 2-10 battle counter.
+ * Takes the card's repair power off the fault's repair points (stored as fault.battlesRemaining).
+ * When none are left, the car is fully repaired and gets a fresh 2-10 battle counter.
  * The maintenance consumable card is consumed (deleted) from inventory.
  */
 export async function applyMaintenanceRepairAction(input: {

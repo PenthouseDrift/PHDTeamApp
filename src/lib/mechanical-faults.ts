@@ -24,7 +24,9 @@ export interface MechanicalFault {
 
 /**
  * 4 Mechanical Faults that RC drift cars can suffer after their durability runs out.
- * Each fault forces the car to sit out 2–5 battles unless repaired with a maintenance consumable.
+ * Each fault needs 2–5 repair points, paid off with Repair Kits (maintenance consumables) or all at once with an instant
+ * repair. A broken car does not mend by sitting out battles. (`battlesNeeded` and `battlesRemaining` hold those points;
+ * the names are from when it did.)
  */
 export const MECHANICAL_FAULTS: Record<MechanicalFaultType, MechanicalFaultDef> = {
   engine: {

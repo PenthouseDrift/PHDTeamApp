@@ -156,7 +156,7 @@ export interface FullArtCardData {
   crewIcon?: string;
   /** Target fault type if cardType === "maintenance" */
   targetFault?: MechanicalFaultType;
-  /** Battles reduced from maintenance cooldown if cardType === "maintenance" */
+  /** Repair points it takes off a fault, if cardType === "maintenance" */
   repairBattles?: number;
   /** Total battles before car breaks down */
   maxBattles?: number;

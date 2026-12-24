@@ -303,7 +303,7 @@ export function PitGarageRepairModal({
                     <span>Repair Preview</span>
                   </span>
                   <span className="rounded-full border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
-                    {isFullyRepaired ? "FULL OVERHAUL" : `-${repairPower} BATTLES COOLDOWN`}
+                    {isFullyRepaired ? "FULL OVERHAUL" : `-${repairPower} REPAIR POINT${repairPower === 1 ? "" : "S"}`}
                   </span>
                 </div>
 
@@ -353,7 +353,7 @@ export function PitGarageRepairModal({
                         isFullyRepaired ? "text-emerald-300" : "text-amber-200"
                       }`}
                     >
-                      {isFullyRepaired ? "Fully Repaired!" : "Cooldown Reduced"}
+                      {isFullyRepaired ? "Fully Repaired!" : "Repair Under Way"}
                     </p>
                     <div className="flex items-center gap-1.5 pt-0.5">
                       <span

@@ -954,7 +954,7 @@ function detailRows(card: MemberCard, styles: string[]): Array<[string, ReactNod
         <span key="p" className="font-bold text-emerald-400">
           {(card.repairBattles ?? 0) >= 5
             ? "Instant Full Repair (Clears Fault)"
-            : `-${card.repairBattles ?? 1} Battles from Cooldown`}
+            : `-${card.repairBattles ?? 1} Repair Point${(card.repairBattles ?? 1) === 1 ? "" : "s"}`}
         </span>,
       ],
       ["Effect", <span key="e" className="leading-relaxed text-zinc-200">{card.effect || "—"}</span>],
@@ -980,7 +980,7 @@ function detailRows(card: MemberCard, styles: string[]): Array<[string, ReactNod
       "Durability",
       card.fault && card.fault.battlesRemaining > 0 ? (
         <span key="d" className="font-bold text-rose-400">
-          ⚠️ {card.fault.name} · Sits out {card.fault.battlesRemaining} battle(s)
+          ⚠️ {card.fault.name} · Needs {card.fault.battlesRemaining} repair point{card.fault.battlesRemaining === 1 ? "" : "s"}
         </span>
       ) : (
         <span key="d" className="font-bold text-emerald-400">
@@ -1205,7 +1205,7 @@ function CardViewer({
       if (res.success) {
         const message = res.data.fullyRepaired
           ? `Car fully repaired! Restored to full battle-ready status.`
-          : `Maintenance applied! Cooldown reduced to ${res.data.car.fault?.battlesRemaining} battle(s).`;
+          : `Maintenance applied! ${res.data.car.fault?.battlesRemaining} repair point(s) still needed.`;
         setStatusMessage(`✅ ${message}`);
         toast(message, "success");
         buzz(20);
@@ -1453,11 +1453,11 @@ function CardViewer({
                           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <h4 className="text-sm font-black uppercase tracking-wider text-white">Mechanical Breakdown</h4>
                             <span className="shrink-0 rounded-full border border-rose-500/40 bg-rose-500/20 px-2 py-0.5 text-[11px] font-black text-rose-300">
-                              Sits out {card.fault?.battlesRemaining} battle(s)
+                              Needs {card.fault?.battlesRemaining} repair point{card.fault?.battlesRemaining === 1 ? "" : "s"}
                             </span>
                           </div>
                           <p className="mt-0.5 text-xs leading-relaxed text-rose-200/90">
-                            {card.fault?.name} — Must sit out {card.fault?.battlesRemaining} battle(s) in maintenance, or use a matching repair kit from your Pit Garage.
+                            {card.fault?.name}. It needs {card.fault?.battlesRemaining} repair point{card.fault?.battlesRemaining === 1 ? "" : "s"} to race again: use any Repair Kit from your Pit Garage, or pay for an instant repair. It won&apos;t mend by sitting out.
                           </p>
                         </div>
                       </div>
@@ -1510,7 +1510,7 @@ function CardViewer({
                               <div className="min-w-0">
                                 <span className="block text-xs font-black text-white">{car.name}</span>
                                 <span className="text-xs text-rose-400">
-                                  {car.fault?.name} · Sits out {car.fault?.battlesRemaining} battle(s)
+                                  {car.fault?.name} · Needs {car.fault?.battlesRemaining} repair point{car.fault?.battlesRemaining === 1 ? "" : "s"}
                                 </span>
                               </div>
                               <button

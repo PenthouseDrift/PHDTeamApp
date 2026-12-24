@@ -304,10 +304,11 @@ export function ClashHowToPlayModal({
                 </div>
 
                 <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4">
-                  <div className="text-xl mb-1">⏳</div>
-                  <h4 className="font-black text-cyan-300 text-sm">Pit Bench Cooldown</h4>
+                  <div className="text-xl mb-1">🔧</div>
+                  <h4 className="font-black text-cyan-300 text-sm">Repairs</h4>
                   <p className="mt-1 text-sm text-zinc-400 leading-relaxed">
-                    Broken cars require <strong>2 to 5 sit-out battles</strong> to repair on the bench. Each match you finish with other cars reduces cooldown by 1.
+                    A broken car needs <strong>2 to 5 repair points</strong>. Each Repair Kit takes its points off, or pay P-Credits for an
+                    instant repair. Sitting out battles does not mend it.
                   </p>
                 </div>
               </div>

@@ -6241,7 +6241,7 @@ export function DriftClashArena({
                                   </p>
                                   <p className="text-[11px] opacity-80 leading-relaxed">
                                     {ev.type === "fault"
-                                      ? `Car broke down! Must sit out ${ev.battlesNeeded} battles in maintenance or use a ${ev.faultName} Repair Kit.`
+                                      ? `Car broke down! It needs ${ev.battlesNeeded} repair point${ev.battlesNeeded === 1 ? "" : "s"}: use a Repair Kit, or pay for an instant repair. It won't mend by sitting out.`
                                       : `Pit crew completed full maintenance overhaul. ${ev.freshBattles} fresh battles ready!`}
                                   </p>
                                 </div>
@@ -6367,7 +6367,7 @@ export function DriftClashArena({
                                     ⚠️ {c.fault?.name || "Broken"}
                                   </span>
                                   <span className="text-[10px] text-zinc-400 block">
-                                    Sits out {c.fault?.battlesRemaining} battle(s)
+                                    Needs {c.fault?.battlesRemaining} repair point{c.fault?.battlesRemaining === 1 ? "" : "s"}
                                   </span>
                                 </div>
                                 {matchingRepair ? (

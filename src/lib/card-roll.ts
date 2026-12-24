@@ -155,7 +155,7 @@ export interface MemberCard extends Omit<FullArtCardData, "id" | "updatedAt"> {
   fault?: import("./mechanical-faults").MechanicalFault | null;
   /** If cardType === "maintenance", which fault it repairs */
   targetFault?: import("./mechanical-faults").MechanicalFaultType;
-  /** If cardType === "maintenance", how many battles it reduces from cooldown */
+  /** If cardType === "maintenance", how many repair points it takes off a fault */
   repairBattles?: number;
 }
 
