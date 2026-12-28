@@ -11,6 +11,7 @@ import {
   type AsboRcReport,
   type AsboRcReportItem,
   type AsboRcSale,
+  type AsboRcSoldOutItem,
   type AsboRcTotals,
 } from "@/lib/asbo-rc";
 import type { ActionResult, MarketplaceListing } from "@/types";
@@ -344,6 +345,36 @@ function stockLine(l: MarketplaceListing): AsboRcReportItem | null {
   };
 }
 
+/**
+ * What has sold out on a live listing: the whole listing, or each variant of it that has sold every unit. A listing (or variant)
+ * that never had stock is not "sold out", so it is left out. Uses only the listing itself, no extra reads.
+ */
+function soldOutLines(l: MarketplaceListing): AsboRcSoldOutItem[] {
+  const soldTimes = Array.isArray(l.soldAt) ? l.soldAt.filter((t) => Number.isFinite(t) && t > 0) : [];
+  const lastSoldAt = soldTimes.length > 0 ? Math.max(...soldTimes) : null;
+  const image = l.images[0] ?? null;
+
+  if (l.hasVariations && l.variants.length > 0) {
+    return l.variants
+      .filter((v) => v.quantity > 0 && v.soldCount >= v.quantity)
+      .map((v) => ({
+        rowKey: `${l.listingId}:${v.id}`,
+        listingId: l.listingId,
+        title: l.title,
+        variantName: v.name,
+        image,
+        unitsSold: v.quantity,
+        rrp: consignmentOf(v),
+        lastSoldAt,
+      }));
+  }
+
+  const quantity = Math.max(0, Math.floor(Number(l.quantity) || 0));
+  const soldCount = Math.max(0, l.soldCount || 0);
+  if (quantity <= 0 || soldCount < quantity) return [];
+  return [{ rowKey: l.listingId, listingId: l.listingId, title: l.title, image, unitsSold: quantity, rrp: consignmentOf(l), lastSoldAt }];
+}
+
 /** Turn a ledger sale into a settlement report row. */
 function saleToRow(s: AsboRcSale): AsboRcReportItem {
   return {
@@ -393,10 +424,14 @@ export async function getAsboRcReport(): Promise<AsboRcReport | null> {
   const asboDrafts = drafts; // already filtered to soldByAsboRc drafts
 
   const inStock: AsboRcReportItem[] = [];
+  const soldOut: AsboRcSoldOutItem[] = [];
   for (const l of asboListings) {
     const line = stockLine(l);
     if (line) inStock.push(line);
+    soldOut.push(...soldOutLines(l));
   }
+  // Most recently sold out first; ones with no sale time at the end.
+  soldOut.sort((a, b) => (b.lastSoldAt ?? 0) - (a.lastSoldAt ?? 0) || a.title.localeCompare(b.title));
 
   // Draft stock totals (units + RRP), kept separate from live figures. A fresh
   // draft has nothing sold, so stockLine yields its full quantity as units.
@@ -426,6 +461,7 @@ export async function getAsboRcReport(): Promise<AsboRcReport | null> {
 
   return {
     inStock,
+    soldOut,
     sold,
     overall,
     inStockTotals: sumTotals(inStock),

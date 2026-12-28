@@ -1,11 +1,12 @@
 "use client";
 
 import { Fragment, useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatGBP } from "@/lib/pricing";
 import { setAsboRcSalePaid, deleteAsboRcSale, getPaidAsboRcSales } from "@/actions/asbo-rc";
 import { setListingQuantity } from "@/actions/marketplace";
-import type { AsboRcReport, AsboRcReportItem, AsboRcTotals } from "@/lib/asbo-rc";
+import type { AsboRcReport, AsboRcReportItem, AsboRcSoldOutItem, AsboRcTotals } from "@/lib/asbo-rc";
 
 interface AsboRcReportClientProps {
   report: AsboRcReport;
@@ -17,7 +18,8 @@ interface AsboRcReportClientProps {
   readOnly?: boolean;
 }
 
-type Tab = "stock" | "sold";
+/** "soldOut": what has sold every unit and needs restocking. */
+type Tab = "stock" | "sold" | "soldOut";
 
 function TotalsBar({
   totals,
@@ -476,17 +478,24 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
         <TabButton active={tab === "sold"} onClick={() => setTab("sold")}>
           Sold / Settlement ({report.sold.length + report.paid.count})
         </TabButton>
+        <TabButton active={tab === "soldOut"} onClick={() => setTab("soldOut")}>
+          Sold out ({report.soldOut.length})
+        </TabButton>
       </div>
 
+      {tab === "soldOut" && <SoldOutTable rows={report.soldOut} readOnly={readOnly} />}
+
+      {tab !== "soldOut" && (
       <TotalsBar
         totals={totals}
         label={tab === "stock" ? "In stock" : "Sold"}
         readOnly={readOnly}
         settlement={tab === "sold" ? { sent: report.paidToAsboRc, remaining: report.outstandingToAsboRc } : undefined}
       />
+      )}
 
       {/* Table */}
-      {items.length === 0 ? (
+      {tab === "soldOut" ? null : items.length === 0 ? (
         <div
           className={`rounded-xl border border-dashed p-10 text-center text-sm ${
             tab === "sold" && report.paid.count > 0
@@ -643,5 +652,102 @@ function TabButton({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Every live ASBO-RC product, or variant, that has sold all its units, so it can be restocked. Most recently sold out first.
+ * Restocking (raising the quantity on the listing) moves it back to Products & Stock. The ASBO-RC partner sees the same list
+ * without the Restock links, since only Penthouse Drift staff can edit the listings.
+ */
+function SoldOutTable({ rows, readOnly = false }: { rows: AsboRcSoldOutItem[]; readOnly?: boolean }) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+        Nothing has sold out. Every ASBO-RC product still has stock.
+      </div>
+    );
+  }
+  const units = rows.reduce((sum, r) => sum + r.unitsSold, 0);
+  return (
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <table className="w-full text-sm">
+          <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-400">
+            <tr>
+              <th className="px-3 py-3 font-medium">Product</th>
+              <th className="px-3 py-3 text-right font-medium">Units sold</th>
+              <th className="px-3 py-3 text-right font-medium">RRP</th>
+              <th className="px-3 py-3 text-right font-medium">Last sold</th>
+              {!readOnly && (
+                <th className="px-3 py-3 text-right font-medium">
+                  <span className="sr-only">Restock</span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
+            {rows.map((row) => (
+              <tr key={row.rowKey} className="transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                <td className="px-3 py-3">
+                  <div className="flex items-center gap-2.5">
+                    {row.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={row.image}
+                        alt=""
+                        className="h-9 w-9 shrink-0 rounded-md border border-zinc-200 object-cover grayscale dark:border-zinc-700"
+                      />
+                    ) : (
+                      <div className="h-9 w-9 shrink-0 rounded-md bg-zinc-100 dark:bg-zinc-800" />
+                    )}
+                    <span className="min-w-0">
+                      <span className="block font-medium text-zinc-900 dark:text-zinc-100">{row.title}</span>
+                      {row.variantName && <span className="block text-xs text-zinc-500 dark:text-zinc-400">{row.variantName}</span>}
+                    </span>
+                    <span className="ml-1 inline-flex shrink-0 items-center rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-[10px] font-black uppercase text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+                      Out of stock
+                    </span>
+                  </div>
+                </td>
+                <td className="px-3 py-3 text-right tabular-nums">{row.unitsSold}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{formatGBP(row.rrp)}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-zinc-600 dark:text-zinc-300">
+                  {row.lastSoldAt
+                    ? new Date(row.lastSoldAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+                    : "—"}
+                </td>
+                {!readOnly && (
+                  <td className="px-3 py-3 text-right">
+                    <Link
+                      href={`/marketplace/${row.listingId}/edit`}
+                      className="whitespace-nowrap text-xs font-bold text-teal-600 hover:text-teal-500 dark:text-teal-400"
+                    >
+                      Restock →
+                    </Link>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t-2 border-zinc-200 bg-zinc-50 font-black dark:border-zinc-700 dark:bg-zinc-800/50">
+            <tr>
+              <td className="px-3 py-3 text-zinc-900 dark:text-zinc-100">
+                {rows.length} sold out
+              </td>
+              <td className="px-3 py-3 text-right tabular-nums">{units}</td>
+              <td colSpan={readOnly ? 2 : 3} />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        Live ASBO-RC products that have sold every unit. A product with variations shows each variant that has sold out, even if
+        other variants are still in stock.{" "}
+        {readOnly
+          ? "Once Penthouse Drift restocks an item, it moves back to Products & Stock."
+          : "Restock opens the listing; raise its quantity and it moves back to Products & Stock."}
+      </p>
+    </div>
   );
 }

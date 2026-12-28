@@ -120,9 +120,31 @@ export interface AsboRcTotals {
   totalUplift: number;
 }
 
+/**
+ * A live ASBO-RC product (or one variant of it) that has sold every unit it had, so it needs restocking. Drafts are left out,
+ * and so is a product that never had any stock to sell.
+ */
+export interface AsboRcSoldOutItem {
+  /** Stable key for React lists: the listing id, plus the variant id for a variant. */
+  rowKey: string;
+  listingId: string;
+  title: string;
+  /** The variant that sold out, for a listing with variations. */
+  variantName?: string;
+  image: string | null;
+  /** Units sold (all of them: it is out of stock). */
+  unitsSold: number;
+  /** Per-unit consignment base price (the ASBO-facing figure). */
+  rrp: number;
+  /** When the listing last sold a unit (ms), if known. For a variant this is the listing's last sale, of any variant. */
+  lastSoldAt: number | null;
+}
+
 export interface AsboRcReport {
   /** Available (in-stock) consignment items. */
   inStock: AsboRcReportItem[];
+  /** Live products, or variants, that have sold out. Newest sale first. */
+  soldOut: AsboRcSoldOutItem[];
   /**
    * Sold consignment items that have NOT been sent to ASBO-RC yet (the settlement list). The ones already sent are not in this
    * list: they are summed in `paid` and loaded when someone opens them (see getPaidAsboRcSales), so the page does not have to
