@@ -12,6 +12,7 @@ import {
   type AsboRcReportItem,
   type AsboRcSale,
   type AsboRcSoldOutItem,
+  type AsboRcTrendSale,
   type AsboRcTotals,
 } from "@/lib/asbo-rc";
 import type { ActionResult, MarketplaceListing } from "@/types";
@@ -569,6 +570,23 @@ export async function deleteAsboRcSale(saleId: string): Promise<ActionResult<nul
       success: false,
       error: error instanceof Error ? error.message : "Failed to delete sale record",
     };
+  }
+}
+
+/**
+ * Every sale in the ledger, sent or not, newest first, for the Trends tab. Only read when that tab is opened. Consignment
+ * figures only (no sell price), as the ASBO-RC partner sees it too. Admins and the ASBO-RC partner.
+ */
+export async function getAsboRcTrendSales(): Promise<AsboRcTrendSale[] | null> {
+  const role = (await auth())?.user?.role;
+  if (role !== "admin" && role !== "asbo-rc") return null;
+  try {
+    const ids = ((await redis.zrange(SALES_INDEX, 0, SALES_LIMIT - 1)) as unknown[]).map(String);
+    const sales = await readSales(ids);
+    return sales.map((s) => ({ listingId: s.listingId, title: s.title, image: s.image, soldAt: s.soldAt, rrp: s.rrp }));
+  } catch (error) {
+    console.error("[asbo-rc] could not load the sales for trends:", error);
+    return null;
   }
 }
 

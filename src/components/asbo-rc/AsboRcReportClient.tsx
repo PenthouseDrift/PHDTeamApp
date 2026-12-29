@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatGBP } from "@/lib/pricing";
 import { setAsboRcSalePaid, deleteAsboRcSale, getPaidAsboRcSales } from "@/actions/asbo-rc";
 import { setListingQuantity } from "@/actions/marketplace";
+import { AsboRcTrends } from "@/components/asbo-rc/AsboRcTrends";
 import type { AsboRcReport, AsboRcReportItem, AsboRcSoldOutItem, AsboRcTotals } from "@/lib/asbo-rc";
 
 interface AsboRcReportClientProps {
@@ -18,8 +19,8 @@ interface AsboRcReportClientProps {
   readOnly?: boolean;
 }
 
-/** "soldOut": what has sold every unit and needs restocking. */
-type Tab = "stock" | "sold" | "soldOut";
+/** "soldOut": what has sold every unit and needs restocking. "trends": what is selling and what is not. */
+type Tab = "stock" | "sold" | "soldOut" | "trends";
 
 function TotalsBar({
   totals,
@@ -471,7 +472,7 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-zinc-200 dark:border-zinc-800">
+      <div className="flex gap-2 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none] dark:border-zinc-800 [&::-webkit-scrollbar]:hidden">
         <TabButton active={tab === "stock"} onClick={() => setTab("stock")}>
           Products &amp; Stock ({report.inStock.length})
         </TabButton>
@@ -481,11 +482,22 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
         <TabButton active={tab === "soldOut"} onClick={() => setTab("soldOut")}>
           Sold out ({report.soldOut.length})
         </TabButton>
+        <TabButton active={tab === "trends"} onClick={() => setTab("trends")}>
+          Trends
+        </TabButton>
       </div>
 
       {tab === "soldOut" && <SoldOutTable rows={report.soldOut} readOnly={readOnly} />}
+      {/* Mounted only while open, so the sales are only read when someone looks at the trends. */}
+      {tab === "trends" && (
+        <AsboRcTrends
+          inStock={report.inStock}
+          soldOut={report.soldOut}
+          refreshKey={`${report.soldTotals.unitCount}:${report.soldTotals.totalRrp}`}
+        />
+      )}
 
-      {tab !== "soldOut" && (
+      {(tab === "stock" || tab === "sold") && (
       <TotalsBar
         totals={totals}
         label={tab === "stock" ? "In stock" : "Sold"}
@@ -495,7 +507,7 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
       )}
 
       {/* Table */}
-      {tab === "soldOut" ? null : items.length === 0 ? (
+      {tab === "soldOut" || tab === "trends" ? null : items.length === 0 ? (
         <div
           className={`rounded-xl border border-dashed p-10 text-center text-sm ${
             tab === "sold" && report.paid.count > 0
@@ -644,7 +656,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-bold transition-colors ${
+      className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition-colors ${
         active
           ? "border-teal-500 text-teal-600 dark:text-teal-400"
           : "border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"

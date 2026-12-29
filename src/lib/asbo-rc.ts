@@ -140,6 +140,20 @@ export interface AsboRcSoldOutItem {
   lastSoldAt: number | null;
 }
 
+/**
+ * One sold unit, as the Trends tab needs it: what sold, when, and its consignment value. The customer sell price is not
+ * included, since the ASBO-RC partner sees the Trends tab too.
+ */
+export interface AsboRcTrendSale {
+  listingId: string;
+  /** Product name at the time of sale (includes the variant for a variant). Used when the listing no longer exists. */
+  title: string;
+  image: string | null;
+  soldAt: number;
+  /** Consignment base price of the unit (the ASBO-facing figure). */
+  rrp: number;
+}
+
 export interface AsboRcReport {
   /** Available (in-stock) consignment items. */
   inStock: AsboRcReportItem[];
