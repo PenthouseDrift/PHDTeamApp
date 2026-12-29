@@ -154,6 +154,32 @@ export interface AsboRcTrendSale {
   rrp: number;
 }
 
+/**
+ * A change in a live ASBO-RC listing's stock: units added when it went live ("added"), units added later ("restock"), or units
+ * taken off by hand ("removed", for example a correction). Sales are not stock events: they are in the sales ledger. Recorded
+ * from the day this was added; earlier restocks are not known.
+ */
+export interface AsboRcStockEvent {
+  id: string;
+  at: number;
+  listingId: string;
+  /** The variant the units were added to, for a listing with variations. */
+  variantName?: string;
+  kind: "added" | "restock" | "removed";
+  units: number;
+  /** Units the listing had available just before this change (all variants together). */
+  before: number;
+}
+
+/** What the Trends tab reads when it opens. */
+export interface AsboRcTrendData {
+  sales: AsboRcTrendSale[];
+  /** Stock events, oldest first. */
+  stock: AsboRcStockEvent[];
+  /** Live and sold-out ASBO-RC listings: when each was added, and its name and picture now. */
+  listings: Array<{ listingId: string; title: string; image: string | null; createdAt: number }>;
+}
+
 export interface AsboRcReport {
   /** Available (in-stock) consignment items. */
   inStock: AsboRcReportItem[];

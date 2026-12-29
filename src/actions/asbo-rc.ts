@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { getListings, getAsboRcDraftListings } from "@/actions/marketplace";
 import { logActivity } from "@/lib/activity";
+import { loadAsboRcStockLog } from "@/lib/asbo-rc-stock-log";
 import {
   DEFAULT_PENTHOUSE_CUT_PCT,
   round2,
@@ -12,7 +13,7 @@ import {
   type AsboRcReportItem,
   type AsboRcSale,
   type AsboRcSoldOutItem,
-  type AsboRcTrendSale,
+  type AsboRcTrendData,
   type AsboRcTotals,
 } from "@/lib/asbo-rc";
 import type { ActionResult, MarketplaceListing } from "@/types";
@@ -574,18 +575,30 @@ export async function deleteAsboRcSale(saleId: string): Promise<ActionResult<nul
 }
 
 /**
- * Every sale in the ledger, sent or not, newest first, for the Trends tab. Only read when that tab is opened. Consignment
- * figures only (no sell price), as the ASBO-RC partner sees it too. Admins and the ASBO-RC partner.
+ * What the Trends tab needs, read only when that tab is opened: every sale in the ledger (sent or not, newest first), the stock
+ * log (when stock was added or restocked), and when each ASBO-RC listing was added. Consignment figures only (no sell price), as
+ * the ASBO-RC partner sees it too. Admins and the ASBO-RC partner.
  */
-export async function getAsboRcTrendSales(): Promise<AsboRcTrendSale[] | null> {
+export async function getAsboRcTrendData(): Promise<AsboRcTrendData | null> {
   const role = (await auth())?.user?.role;
   if (role !== "admin" && role !== "asbo-rc") return null;
   try {
-    const ids = ((await redis.zrange(SALES_INDEX, 0, SALES_LIMIT - 1)) as unknown[]).map(String);
-    const sales = await readSales(ids);
-    return sales.map((s) => ({ listingId: s.listingId, title: s.title, image: s.image, soldAt: s.soldAt, rrp: s.rrp }));
+    const [ids, stock, all] = await Promise.all([
+      redis.zrange(SALES_INDEX, 0, SALES_LIMIT - 1) as Promise<unknown[]>,
+      loadAsboRcStockLog(),
+      // Cached for the whole marketplace, so usually no reads.
+      getListings(1000, { includeSold: true }),
+    ]);
+    const sales = await readSales(ids.map(String));
+    return {
+      sales: sales.map((s) => ({ listingId: s.listingId, title: s.title, image: s.image, soldAt: s.soldAt, rrp: s.rrp })),
+      stock,
+      listings: all
+        .filter((l) => l.soldByAsboRc)
+        .map((l) => ({ listingId: l.listingId, title: l.title, image: l.images[0] ?? null, createdAt: l.createdAt })),
+    };
   } catch (error) {
-    console.error("[asbo-rc] could not load the sales for trends:", error);
+    console.error("[asbo-rc] could not load the trends:", error);
     return null;
   }
 }

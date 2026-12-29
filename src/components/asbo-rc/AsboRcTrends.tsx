@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { getAsboRcTrendSales } from "@/actions/asbo-rc";
+import { getAsboRcTrendData } from "@/actions/asbo-rc";
 import { formatGBP } from "@/lib/pricing";
-import type { AsboRcReportItem, AsboRcSoldOutItem, AsboRcTrendSale } from "@/lib/asbo-rc";
+import type { AsboRcReportItem, AsboRcSoldOutItem, AsboRcTrendData } from "@/lib/asbo-rc";
+import { batchesFrom, DAY_MS, formatDuration, LAUNCH_WINDOW_DAYS, launchSpeeds, rankBatches, timePerUnit } from "@/lib/asbo-rc-trends";
 
-const DAY_MS = 86_400_000;
-/** Rows in the best sellers list. */
+/** Rows in the best sellers, quickest sellers and restocks lists. */
 const TOP_SELLERS = 10;
 /** A product in stock with no sale for this many days counts as not selling. */
 const NOT_SELLING_DAYS = 30;
@@ -32,17 +32,17 @@ export function AsboRcTrends({
   /** Changes when the report's sales change, so the ledger is read again. */
   refreshKey: string;
 }) {
-  const [loaded, setLoaded] = useState<{ key: string; sales: AsboRcTrendSale[] | null; at: number } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; data: AsboRcTrendData | null; at: number } | null>(null);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    getAsboRcTrendSales()
-      .then((sales) => {
-        if (!cancelled) setLoaded({ key: refreshKey, sales, at: Date.now() });
+    getAsboRcTrendData()
+      .then((data) => {
+        if (!cancelled) setLoaded({ key: refreshKey, data, at: Date.now() });
       })
       .catch(() => {
-        if (!cancelled) setLoaded({ key: refreshKey, sales: null, at: Date.now() });
+        if (!cancelled) setLoaded({ key: refreshKey, data: null, at: Date.now() });
       });
     return () => {
       cancelled = true;
@@ -50,17 +50,19 @@ export function AsboRcTrends({
   }, [refreshKey, retry]);
 
   const loading = loaded?.key !== refreshKey;
-  const sales = loaded?.key === refreshKey ? loaded.sales : null;
+  const data = loaded?.key === refreshKey ? loaded.data : null;
 
   // When the sales were loaded: "last 30 days" counts from then, so the lists don't shift between renders.
   const now = loaded?.at ?? 0;
 
   const trends = useMemo(() => {
-    if (!sales) return null;
+    if (!data) return null;
+    const { sales, stock } = data;
 
     // Names and pictures as the listings have them now; a sale's own snapshot when the listing is gone.
     const listingInfo = new Map<string, { title: string; image: string | null }>();
-    for (const r of [...inStock, ...soldOut]) if (!listingInfo.has(r.listingId)) listingInfo.set(r.listingId, { title: r.title, image: r.image });
+    for (const r of [...data.listings, ...inStock, ...soldOut]) if (!listingInfo.has(r.listingId)) listingInfo.set(r.listingId, { title: r.title, image: r.image });
+    const nameOf = (listingId: string) => listingInfo.get(listingId) ?? sales.find((x) => x.listingId === listingId) ?? { title: "Removed product", image: null };
 
     // Best sellers: units per product, all time (variants together).
     const byListing = new Map<string, { listingId: string; title: string; image: string | null; units: number; value: number; lastSoldAt: number }>();
@@ -103,13 +105,26 @@ export function AsboRcTrends({
         return a.lastSoldAt - b.lastSoldAt || a.createdAt - b.createdAt;
       });
 
+    // Quickest sellers once on sale, and how fast each logged batch of stock sold.
+    const quick = launchSpeeds(data.listings, stock, sales, now)
+      .slice(0, TOP_SELLERS)
+      .map((q) => ({ ...q, ...nameOf(q.listingId) }));
+    const batches = rankBatches(batchesFrom(stock, sales), now)
+      .filter((b) => b.kind === "restock")
+      .slice(0, TOP_SELLERS)
+      .map((b) => ({ ...b, ...nameOf(b.listingId) }));
+    const loggingSince = stock.length > 0 ? stock[0].at : null;
+
     return {
       best,
+      quick,
+      batches,
+      loggingSince,
       stale,
       neverSold: inStock.filter((r) => !lastSale.has(r.listingId) && !isNew(r)).length,
       newUnsold: inStock.filter(isNew).length,
     };
-  }, [sales, now, inStock, soldOut]);
+  }, [data, now, inStock, soldOut]);
 
   if (loading) {
     return (
@@ -174,6 +189,90 @@ export function AsboRcTrends({
         )}
       </section>
 
+      {/* Quickest sellers after going on sale */}
+      <section aria-label="Quickest sellers" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <h3 className="border-b border-zinc-200 px-3 py-2.5 text-xs font-black uppercase tracking-wider text-zinc-600 dark:border-zinc-800 dark:text-zinc-300 sm:px-4">
+          ⚡ Quickest sellers after being added
+        </h3>
+        {trends.quick.length === 0 ? (
+          <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">Nothing has sold yet.</p>
+        ) : (
+          <ol className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
+            {trends.quick.map((row, i) => {
+              const full = row.windowDays >= LAUNCH_WINDOW_DAYS;
+              return (
+                <li key={row.listingId} className="flex items-center gap-2.5 px-3 py-2.5 sm:px-4">
+                  <span className="w-6 shrink-0 text-center text-sm font-black tabular-nums text-zinc-400">{i + 1}</span>
+                  <Thumb src={row.image} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{row.title}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                      Added {fullDate(row.addedAt)} · first sale after {formatDuration(row.firstSaleAt - row.addedAt)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-black tabular-nums text-zinc-900 dark:text-zinc-100">{plural(row.units, "unit")}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                      {full ? `in its first ${LAUNCH_WINDOW_DAYS} days` : `in ${plural(Math.round(row.windowDays), "day")} so far`}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      {/* How fast each restock sold */}
+      <section aria-label="Restocks" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800 sm:px-4">
+          <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">🔁 Quickest to sell after a restock</h3>
+          {trends.loggingSince && (
+            <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Restocks since {fullDate(trends.loggingSince)}</span>
+          )}
+        </div>
+        {trends.batches.length === 0 ? (
+          <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            No restocks yet. Restocks are recorded from now on, and each one shows here with how fast it sold.
+          </p>
+        ) : (
+          <ol className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
+            {trends.batches.map((b, i) => (
+              <li key={b.id} className="flex items-center gap-2.5 px-3 py-2.5 sm:px-4">
+                <span className="w-6 shrink-0 text-center text-sm font-black tabular-nums text-zinc-400">{i + 1}</span>
+                <Thumb src={b.image} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {b.title}
+                    {b.variantName && <span className="font-normal text-zinc-500 dark:text-zinc-400"> · {b.variantName}</span>}
+                  </span>
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    +{b.units} on {fullDate(b.at)}
+                    {b.firstSaleAt !== null && ` · first sale after ${formatDuration(b.firstSaleAt - b.at)}`}
+                    {b.sold > 1 && ` · 1 sold every ${formatDuration(timePerUnit(b, now)!)}`}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  {b.soldOutAt !== null ? (
+                    <>
+                      <span className="block text-sm font-black text-emerald-600 dark:text-emerald-400">Sold out</span>
+                      <span className="block text-xs text-zinc-500 dark:text-zinc-400">in {formatDuration(b.soldOutAt - b.at)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="block text-sm font-black tabular-nums text-zinc-900 dark:text-zinc-100">
+                        {b.sold} of {b.units} sold
+                      </span>
+                      <span className="block text-xs text-zinc-500 dark:text-zinc-400">in {formatDuration(now - b.at)}</span>
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
       {/* Not selling */}
       <section aria-label="Not selling" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800 sm:px-4">
@@ -215,8 +314,11 @@ export function AsboRcTrends({
       )}
 
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Figures are at RRP (the consignment price). Variants of a product are counted together. Sales come from the permanent sales
-        record, so they still count after a product is restocked, sold out or removed.
+        Figures are at RRP (the consignment price). Variants of a product are counted together, except in the restocks list. Sales
+        come from the permanent sales record, so they still count after a product is restocked, sold out or removed.
+        &ldquo;Added&rdquo; is the day a product went on sale; for products added before restocks were recorded, that is the day the
+        listing was made, which for a draft is before it was published. A restock&apos;s units only count as sold once any stock
+        left from before it has sold.
       </p>
     </div>
   );

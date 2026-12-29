@@ -8,6 +8,7 @@ import { marketplaceListingSchema } from "@/lib/validators";
 import type { ActionResult, MarketplaceListing } from "@/types";
 import { MARKETPLACE_CATEGORIES } from "@/types";
 import { randomUUID } from "crypto";
+import { logAsboRcStockChange } from "@/lib/asbo-rc-stock-log";
 
 /**
  * Cache tag for all cached marketplace reads (public website feed + author
@@ -472,6 +473,8 @@ export async function createListing(
       writeMulti.zadd(MARKETPLACE_INDEX, { score: indexScore(now, "available"), member: listingId });
     }
     await writeMulti.exec();
+    // A live ASBO-RC listing puts its stock on sale now (a draft does when it is published).
+    await logAsboRcStockChange(null, listing, now);
 
     revalidatePath("/marketplace");
     bustMarketplaceCache();
@@ -818,6 +821,8 @@ export async function publishListing(
       })
       .zrem(MARKETPLACE_DRAFTS_INDEX, listingId)
       .exec();
+    // Publishing is when a draft's stock goes on sale.
+    await logAsboRcStockChange(listing, { ...listing, isDraft: false });
 
     revalidatePath("/marketplace");
     revalidatePath(`/marketplace/${listingId}`);
@@ -885,6 +890,9 @@ export async function setListingStatus(
       asboRcPaidUnits: String(paidUnits),
       updatedAt: now,
     });
+
+    // Marking available puts every unit back on sale: a restock. (Marking sold is a sale, logged in the ledger below.)
+    if (status === "available") await logAsboRcStockChange(listing, { ...listing, soldCount }, now);
 
     // ASBO-RC consignment: log each newly-sold unit to the permanent ledger.
     // "Restock" (marking available) does not remove existing ledger sales.
@@ -1077,6 +1085,7 @@ export async function setListingQuantity(
       status,
       updatedAt: now,
     });
+    await logAsboRcStockChange(listing, { ...listing, quantity: nextQuantity }, now);
     await redis.zadd(MARKETPLACE_INDEX, {
       score: indexScore(listing.createdAt, status),
       member: listingId,
@@ -1508,6 +1517,8 @@ export async function updateListing(
       hash.asboRcPaidAt = String(updated.asboRcPaidAt);
     }
     await redis.hset(`listing:${listingId}`, hash);
+    // An edit can add or remove stock (quantities, variants, or marking it ASBO-RC).
+    await logAsboRcStockChange(existing, updated, updated.updatedAt);
     // Keep index membership correct. A draft must stay ONLY in the drafts index
     // (never the public browse index); a live listing's score is kept in sync
     // with its (possibly changed) status.
@@ -2132,6 +2143,7 @@ export async function addListingStock(
       status,
       updatedAt: now,
     });
+    await logAsboRcStockChange(listing, { ...listing, quantity: nextQuantity }, now);
     await reindexAfterStockChange(listing, status);
     revalidateAfterStockChange(listingId);
     return { success: true, data: { quantity: nextQuantity, available: Math.max(0, available), status } };
@@ -2198,6 +2210,7 @@ export async function addVariantStock(
       status: derived.status,
       updatedAt: now,
     });
+    await logAsboRcStockChange(listing, { ...listing, variants: nextVariants }, now);
     await reindexAfterStockChange(listing, derived.status);
     revalidateAfterStockChange(listingId);
     return {
@@ -2301,6 +2314,7 @@ export async function addListingVariant(
       status: derived.status,
       updatedAt: Date.now(),
     });
+    await logAsboRcStockChange(listing, { ...listing, variants: nextVariants });
     await reindexAfterStockChange(listing, derived.status);
     revalidateAfterStockChange(listingId);
     return { success: true, data: { variant, status: derived.status, price: derived.price } };
