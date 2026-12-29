@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { packStyleChoices, presetById } from "@/lib/art-presets";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import { MemberCarPicker } from "@/components/admin/driftclash/MemberCarPicker";
 import { RegistrationCardPicker } from "@/components/admin/driftclash/RegistrationCardPicker";
 import { SavedSetCardPicker, describeVariant } from "@/components/admin/driftclash/SavedSetCardPicker";
 import { SimulatePackDialog } from "@/components/admin/driftclash/SimulatePackDialog";
 import { EntryStatsDialog } from "@/components/admin/driftclash/StatsModeControl";
-import { StyleCardWizard } from "@/components/admin/driftclash/StyleCardWizard";
+import { OriginalPhotoCard, StyleCardWizard } from "@/components/admin/driftclash/StyleCardWizard";
 import { EntryEditorDialog } from "@/components/admin/driftclash/EntryEditorDialog";
 import { BonusPullEditor } from "@/components/admin/driftclash/BonusPullEditor";
 import { tierFromStats } from "@/lib/card-roll";
@@ -81,12 +82,13 @@ type Detail =
 const RARE_FIRST: FullArtTier[] = [...ALL_TIERS].reverse();
 
 export function PackEditor({
+  incoming,
   target,
   standardConfig,
   standardPrice,
   standardSalePrice,
   standardInShop,
-  styles,
+  styles: savedStyles,
   cards,
   legacyPullable,
   onStandardConfig,
@@ -96,6 +98,7 @@ export function PackEditor({
   onPackDeleted,
   onNotify,
 }: {
+  incoming?: SetCard;
   target: PackTarget;
   standardConfig: PackConfig;
   standardPrice: number;
@@ -114,6 +117,7 @@ export function PackEditor({
   onPackDeleted: (id: string) => void;
   onNotify: (notice: Notice) => void;
 }) {
+  const styles = useMemo(() => packStyleChoices(savedStyles), [savedStyles]);
   const pack = target.kind === "custom" ? target.pack : null;
   const legacy = pack && !pack.config ? pack : null;
   const isStandard = target.kind === "standard";
@@ -144,8 +148,10 @@ export function PackEditor({
   /** Whether a pack credit can open this pack instead of paying its price. */
   const [allowCardCredits, setAllowCardCredits] = useState(pack?.allowCardCredits !== false);
 
+  const [activeTier, setActiveTier] = useState<FullArtTier>(incoming?.tier ?? RARE_FIRST.find(tier => draft.rarities[tier].length > 0) ?? "bronze");
+  const [reviewId, setReviewId] = useState<string>();
   const [adding, setAdding] = useState<FullArtTier | null>(null);
-  const [addTab, setAddTab] = useState<"members" | "registrations" | "styles" | "cards">("cards");
+  const [addTab, setAddTab] = useState<"members" | "registrations" | "styles" | "cards" | "photos">("cards");
   const closeAdd = useCallback(() => setAdding(null), []);
   /** The style chosen on the Styles tab, while the admin decides how to use it. */
   const [pickedStyle, setPickedStyle] = useState<PackStyle | null>(null);
@@ -169,6 +175,13 @@ export function PackEditor({
   const styleById = new Map(styles.map((s) => [s.id, s]));
   const cardById = new Map(cards.map((c) => [c.id, c]));
 
+  function openPicker(tier: FullArtTier, id?: string) {
+    setActiveTier(tier);
+    setReviewId(id);
+    setAddTab("cards");
+    setPickedStyle(null);
+    setAdding(tier);
+  }
   function setEntries(tier: FullArtTier, entries: PackEntry[]) {
     setDraft((d) => ({ ...d, rarities: { ...d.rarities, [tier]: entries } }));
   }
@@ -178,8 +191,11 @@ export function PackEditor({
     setDraft((d) => ({ ...d, oddsPct: { ...d.oddsPct, [tier]: text.trim() === "" ? 0 : pctFromOneIn(n) } }));
   }
   function addEntry(tier: FullArtTier, kind: PackEntry["kind"], refId: string, variant?: EntryVariant) {
-    const used = draft.rarities[tier].reduce((s, e) => s + e.chancePct, 0);
-    const chancePct = Math.max(0, Math.min(5, Math.round((100 - used) * 100) / 100));
+    if (draft.rarities[tier].some(e => e.kind === kind && e.refId === refId)) {
+      setAdding(null);
+      return;
+    }
+    const chancePct = Math.min(5, generatedPct(draft.rarities[tier]));
     setEntries(tier, [...draft.rarities[tier], { kind, refId, chancePct, ...(variant ? { variant } : {}) }]);
     setAdding(null);
   }
@@ -193,11 +209,11 @@ export function PackEditor({
     let used = entries.reduce((s, e) => s + e.chancePct, 0);
     let added = 0;
     let skipped = 0;
-    const fresh = items.filter((item) => !entries.some((e) => e.kind === "card" && e.refId === item.refId));
+    const fresh = items.filter((item) => !entries.some((e) => e.kind === "card" && e.refId === item.refId)).slice(0, MAX_ENTRIES_PER_RARITY - entries.length);
     // Rounded down to two places so the shares never add up to more than what was left.
     const share = fresh.length > 0 ? Math.max(0, Math.min(5, Math.floor(((100 - used) / fresh.length) * 100) / 100)) : 0;
     for (const item of items) {
-      if (entries.some((e) => e.kind === "card" && e.refId === item.refId)) {
+      if (entries.length >= MAX_ENTRIES_PER_RARITY || entries.some((e) => e.kind === "card" && e.refId === item.refId)) {
         skipped++;
         continue;
       }
@@ -513,11 +529,60 @@ export function PackEditor({
   const effectiveStandardPrice =
     standardSalePrice && standardSalePrice > 0 && standardSalePrice < standardPrice ? standardSalePrice : standardPrice;
 
+  const entries = draft.rarities[activeTier];
+  const used = entries.reduce((sum, item) => sum + item.chancePct, 0);
+  const rest = generatedPct(entries);
+  const rolled = pcts[activeTier] > 0;
+  const full = rest <= 0 || entries.length >= MAX_ENTRIES_PER_RARITY;
+  const linked = incoming && entries.find(e => e.kind === "card" && e.refId === incoming.id);
+  const tier = activeTier;
+  const issue = problem();
+  const totalEntries = ALL_TIERS.reduce((count, rarity) => count + draft.rarities[rarity].length, 0);
+  const steps = [
+    ["pack-details", "Setup"],
+    ["pack-odds", "Rarity odds"],
+    ["pack-contents", "Cards & styles"],
+    ["pack-bonus", "Bonus"],
+    ...(!readOnly ? [["pack-save", "Review & save"]] : []),
+  ];
+
   return (
     <div className="space-y-5">
+      <nav aria-label="Pack editor" className="flex flex-wrap gap-1 rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800">
+        {steps.map(([id, title], index) => (
+          <a key={id} href={`#${id}`} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-xs font-bold hover:bg-white dark:hover:bg-zinc-700">
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900">{index + 1}</span>{title}
+          </a>
+        ))}
+      </nav>
+
+      {incoming && (
+        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-amber-500/50 bg-amber-500/5 p-4">
+          <div className="w-20 shrink-0"><FullArtCard card={incoming} showDurability={false} /></div>
+          <div className="min-w-40 flex-1 space-y-1">
+            <p className={labelCls}>From the card maker · {tierLabel(incoming.tier)}</p>
+            <h3 className="font-black">{incoming.name}</h3>
+            <p className="text-xs">
+              {readOnly ? "Convert this pack below before adding a card." : linked
+                ? `Already in ${tierLabel(activeTier)} at ${fmtPct(linked.chancePct)}. Save the pack to keep any changes.`
+                : full ? "This rarity is full. Free up space or choose another rarity."
+                : "Review the saved card, then add it to this draft. The original stays in the library."}
+            </p>
+            {linked && !readOnly && <a href="#pack-save" className="inline-block text-sm font-bold underline">Review &amp; save</a>}
+          </div>
+          {!readOnly && <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Destination rarity" className={`${inputCls} !w-auto`} value={activeTier} onChange={e => setActiveTier(e.target.value as FullArtTier)}>
+              {RARE_FIRST.map(t => <option key={t} value={t}>{tierLabel(t)} · {fmtPct(pcts[t])}</option>)}
+            </select>
+            {linked || full
+              ? <a className={secondaryBtn} href="#pack-contents">View rarity</a>
+              : <button type="button" className={primaryBtn} disabled={pending} onClick={() => openPicker(activeTier, incoming.id)}>Review card</button>}
+          </div>}
+        </div>
+      )}
       {/* ── Header ───────────────────────────────────────────────────── */}
       {isStandard ? (
-        <section className={panel}>
+        <section id="pack-details" className={`${panel} scroll-mt-28`}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-xl space-y-1">
               <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Standard Pack</h3>
@@ -588,7 +653,7 @@ export function PackEditor({
           </label>
         </section>
       ) : (
-        <section className={panel}>
+        <section id="pack-details" className={`${panel} scroll-mt-28`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">{pack ? pack.name : "New pack"}</h3>
             <div className="flex flex-wrap gap-1.5">
@@ -742,7 +807,7 @@ export function PackEditor({
       )}
 
       {/* ── Rarity odds ──────────────────────────────────────────────── */}
-      <section className={panel}>
+      <section id="pack-odds" className={`${panel} scroll-mt-28`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">Rarity odds</h3>
@@ -763,7 +828,7 @@ export function PackEditor({
             </label>
           )}
         </div>
-        <div className="grid gap-2 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {RARE_FIRST.map((tier) => {
             const pct = pcts[tier];
             return (
@@ -800,170 +865,181 @@ export function PackEditor({
       </section>
 
       {/* ── Each rarity ──────────────────────────────────────────────── */}
-      {RARE_FIRST.map((tier) => {
-        const entries = draft.rarities[tier];
-        const used = entries.reduce((s, e) => s + e.chancePct, 0);
-        const rest = generatedPct(entries);
-        const rolled = pcts[tier] > 0;
-        return (
-          <section key={tier} className={`${panel} ${rolled ? "" : "opacity-70"}`} aria-labelledby={`rar-${tier}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 id={`rar-${tier}`} className="text-base font-black text-zinc-900 dark:text-zinc-100">
-                {tierLabel(tier)}{" "}
-                <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-                  {rolled ? `${fmtPct(pcts[tier])} of cards` : "not rolled by this pack"}
-                </span>
-              </h3>
-              <span className={`text-xs font-bold ${used > 100.0001 ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"}`}>
-                Entries use {fmtPct(used)} · normal card {fmtPct(rest)}
+      <section id="pack-contents" className={`${panel} scroll-mt-28`} aria-labelledby="pack-cards-title">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 id="pack-cards-title" className="text-lg font-black">Cards &amp; styles</h3>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">Choose a rarity. Set how often each card appears within it.</p>
+          </div>
+          {!readOnly && <button type="button" className={primaryBtn} disabled={pending || full} onClick={() => openPicker(tier)}>
+            {full ? "Rarity full" : `+ Add to ${tierLabel(tier)}`}
+          </button>}
+        </div>
+        <div role="group" aria-label="Choose a rarity" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {RARE_FIRST.map(t => {
+            const count = draft.rarities[t].length;
+            const over = draft.rarities[t].reduce((sum, item) => sum + item.chancePct, 0) > 100.0001;
+            return <button key={t} type="button" aria-pressed={tier === t} onClick={() => setActiveTier(t)}
+              className={`rounded-xl border p-3 text-left ${tier === t ? "border-amber-500 bg-amber-500/10" : "border-zinc-200 dark:border-zinc-700"}`}>
+              <span className="block text-sm font-black">{tierLabel(t)}</span>
+              <span className={`text-xs ${over ? "text-red-500" : "text-zinc-600 dark:text-zinc-400"}`}>
+                {over ? "Over 100%" : `${count} ${count === 1 ? "entry" : "entries"} · ${fmtPct(pcts[t])}`}
               </span>
-            </div>
+            </button>;
+          })}
+        </div>
+        <div className="space-y-4" key={tier}>
+          {!rolled && <p className="text-sm font-bold text-amber-700 dark:text-amber-300">Players cannot pull this rarity until you increase its <a href="#pack-odds" className="underline">rarity odds</a>.</p>}
+          {full && !readOnly && <p className="text-sm">To add more, reduce an entry’s chance or remove a card.</p>}
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id={`rar-${tier}`} className="text-base font-black text-zinc-900 dark:text-zinc-100">
+              {tierLabel(tier)}{" "}
+              <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                {rolled ? `${fmtPct(pcts[tier])} of cards` : "not rolled by this pack"}
+              </span>
+            </h3>
+            <span className={`text-xs font-bold ${used > 100.0001 ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"}`}>
+              Entries use {fmtPct(used)} · normal card {fmtPct(rest)}
+            </span>
+          </div>
 
-            <div className="flex flex-wrap gap-4">
-              {(isStandard || needsCar || rest > 0 || entries.length === 0) && (
+          <div className="flex flex-wrap gap-4">
+            {(isStandard || needsCar || rest > 0 || entries.length === 0) && (
+              <PreviewTile
+                card={generatedPreviewCard(tier)}
+                title="Normal card"
+                subtitle={`${fmtPct(rest)} of ${tierLabel(tier)}`}
+                onOpen={() => setDetail({ kind: "generated", tier })}
+              />
+            )}
+
+            {entries.map((entry, index) => {
+              const style = entry.kind === "style" ? styleById.get(entry.refId) : undefined;
+              const saved = entry.kind === "card" ? cardById.get(entry.refId) : undefined;
+              // The card as this pack uses it: with its rolled stats, restyled frame and redrawn picture, if any.
+              const card = saved ? applyVariant(saved, entry.variant, styleById, tier) : undefined;
+              const overall = entryOverallPct(pcts, tier, entry);
+              // Stats rolled at the pull always fit the rarity, so only kept or hand-set stats can be a mismatch.
+              const mismatch = card ? !entry.variant?.rerollOnPull && tierFromStats(card.stats) !== card.tier : false;
+              const missing = !style && !card;
+              const changes = entry.kind === "card" && entry.variant ? describeVariant(entry.variant) : "";
+              return (
                 <PreviewTile
-                  card={generatedPreviewCard(tier)}
-                  title="Normal card"
-                  subtitle={`${fmtPct(rest)} of ${tierLabel(tier)}`}
-                  onOpen={() => setDetail({ kind: "generated", tier })}
-                />
-              )}
-
-              {entries.map((entry, index) => {
-                const style = entry.kind === "style" ? styleById.get(entry.refId) : undefined;
-                const saved = entry.kind === "card" ? cardById.get(entry.refId) : undefined;
-                // The card as this pack uses it: with its rolled stats, restyled frame and redrawn picture, if any.
-                const card = saved ? applyVariant(saved, entry.variant, styleById, tier) : undefined;
-                const overall = entryOverallPct(pcts, tier, entry);
-                // Stats rolled at the pull always fit the rarity, so only kept or hand-set stats can be a mismatch.
-                const mismatch = card ? !entry.variant?.rerollOnPull && tierFromStats(card.stats) !== card.tier : false;
-                const missing = !style && !card;
-                const changes = entry.kind === "card" && entry.variant ? describeVariant(entry.variant) : "";
-                return (
-                  <PreviewTile
-                    key={`${entry.kind}-${entry.refId}`}
-                    card={
-                      style
-                        ? stylePreviewCard(style, tier)
-                        : card ?? { ...generatedPreviewCard(tier), name: "Missing", ability: "Deleted" }
+                  key={`${entry.kind}-${entry.refId}`}
+                  card={
+                    style
+                      ? stylePreviewCard(style, tier)
+                      : card ?? { ...generatedPreviewCard(tier), name: "Missing", ability: "Deleted" }
+                  }
+                  title={style?.name ?? card?.name ?? "Missing"}
+                  subtitle={
+                    missing
+                      ? "Remove this entry"
+                      : `${entry.kind === "style" ? "Style" : changes ? `Set card (${changes})` : "Set card"} · ${fmtPct(overall)} of all`
+                  }
+                  onOpen={() => {
+                    if (style) setDetail({ kind: "style", style, tier });
+                    // A set card opens the editor. A pack still on the old layout can't be edited, so it just shows the card.
+                    else if (card && saved) {
+                      if (readOnly) setDetail({ kind: "card", card });
+                      else setEditing({ tier, index });
                     }
-                    title={style?.name ?? card?.name ?? "Missing"}
-                    subtitle={
-                      missing
-                        ? "Remove this entry"
-                        : `${entry.kind === "style" ? "Style" : changes ? `Set card (${changes})` : "Set card"} · ${fmtPct(overall)} of all`
-                    }
-                    onOpen={() => {
-                      if (style) setDetail({ kind: "style", style, tier });
-                      // A set card opens the editor. A pack still on the old layout can't be edited, so it just shows the card.
-                      else if (card && saved) {
-                        if (readOnly) setDetail({ kind: "card", card });
-                        else setEditing({ tier, index });
-                      }
-                    }}
-                  >
-                    <div className="flex items-center gap-1">
-                      <label htmlFor={`ch-${tier}-${index}`} className="sr-only">
-                        Chance of {style?.name ?? card?.name ?? "entry"} on {tierLabel(tier)}
-                      </label>
-                      <input
-                        id={`ch-${tier}-${index}`}
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="any"
-                        inputMode="decimal"
-                        disabled={readOnly}
-                        className={`${inputCls} !px-2 !py-1.5`}
-                        value={entry.chancePct}
-                        onChange={(e) => setChance(tier, index, e.target.value)}
-                      />
-                      <span className="text-xs font-bold text-zinc-500">%</span>
-                    </div>
-                    {mismatch && <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">Stats don&apos;t match its rarity</p>}
-                    {entry.kind === "card" && card && (
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {{ keep: "Keeps its stats", reroll: "Rerolled at each pull", custom: "Your own stats" }[variantStatsMode(entry.variant)]}
-                      </p>
-                    )}
-                    {!readOnly && card && (
-                      <button type="button" className={`${secondaryBtn} !min-h-8 !px-2`} onClick={() => setStatsFor({ tier, index })}>
-                        Stats…
-                      </button>
-                    )}
-                    {!readOnly && saved && card && entry.kind === "card" && differsFromSaved(saved, entry, tier) && (
-                      <button
-                        type="button"
-                        className={`${secondaryBtn} !min-h-8 !px-2`}
-                        disabled={pending}
-                        onClick={() => saveEntryAsCard(tier, index)}
-                      >
-                        Save as new card
-                      </button>
-                    )}
-                    {!readOnly && (
-                      <button type="button" className={`${dangerBtn} !min-h-8 !px-2`} onClick={() => removeEntry(tier, index)}>
-                        Remove
-                      </button>
-                    )}
-                  </PreviewTile>
-                );
-              })}
-
-              {!readOnly && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddTab("cards");
-                    setPickedStyle(null);
-                    setAdding(tier);
                   }}
-                  disabled={used >= 100 - 1e-4}
-                  className="flex w-32 shrink-0 flex-col items-center justify-center gap-1 self-start rounded-xl border-2 border-dashed border-zinc-300 text-zinc-500 hover:border-amber-500 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700"
-                  style={{ aspectRatio: "63 / 88" }}
                 >
-                  <span aria-hidden="true" className="text-3xl font-black">+</span>
-                  <span className="text-xs font-bold">{used >= 100 - 1e-4 ? "Full" : "Add card or style"}</span>
-                </button>
-              )}
-            </div>
-          </section>
-        );
-      })}
+                  <div className="flex items-center gap-1">
+                    <label htmlFor={`ch-${tier}-${index}`} className="sr-only">
+                      Chance of {style?.name ?? card?.name ?? "entry"} on {tierLabel(tier)}
+                    </label>
+                    <input
+                      id={`ch-${tier}-${index}`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="any"
+                      inputMode="decimal"
+                      disabled={readOnly}
+                      className={`${inputCls} !px-2 !py-1.5`}
+                      value={entry.chancePct}
+                      onChange={(e) => setChance(tier, index, e.target.value)}
+                    />
+                    <span className="text-xs font-bold text-zinc-500">%</span>
+                  </div>
+                  {mismatch && <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">Stats don&apos;t match its rarity</p>}
+                  {entry.kind === "card" && card && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {{ keep: "Keeps its stats", reroll: "Rerolled at each pull", custom: "Your own stats" }[variantStatsMode(entry.variant)]}
+                    </p>
+                  )}
+                  {!readOnly && card && (
+                    <button type="button" className={`${secondaryBtn} !min-h-8 !px-2`} onClick={() => setStatsFor({ tier, index })}>
+                      Stats…
+                    </button>
+                  )}
+                  {!readOnly && saved && card && entry.kind === "card" && differsFromSaved(saved, entry, tier) && (
+                    <button
+                      type="button"
+                      className={`${secondaryBtn} !min-h-8 !px-2`}
+                      disabled={pending}
+                      onClick={() => saveEntryAsCard(tier, index)}
+                    >
+                      Save as new card
+                    </button>
+                  )}
+                  {!readOnly && (
+                    <button type="button" className={`${dangerBtn} !min-h-8 !px-2`} onClick={() => removeEntry(tier, index)}>
+                      Remove
+                    </button>
+                  )}
+                </PreviewTile>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* ── Bonus pull ───────────────────────────────────────────────── */}
-      <BonusPullEditor
-        bonus={draft.bonus}
-        cards={cards}
-        isStandard={isStandard}
-        legacyPullable={legacyPullable}
-        styles={styles}
-        readOnly={readOnly}
-        onChange={(bonus) => setDraft((d) => ({ ...d, bonus }))}
-        onCardCreated={onCardCreated}
-        onNotify={onNotify}
-        onOpenCard={(card) => setDetail({ kind: "card", card })}
-      />
+      <div id="pack-bonus" className="scroll-mt-28">
+        <BonusPullEditor
+          bonus={draft.bonus}
+          cards={cards}
+          isStandard={isStandard}
+          legacyPullable={legacyPullable}
+          styles={styles}
+          readOnly={readOnly}
+          onChange={(bonus) => setDraft((d) => ({ ...d, bonus }))}
+          onCardCreated={onCardCreated}
+          onNotify={onNotify}
+          onOpenCard={(card) => setDetail({ kind: "card", card })}
+        />
+      </div>
 
       {/* ── Save ─────────────────────────────────────────────────────── */}
       {!readOnly && (
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={primaryBtn} disabled={pending || (!isStandard && !name.trim())} onClick={save}>
-            {pending ? "Saving…" : isStandard ? "Save Standard Pack" : pack ? "Save pack" : "Create pack"}
-          </button>
-          <button type="button" className={secondaryBtn} disabled={pending} onClick={() => setSimulating(true)}>
-            Simulate opening
-          </button>
-          {pack && (
-            <button type="button" className={dangerBtn} disabled={pending} onClick={remove}>
-              Delete pack
+        <div id="pack-save" className={`${panel} scroll-mt-28`}>
+          <div>
+            <h3 className="font-black">Review &amp; save</h3>
+            <p className="text-sm">{isStandard ? "Standard Pack" : name.trim() || "New pack"} · {totalEntries} {totalEntries === 1 ? "entry" : "entries"} · {draft.bonus?.entries.length ?? 0} bonus cards</p>
+            {!isStandard && !name.trim() && <a className="text-sm font-bold underline" href="#pack-details">Enter a pack name in Setup to save.</a>}
+            {issue && <p role="alert" className="text-sm font-bold text-red-600 dark:text-red-400">{issue}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className={primaryBtn} disabled={pending || !!issue || (!isStandard && !name.trim())} onClick={save}>
+              {pending ? "Saving…" : isStandard ? "Save Standard Pack" : pack ? "Save pack" : "Create pack"}
             </button>
-          )}
-          {isStandard && !standardConfig.enabled && (
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">
-              The rarity setup is saved but not used until the switch above is on. The bonus pull works either way.
-            </span>
-          )}
+            <button type="button" className={secondaryBtn} disabled={pending} onClick={() => setSimulating(true)}>
+              Simulate opening
+            </button>
+            {pack && (
+              <button type="button" className={dangerBtn} disabled={pending} onClick={remove}>
+                Delete pack
+              </button>
+            )}
+            {isStandard && !standardConfig.enabled && (
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                The rarity setup is saved but not used until the switch above is on. The bonus pull works either way.
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -981,10 +1057,11 @@ export function PackEditor({
       {/* ── Add dialog ───────────────────────────────────────────────── */}
       {adding && (
         <Modal title={`Add to ${tierLabel(adding)}`} onClose={closeAdd}>
-          <div role="tablist" aria-label="What to add" className="inline-flex gap-1 self-start rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800">
+          <div role="tablist" aria-label="What to add" className="grid shrink-0 grid-cols-2 gap-1 sm:grid-cols-5 rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800">
             {(
               [
-                ["cards", "Saved set cards"],
+                ["cards", "Saved cards"],
+                ["photos", "Original photos"],
                 ["members", "Members' cars"],
                 ["registrations", "Registrations"],
                 ["styles", "Styles"],
@@ -999,7 +1076,7 @@ export function PackEditor({
                   setAddTab(id);
                   setPickedStyle(null);
                 }}
-                className={`min-h-10 rounded-xl px-3.5 text-sm font-black transition-colors ${
+                className={`min-h-11 rounded-xl px-2 text-sm font-black transition-colors ${
                   addTab === id ? "bg-white shadow-sm dark:bg-zinc-700" : "text-zinc-600 hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-zinc-700/50"
                 }`}
               >
@@ -1008,6 +1085,17 @@ export function PackEditor({
             ))}
           </div>
 
+          {addTab === "photos" && (
+            <OriginalPhotoCard
+              tier={adding}
+              styles={styles}
+              onCardAdded={(card, variant) => {
+                onCardCreated(card);
+                addEntry(adding, "card", card.id, variant);
+                onNotify({ text: `Saved “${card.name}” to the library and added it to ${tierLabel(adding)}. Save the pack to keep this entry.` });
+              }}
+            />
+          )}
           {addTab === "members" && (
             <MemberCarPicker
               tier={adding}
@@ -1027,7 +1115,7 @@ export function PackEditor({
                 );
                 const parts = [
                   `Added ${added} member car${added === 1 ? "" : "s"} to ${tierLabel(adding)}.`,
-                  skipped > 0 ? `${skipped} ${skipped === 1 ? "was" : "were"} already there and skipped.` : "",
+                  skipped > 0 ? `${skipped} ${skipped === 1 ? "was" : "were"} already included or beyond the rarity limit and skipped.` : "",
                   failed.length > 0 ? `Could not add: ${failed.join("; ")}.` : "",
                   "Each car is saved as a set card once. Set their chances below, then save the pack to keep your changes.",
                 ].filter(Boolean);
@@ -1052,6 +1140,7 @@ export function PackEditor({
 
           {addTab === "cards" && (
             <SavedSetCardPicker
+              initialCardId={reviewId}
               tier={adding}
               styles={styles}
               cards={cards.filter((c) => !draft.rarities[adding].some((e) => e.kind === "card" && e.refId === c.id))}
@@ -1073,7 +1162,7 @@ export function PackEditor({
                 onNotify({
                   text: [
                     `Added ${added} saved card${added === 1 ? "" : "s"} to ${tierLabel(adding)}.`,
-                    skipped > 0 ? `${skipped} ${skipped === 1 ? "was" : "were"} already there and skipped.` : "",
+                    skipped > 0 ? `${skipped} ${skipped === 1 ? "was" : "were"} already included or beyond the rarity limit and skipped.` : "",
                     "The saved cards are unchanged and nothing new was saved. Set their chances below, then save the pack to keep your changes.",
                   ]
                     .filter(Boolean)
@@ -1114,28 +1203,24 @@ export function PackEditor({
                 <div>
                   <p className={labelCls}>Styles</p>
                   <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
-                    Choose a style to use it on this rarity, or to make a card in it from a member&apos;s car or your own picture. To restyle a
-                    card you already have, use the other two tabs.
+                    Choose a style to use it on this rarity, or to make a card in it from a member&apos;s car or your own picture. To restyle an existing card, choose Saved cards.
                   </p>
-                  {styles.length === 0 ? (
-                    <p className="text-sm text-zinc-500 dark:text-zinc-400">No styles yet. Create one on the Styles tab.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-3">
-                      {styles.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => setPickedStyle(s)}
-                          aria-label={`Choose style ${s.name}${inRarity.has(s.id) ? " (already on this rarity)" : ""}`}
-                          className="w-28 text-left"
-                        >
-                          <FullArtCard card={stylePreviewCard(s, adding)} />
-                          <span className="mt-1 block truncate text-xs font-bold">{s.name}</span>
-                          {inRarity.has(s.id) && <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">On this rarity</span>}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-3">
+                    {styles.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setPickedStyle(s)}
+                        aria-label={`Choose style ${s.name}${inRarity.has(s.id) ? " (already on this rarity)" : ""}`}
+                        className="w-28 text-left"
+                      >
+                        <FullArtCard card={stylePreviewCard(s, adding)} />
+                        <span className="mt-1 block truncate text-xs font-bold">{s.name}</span>
+                        {presetById.has(s.id) && <span className="block text-[11px] font-semibold text-teal-700 dark:text-teal-300">Animated preset</span>}
+                        {inRarity.has(s.id) && <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">On this rarity</span>}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             })()}

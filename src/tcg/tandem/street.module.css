@@ -1,0 +1,223 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#2d1672, #ee438d 38%, #ffb169 62%);
+  --paint: #ffbf26;
+}
+.scene[data-paint="1"] {
+  --paint: #9cff66;
+}
+.scene[data-paint="2"] {
+  --paint: #ff7670;
+}
+.sun {
+  position: absolute;
+  top: 6%;
+  right: 15%;
+  width: 23%;
+  aspect-ratio: 1;
+  background: linear-gradient(#fff8ae, #ff774d);
+  border-radius: 50%;
+  box-shadow: 0 0 30px #ff8455;
+  mask-image: repeating-linear-gradient(black 0 11%, transparent 11% 13%);
+}
+.city {
+  display: flex;
+  position: absolute;
+  bottom: 42%;
+  height: 44%;
+  width: 280%;
+  animation: roll 19s linear infinite;
+}
+.city div {
+  display: flex;
+  align-items: end;
+  width: 50%;
+}
+.city i {
+  background:
+    repeating-linear-gradient(90deg, #24194c 0 3px, transparent 3px 6px),
+    repeating-linear-gradient(#24194c 0 5px, #ab559f 5px 7px);
+  width: 4.167%;
+  position: relative;
+}
+.city i:nth-child(odd) {
+  filter: brightness(0.64);
+}
+.city b {
+  position: absolute;
+  right: 0;
+  top: -10px;
+  background: #20113d;
+  color: #ff77ae;
+  border: 1px solid;
+  font: 900 10px system-ui;
+  writing-mode: vertical-rl;
+  padding: 3px;
+  box-shadow: 0 0 6px;
+}
+.rail,
+.stripe,
+.foreground {
+  position: absolute;
+  width: 200%;
+  animation: roll 1.8s linear infinite;
+}
+.rail {
+  bottom: 41%;
+  height: 8%;
+  border-block: 2px solid #faa0b0;
+  background: repeating-linear-gradient(90deg, #685183 0 4%, #332848 4% 5%);
+}
+.asphalt {
+  position: absolute;
+  inset: 59% 0 0;
+  background: linear-gradient(#594775, #302841 48%, #493359 50%, #201b38);
+}
+.stripe {
+  top: 76%;
+  height: 2%;
+  background: repeating-linear-gradient(90deg, #ffeeef88 0 8%, transparent 8% 20%);
+  animation-duration: 0.8s;
+}
+.foreground {
+  bottom: 0;
+  height: 4%;
+  background: repeating-linear-gradient(110deg, #ff507e 0 2.5%, #ffcdb8 2.5% 5%);
+  animation-duration: 0.52s;
+}
+.position {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.48s cubic-bezier(0.18, 0.78, 0.27, 1.23);
+}
+.player,
+.enemy {
+  position: absolute;
+  width: 44%;
+  left: 27%;
+  bottom: 7%;
+  color: var(--paint);
+  animation: bob 0.16s infinite alternate;
+}
+.enemy {
+  bottom: 28%;
+  width: 34%;
+  left: 33%;
+  color: #47eafa;
+}
+.coupe {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rotate 0.35s linear infinite;
+}
+.smoke {
+  position: absolute;
+  bottom: 14%;
+  left: 16%;
+  width: 25%;
+  aspect-ratio: 1;
+}
+.smoke i {
+  position: absolute;
+  inset: 0;
+  background: #f6deff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: smoke 0.5s linear infinite;
+}
+.scene[data-racing="true"] .smoke {
+  width: 49%;
+}
+.scene[data-racing="true"] .coupe[data-line="Angle"] {
+  animation: drift 1s ease-in-out alternate infinite;
+}
+.scene[data-racing="true"] .coupe[data-line="Speed"] {
+  animation: boost 0.75s ease-in-out alternate infinite;
+}
+.scene[data-racing="true"] .coupe[data-line="Precision"] {
+  animation: cut 0.9s ease-in-out alternate infinite;
+}
+.scene[data-impact="true"] .coupe {
+  animation: none;
+}
+.scene[data-impact="true"] {
+  animation: hit 0.3s;
+}
+.flag {
+  position: absolute;
+  top: 59%;
+  bottom: 0;
+  width: 13%;
+  background: repeating-conic-gradient(white 0 25%, #141223 0 50%) 0 0/16px 16px;
+  animation: finish 0.78s linear both;
+}
+@keyframes finish {
+  from {
+    transform: translateX(820%) skew(-25deg);
+  }
+  to {
+    transform: translateX(-150%) skew(-25deg);
+  }
+}
+@keyframes roll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes bob {
+  to {
+    transform: translateY(1.3px);
+  }
+}
+@keyframes smoke {
+  from {
+    opacity: 0.45;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-240%, -30%) scale(1.6);
+  }
+}
+@keyframes drift {
+  to {
+    transform: perspective(200px) rotateY(-29deg) rotate(-8deg) translateX(12%);
+  }
+}
+@keyframes boost {
+  to {
+    transform: translateX(27%) rotate(-4deg);
+  }
+}
+@keyframes cut {
+  to {
+    transform: translate(9%, -17%) scale(0.93);
+  }
+}
+@keyframes hit {
+  30% {
+    transform: scale(1.1) rotate(-2deg);
+  }
+  60% {
+    transform: scale(1.06) rotate(1deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene,
+  .scene * {
+    animation: none !important;
+    transition: none;
+  }
+}

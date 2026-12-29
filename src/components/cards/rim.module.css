@@ -1,0 +1,134 @@
+.rim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  --edge: #26edff;
+  --tail: #ff3bc1;
+  --rate: 3.4s;
+  filter: drop-shadow(0 0 1.3cqw var(--edge));
+}
+.rim[data-look="surf"] {
+  --edge: #249fbc;
+  --tail: #ffca64;
+  --rate: 6s;
+}
+.rim[data-look="corona"] {
+  --edge: #ff552e;
+  --tail: #ffe37b;
+  --rate: 4s;
+}
+.stream {
+  animation: lap var(--rate) linear infinite;
+}
+.arc {
+  animation: charge 2.6s ease-in-out infinite;
+}
+.swell {
+  animation: rise 3.5s ease-in-out infinite alternate;
+}
+.flare {
+  transform-box: fill-box;
+  transform-origin: 32% 32%;
+  animation: pulse 2.8s ease-in-out infinite alternate;
+}
+.rim > g:nth-of-type(even) > g {
+  animation-delay: -1.6s;
+}
+.sparks {
+  animation: fall 2.2s linear infinite;
+}
+@keyframes lap {
+  to {
+    stroke-dashoffset: -250;
+  }
+}
+@keyframes charge {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  30%,
+  73% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+    transform: translate(-1px, 1px);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translate(-1px, -1px);
+  }
+  to {
+    transform: translate(1px, 2px) scale(1.12, 0.9);
+  }
+}
+@keyframes pulse {
+  from {
+    transform: scale(0.76);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.16);
+  }
+}
+@keyframes fall {
+  to {
+    stroke-dashoffset: -126;
+  }
+}
+.rim[data-still="true"] {
+  filter: none;
+}
+.rim[data-still="true"] * {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce), print {
+  .rim * {
+    animation: none !important;
+  }
+}
+.rim[data-look="spirit"] {
+  --edge: #15ddc4;
+  --tail: #fff19a;
+  --rate: 5s;
+}
+.rim[data-look="horns"] {
+  --edge: #ea1324;
+  --tail: #ffac22;
+  --rate: 2.4s;
+}
+.rim[data-look="petals"] {
+  --edge: #ff8dbe;
+  --tail: #fff0ed;
+  --rate: 9s;
+}
+.flower {
+  animation: bloom 5s ease-in-out infinite alternate;
+}
+.armor {
+  animation: charge 3.2s ease-in-out infinite;
+}
+.spirit {
+  animation: curl 2.5s ease-in-out infinite alternate;
+}
+@keyframes bloom {
+  from {
+    transform: scale(0.8) rotate(-20deg);
+  }
+  to {
+    transform: scale(1) rotate(25deg);
+  }
+}
+@keyframes curl {
+  from {
+    transform: skewX(-2deg) scaleY(0.84);
+  }
+  to {
+    transform: skewX(2deg) scaleY(1.06);
+  }
+}

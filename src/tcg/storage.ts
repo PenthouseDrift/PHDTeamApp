@@ -23,6 +23,7 @@ import {
 } from "@/lib/pack-config";
 import { entryRefs, loadAllPackConfigs, loadPackConfig, loadRuntimeFor } from "@/lib/pack-config-store";
 import { ALL_TIERS, type PackStyle } from "@/lib/pack-styles";
+import { presetById } from "@/lib/art-presets";
 import { loadPackStyles } from "@/lib/pack-styles-store";
 import { RARITY_RANK, type MemberCard } from "@/lib/card-roll";
 import { CUSTOM_BUNDLE_ID, DEFAULT_STANDARD_PACK_PRICE, MAX_CUSTOM_BUNDLES, P_CREDIT_BUNDLES, describeBundle, isOnSale } from "./config";
@@ -445,7 +446,7 @@ export async function hydrateCustomPacks(packs: TcgCustomPack[]): Promise<TcgCus
     const c = configs[p.id];
     return c && Object.values(c.rarities).some((entries) => entries.some((e) => e.variant?.styleId));
   });
-  const styleMap = new Map<string, PackStyle>();
+  const styleMap = new Map<string, PackStyle>(presetById);
   if (usesVariantStyle) {
     try {
       for (const style of await loadPackStyles()) styleMap.set(style.id, style);

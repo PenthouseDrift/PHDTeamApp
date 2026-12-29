@@ -1,8 +1,11 @@
 "use client";
+import { manufacturer } from "../manufacturer";
+import { carAbility } from "../car-abilities";
+import { isCarBroken } from "@/lib/mechanical-faults";
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardCollection } from "@/components/member-cards/CardCollection";
 import type { MemberCard } from "@/lib/card-roll";
 import type { CarProfile } from "@/types";
@@ -73,11 +76,19 @@ const CampaignTab = dynamic(() => import("@/tcg/campaign/components/CampaignTab"
 });
 
 // The quick games are loaded the same way, only when opened.
+const TandemGame = dynamic(() => import("../tandem/Game"), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading Tandem Clash" />,
+});
 const StatDuelGame = dynamic(() => import("./StatDuelGame").then((m) => m.StatDuelGame), {
   ssr: false,
   loading: () => <TabSkeleton label="Loading Stat Duel" />,
 });
 // Drift Run brings three.js with it, so it is only downloaded when the game is opened.
+const DriftPro = dynamic(() => import("../drift-pro/Game"), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading Drift Run Pro" />,
+});
 const DriftRun = dynamic(() => import("./DriftRun").then((m) => m.DriftRun), {
   ssr: false,
   loading: () => <TabSkeleton label="Loading Drift Run" />,
@@ -87,8 +98,8 @@ const PitLaneRush = dynamic(() => import("./PitLaneRush").then((m) => m.PitLaneR
   loading: () => <TabSkeleton label="Loading Pit Lane Rush" />,
 });
 
-/** The sections opened from the Home page's Play banner. The Home entry in the navigation stays selected while one of these is open. */
-const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "campaign", "duel", "rush", "drift"];
+/** The sections opened from the Home page's Play banner. The Play entry in the navigation stays selected while one of these is open. */
+const PLAY_SECTIONS: TcgTab[] = ["play", "clash", "tandem", "campaign", "duel", "rush", "drift", "drift-pro"];
 
 const TABS: Array<{
   id: TcgTab;
@@ -113,11 +124,12 @@ const TABS: Array<{
   },
   {
     id: "collection",
-    label: "My Deck",
-    shortLabel: "Deck",
+    label: "My cards",
+    shortLabel: "Cards",
     icon: "🃏",
     badge: ({ cards }) => String(cards),
   },
+  { id: "play", label: "Play", shortLabel: "Play", icon: "▶" },
   // Only shown in the game-only app (see visibleTabs). In the main app the garage is in the app's own navigation.
   {
     id: "garage",
@@ -149,6 +161,7 @@ const TABS: Array<{
 
 export function TcgApp({
   userId,
+  knockoutSlot,
   isAdmin = false,
   initialTab = "home",
   initialCards: initialCardsSlim,
@@ -180,6 +193,7 @@ export function TcgApp({
   initialGarageCars = [],
 }: {
   userId: string;
+  knockoutSlot?: ReactNode;
   isAdmin?: boolean;
   initialTab?: TcgTab;
   /** The member's cards as the page sent them: repeated pictures are replaced by tokens (see `initialCardImages`). */
@@ -246,9 +260,24 @@ export function TcgApp({
     gameXpRef.current = clashStats.gameXp;
   }, [clashStats.gameXp]);
   // Which view the play section on Home is showing: the two play buttons, or the full challenges list.
+  const [exhibition, setExhibition] = useState<"practice" | "weekly" | null>(null);
+  const [week, setWeek] = useState(0);
+  useEffect(() => {
+    function updateWeek() { setWeek(Math.floor((Date.now() + 3 * 86400000) / 604800000)); }
+    updateWeek();
+    window.addEventListener("focus", updateWeek);
+    return () => window.removeEventListener("focus", updateWeek);
+  }, []);
+  const weeklyMake = ["Nissan", "Toyota", "BMW", "Mazda", "Ford", "Honda"][week % 6];
+  const eventCards = useMemo(() => exhibition === "weekly"
+    ? cards.filter(c => !carAbility(c) || (manufacturer(c) === weeklyMake && !isCarBroken(c) && !c.archived))
+    : cards, [cards, exhibition, weeklyMake]);
   const [lobbyTab, setLobbyTab] = useState<"quick" | "challenges">("quick");
   // Goes up each time Tandem Clash is opened from the Play page, so the arena starts a game instead of showing its lobby.
-  const [autoStart, setAutoStart] = useState(0);
+  const [autoStart, setAutoStart] = useState(() => {
+    try { return initialTab === "clash" && localStorage.getItem("tcg:tryCar") ? 1 : 0; }
+    catch { return 0; }
+  });
   // The rival for Tandem Clash, picked when that screen opens (see the effect below).
   const [clashOpponent, setClashOpponent] = useState<ClashOpponent | null>(null);
   const [opponentFailed, setOpponentFailed] = useState(false);
@@ -333,7 +362,7 @@ export function TcgApp({
     if (next === "store") setStorePackId(null);
     if (next === "album") setAlbumPackId(null);
     if (next === "garage") setGarageStart(null);
-    if (next !== "clash") setClashOpponent(null);
+    if (next !== "clash") { setClashOpponent(null); setExhibition(null); }
     buzz(8);
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(".pwa-protected-content")?.scrollTo?.({ top: 0 });
@@ -346,10 +375,10 @@ export function TcgApp({
   // The Garage tab is only in the game-only app. In the main app the garage is in the app's own navigation, and the Home page's
   // garage section links to it.
   const visibleTabs = TABS.filter((t) => t.id !== "garage" || gameOnly);
-  const view: TcgTab = tab;
-  // Sections opened from another page keep that page selected: Play modes from Home, My Collection from My Deck, and Pack Store / P-Credits from Store.
+  const view: TcgTab = tab === "battle-pass" && !battlePassOpen ? "home" : tab;
+  // Sections opened from another page keep that page selected: Play modes from Play, My Collection from My Deck, and Pack Store / P-Credits from Store.
   const navActive: TcgTab = PLAY_SECTIONS.includes(view)
-    ? "home"
+    ? "play"
     : view === "album"
       ? "collection"
       : view === "store" || view === "p-credits"
@@ -362,7 +391,7 @@ export function TcgApp({
   useEffect(() => {
     if (!needOpponent || opponentFailed) return;
     let cancelled = false;
-    loadClashOpponentAction()
+    loadClashOpponentAction(exhibition === "weekly")
       .then((res) => {
         if (cancelled) return;
         if (res.success) setClashOpponent(res.data);
@@ -374,7 +403,7 @@ export function TcgApp({
     return () => {
       cancelled = true;
     };
-  }, [needOpponent, opponentFailed]);
+  }, [needOpponent, opponentFailed, exhibition]);
 
   /** Open the garage from Home: the game's own Garage tab in the game-only app, the main app's garage everywhere else. */
   const openGarage = useCallback(
@@ -393,7 +422,12 @@ export function TcgApp({
   /** Open one of the game modes listed on the Play page. */
   const openPlayMode = useCallback(
     (mode: PlayMode) => {
-      if (mode === "quick" || mode === "challenges") {
+      if (mode === "practice" || mode === "weekly") {
+        selectTab("clash");
+        setClashOpponent(null);
+        setExhibition(mode);
+      } else if (mode === "quick" || mode === "challenges") {
+        setExhibition(null);
         setLobbyTab(mode);
         if (mode === "quick") setAutoStart((n) => n + 1);
         selectTab("clash");
@@ -568,25 +602,6 @@ export function TcgApp({
           })}
         </nav>
 
-        {/* Play Now button at the bottom of the main HUD card (hidden while already on Play or in a match) */}
-        {!PLAY_SECTIONS.includes(view) && (
-          <div className="mt-2.5 lg:order-6 lg:mt-0 lg:basis-full">
-            <button
-              type="button"
-              onClick={() => selectTab("play")}
-              className="gx-tap flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 text-sm font-black uppercase tracking-wider text-black shadow-[0_0_24px_rgba(245,158,11,0.35)] transition-all hover:bg-amber-400 active:scale-[0.98]"
-            >
-              <span aria-hidden>▶</span>
-              <span>Play now</span>
-              {!clashStats.dailyWinClaimed && (
-                <span className="rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black tracking-normal">
-                  +{DAILY_CLASH_WIN_REWARD_PCREDITS}P Daily
-                </span>
-              )}
-              <span aria-hidden>→</span>
-            </button>
-          </div>
-        )}
       </header>
 
       <GameBottomNav items={navItems} active={navActive} onSelect={(id) => selectTab(id as TcgTab)} />
@@ -616,6 +631,9 @@ export function TcgApp({
       {/* The Play page: every game mode in one place. */}
       {view === "play" && (
         <PlayHub
+          showKnockout={Boolean(knockoutSlot)}
+          season={hasEarlyAccess ? clashStats.season : undefined}
+          weeklyMake={hasEarlyAccess ? weeklyMake : undefined}
           onSelect={openPlayMode}
           wins={clashStats.wins}
           losses={clashStats.losses}
@@ -678,8 +696,22 @@ export function TcgApp({
               <TabSkeleton label="Finding a rival" />
             )
           ) : (
-            <DriftClashArena
-              cards={cards}
+            exhibition === "weekly" && eventCards.filter(c => carAbility(c)).length < 3 ? (
+              <div className="rounded-xl border border-amber-400/30 p-4 text-sm">
+                <strong>{weeklyMake} Week</strong>
+                <p>You have {eventCards.filter(c => carAbility(c)).length} of 3 healthy cars for this event.</p>
+                <button type="button" className="min-h-11 font-bold text-amber-500" onClick={() => openPlayMode("practice")}>Practice with any cars →</button>
+              </div>
+            ) : <DriftClashArena
+              key={exhibition ?? "standard"}
+              campaign={exhibition && hasEarlyAccess ? {
+                heading: exhibition === "weekly" ? weeklyMake + " Week" : "Test Session",
+                roundLabel: "Exhibition",
+                opponent: exhibition === "practice" ? {...clashOpponent, aiSkill: 0.18} : clashOpponent,
+                onResult: () => {}, continueDisabled: false, continueLabel: "Back to Play",
+                onExit: () => selectTab("play"), onContinue: () => selectTab("play"),
+              } : undefined}
+              cards={eventCards}
               initialOpponent={clashOpponent}
               initialStats={clashStats}
               hasEarlyAccess={hasEarlyAccess}
@@ -715,6 +747,8 @@ export function TcgApp({
           }}
         />}
 
+      {view === "tandem" && <TandemGame key={userId} knockoutSlot={knockoutSlot} cards={cards} userId={userId} onBack={() => selectTab("play")} />}
+
       {view === "duel" && (
         <StatDuelGame
           onBack={() => selectTab("play")}
@@ -737,6 +771,8 @@ export function TcgApp({
           }}
         />
       )}
+
+      {view === "drift-pro" && <DriftPro key={userId} userId={userId} onBack={() => selectTab("play")} />}
 
       {view === "drift" && (
         <DriftRun
@@ -800,6 +836,9 @@ export function TcgApp({
 
       {tab === "store" && (
         <TcgPackStore
+          userId={userId}
+          collection={cards}
+          onTryCar={() => openPlayMode("quick")}
           pCredits={pCredits}
           packCredits={packCredits}
           standardPackPrice={initialStandardPackPrice}
@@ -875,7 +914,7 @@ export function TcgApp({
           isAdmin={isAdmin}
           onPCreditsChange={setPCredits}
           onOpenStoreTab={() => selectTab("store")}
-          onOpenMarketplaceTab={() => setTab("marketplace")}
+          onOpenMarketplaceTab={() => selectTab("marketplace")}
           onOpenCollectionTab={() => selectTab("collection")}
         />
       )}

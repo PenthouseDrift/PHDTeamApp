@@ -1,0 +1,698 @@
+.scene {
+  --ink: #ffb314;
+  --hot: #fff4ac;
+  --shade: #552904;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  isolation: isolate;
+  background: radial-gradient(ellipse, #08070b 22%, #08070b88);
+  contain: paint;
+  animation: curtain var(--life) var(--start) both;
+}
+.scene > * {
+  position: absolute;
+}
+.sky {
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    var(--ink),
+    var(--shade) 46%,
+    transparent 78%
+  );
+  animation: ignite var(--life) var(--start) both;
+}
+.scene[data-scene="gold"] .sky::after {
+  content: "";
+  position: absolute;
+  inset: -35%;
+  background: repeating-linear-gradient(
+    -35deg,
+    transparent 0 20px,
+    #ffb10a88 22px,
+    transparent 24px 34px
+  );
+  animation: rush var(--life) var(--start) both;
+}
+
+.burst,
+.bolt,
+.gate {
+  width: 100%;
+  height: 100%;
+}
+.burst {
+  animation: punch var(--life) var(--start) both;
+}
+.scene[data-scene="manga"] {
+  --cut: 90deg;
+}
+.scene[data-scene="manga"] .sky,
+.panel {
+  background:
+    radial-gradient(#090903a8 1px, transparent 1.5px) 0 0/5px 5px,
+    linear-gradient(
+      110deg,
+      var(--shade),
+      var(--ink) 40%,
+      var(--hot) 50%,
+      var(--ink) 60%,
+      var(--shade)
+    );
+}
+.panel {
+  inset: -10%;
+  clip-path: polygon(0 0, 100% 0, 100% 30%, 0 68%);
+  border: 6px solid black;
+  animation: race var(--life) var(--start) both;
+}
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -25deg,
+    transparent 0 25px,
+    black 26px 30px,
+    white 31px 32px,
+    transparent 33px 48px
+  );
+  animation: rush var(--life) var(--start) both;
+}
+.panel + .panel {
+  rotate: 180deg;
+}
+.ribbon {
+  inset: -15% -50%;
+  background: linear-gradient(
+    100deg,
+    transparent 12%,
+    #0dfbd5,
+    #a882ff,
+    #ff63cb,
+    #8c64ff,
+    transparent 90%
+  );
+  mask-image: linear-gradient(transparent 8%, black 30%, transparent 48%);
+  animation: drift var(--life) var(--start) both;
+}
+.ribbon + .ribbon {
+  rotate: 180deg;
+}
+.orbit {
+  width: 130%;
+  height: 55%;
+  border-radius: 100%;
+  border: 2px solid var(--hot);
+  box-shadow:
+    0 0 12px var(--ink),
+    inset 0 0 12px var(--ink);
+  animation: orbit var(--life) var(--start) both;
+}
+.orbit + .orbit {
+  scale: -1 1;
+  border-color: #ff92e7;
+}
+.star,
+.petal {
+  left: var(--x);
+  background: var(--hot);
+  animation: twinkle calc(var(--life) * 0.7)
+    calc(var(--start) + var(--life) * (0.14 + var(--delay))) both;
+}
+.star {
+  top: var(--y);
+  width: 4px;
+  height: 4px;
+  box-shadow: 0 0 8px 2px white;
+  rotate: 45deg;
+}
+.petal {
+  top: -6%;
+  width: 1.4cqh;
+  height: 2.4cqh;
+  border-radius: 90% 0;
+  background: linear-gradient(135deg, var(--hot), var(--ink) 55%, var(--shade));
+  animation-name: fall;
+  animation-timing-function: linear;
+}
+.petal:nth-of-type(odd) {
+  scale: -1 1;
+  animation-duration: calc(var(--life) * 0.58);
+}
+.sun,
+.eclipse {
+  width: 52cqh;
+  aspect-ratio: 1;
+  top: 1%;
+  border-radius: 50%;
+  background: radial-gradient(var(--hot), var(--ink) 65%);
+  box-shadow: 0 0 6cqh var(--ink);
+  animation: gate var(--life) var(--start) both;
+}
+.eclipse {
+  background: #0d0102;
+  border: 3px solid var(--hot);
+  box-shadow:
+    0 0 2cqh white,
+    0 0 8cqh 2cqh var(--ink),
+    inset 0 0 3cqh var(--ink);
+  animation-name: eclipse;
+}
+.bolt {
+  filter: drop-shadow(0 0 5px var(--ink));
+  animation: lightning var(--life) var(--start) both;
+}
+.gate {
+  top: -4%;
+  animation: gate var(--life) var(--start) both;
+}
+.smoke {
+  inset: 40% -15% -20%;
+  background:
+    radial-gradient(ellipse at 15% 65%, #fff9, transparent 35%),
+    radial-gradient(ellipse at 83% 55%, #fff8, transparent 40%);
+  animation: smoke var(--life) var(--start) both;
+}
+.ring {
+  width: 48cqh;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid var(--hot);
+  box-shadow:
+    0 0 2cqh var(--ink),
+    inset 0 0 2cqh var(--ink);
+  animation: wave var(--life) var(--start) both;
+}
+.ring + .ring {
+  animation-delay: calc(var(--start) + var(--life) * 0.065);
+  border-width: 1px;
+}
+.trail {
+  height: 9cqh;
+  width: 2px;
+  background: linear-gradient(transparent, var(--hot));
+  border-radius: 100%;
+  animation: trail calc(var(--life) * 0.49) ease-out
+    calc(var(--start) + var(--life) * (0.44 + var(--delay))) both;
+}
+.trail:nth-of-type(3n) {
+  background: var(--ink);
+  height: 2cqh;
+  width: 5px;
+}
+.slash {
+  width: 150%;
+  height: 2px;
+  background: white;
+  box-shadow:
+    0 0 1cqh 2px white,
+    0 0 5cqh 1cqh var(--ink);
+  animation: slash var(--life) var(--start) both;
+}
+.title,
+.name {
+  font-weight: 1000;
+  font-style: italic;
+  text-align: center;
+  text-transform: uppercase;
+  line-height: 1;
+  animation: stamp var(--life) var(--start) both;
+}
+.title {
+  top: 5%;
+  font-size: min(8cqw, 6.8cqh);
+  letter-spacing: 0.045em;
+  color: var(--hot);
+  text-shadow:
+    0 2px 3px black,
+    0 0 9px black,
+    0 0 2cqh var(--ink);
+}
+.name {
+  bottom: 5%;
+  max-width: 94%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  letter-spacing: 0.055em;
+  font-size: min(5cqw, 4cqh);
+  color: white;
+  text-shadow:
+    0 2px 5px black,
+    0 0 8px black,
+    0 0 1.5cqh var(--ink);
+}
+@keyframes curtain {
+  0%,
+  100% {
+    visibility: hidden;
+    opacity: 0;
+  }
+  24%,
+  81% {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+@keyframes punch {
+  0%,
+  40% {
+    transform: scale(2);
+    opacity: 0;
+  }
+  46% {
+    transform: scale(0.97);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.3);
+  }
+}
+@keyframes race {
+  0%,
+  18% {
+    transform: translate(-110%, 35%);
+  }
+  45% {
+    transform: translate(0);
+  }
+  100% {
+    transform: scale(1.1);
+  }
+}
+@keyframes drift {
+  from {
+    transform: translate(-24%, -18%) skewY(-22deg);
+    opacity: 0.1;
+  }
+  50% {
+    transform: translate(0) skewY(13deg);
+    opacity: 0.85;
+  }
+  to {
+    transform: translate(20%, 5%) skewY(-10deg);
+    opacity: 0.4;
+  }
+}
+@keyframes orbit {
+  from {
+    transform: rotate(-70deg) scale(0.25);
+    opacity: 0;
+  }
+  45% {
+    transform: rotate(-25deg);
+    opacity: 0.95;
+  }
+  to {
+    transform: rotate(30deg) scale(1.1);
+    opacity: 0.35;
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  70% {
+    opacity: 1;
+    transform: scale(1.4);
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes fall {
+  from {
+    transform: rotate(var(--angle));
+  }
+  50% {
+    transform: translate(9cqw, 55cqh) rotate(240deg) rotateY(160deg);
+  }
+  to {
+    transform: translate(-6cqw, 112cqh) rotate(520deg);
+  }
+}
+@keyframes lightning {
+  0%,
+  41%,
+  45%,
+  59%,
+  64%,
+  100% {
+    opacity: 0;
+  }
+  43%,
+  47%,
+  61% {
+    opacity: 1;
+  }
+}
+@keyframes smoke {
+  0%,
+  42% {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+  54% {
+    opacity: 1;
+  }
+  93%,
+  100% {
+    transform: translateY(-40%) scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes rush {
+  to {
+    transform: translate(20%, 10%);
+  }
+}
+@keyframes eclipse {
+  0% {
+    transform: scale(0.2);
+  }
+  27% {
+    transform: scale(1);
+  }
+  44% {
+    transform: scale(0.58);
+  }
+  57% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1.32);
+  }
+}
+@keyframes ignite {
+  0%,
+  39% {
+    opacity: 0.2;
+  }
+  51% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.52;
+  }
+}
+@keyframes gate {
+  0%,
+  19% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.13);
+  }
+}
+@keyframes wave {
+  0%,
+  43% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  46% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes trail {
+  from {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateY(0);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateY(var(--reach));
+  }
+}
+@keyframes slash {
+  0%,
+  39% {
+    opacity: 0;
+    transform: rotate(var(--cut, -24deg)) scaleX(0);
+  }
+  45% {
+    opacity: 1;
+    transform: rotate(var(--cut, -24deg));
+  }
+  53%,
+  100% {
+    opacity: 0;
+    transform: rotate(var(--cut, -24deg)) scaleY(6);
+  }
+}
+@keyframes stamp {
+  0%,
+  48% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  59%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene {
+    display: none;
+  }
+}
+
+/* Animated prints share the same clock as the turning card. */
+.city,
+.downpour,
+.beam,
+.wave,
+.sunset,
+.highway,
+.redSun {
+  animation: gate var(--life) var(--start) both;
+}
+.city {
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 12cqw, #030722 12cqw 14cqw),
+    repeating-linear-gradient(
+      #14efff80 0 1cqh,
+      #040824 1cqh 2cqh,
+      #ff52c177 2cqh 3cqh,
+      #040824 3cqh 6cqh
+    );
+  clip-path: polygon(
+    0 12%,
+    14% 12%,
+    14% 23%,
+    32% 23%,
+    32% 49%,
+    64% 49%,
+    64% 26%,
+    78% 26%,
+    78% 8%,
+    100% 8%,
+    100% 100%,
+    0 100%
+  );
+}
+.downpour {
+  inset: -55%;
+  background: repeating-linear-gradient(
+    108deg,
+    transparent 0 4cqw,
+    #c1feff99 4.2cqw,
+    transparent 4.5cqw 9cqw
+  );
+  mask-image: repeating-linear-gradient(
+    18deg,
+    transparent 0,
+    white 9cqh,
+    transparent 10cqh 19cqh
+  );
+  animation-name: pour;
+  animation-timing-function: linear;
+}
+.beam {
+  height: 140%;
+  width: 1.2%;
+  background: white;
+  box-shadow:
+    0 0 8px 3px cyan,
+    0 0 24px 10px cyan;
+  animation-name: pass;
+}
+.beam + .beam {
+  rotate: 180deg;
+  box-shadow:
+    0 0 8px 3px #ff22ae,
+    0 0 24px 10px #ff22ae;
+}
+@keyframes pass {
+  0%,
+  17% {
+    transform: translateX(-55cqw) skew(-6deg);
+  }
+  45% {
+    transform: translateX(0) skew(-6deg);
+  }
+  58%,
+  100% {
+    transform: translateX(47cqw) skew(-6deg);
+  }
+}
+@keyframes pour {
+  from {
+    transform: translate(12%, -24%);
+  }
+  to {
+    transform: translate(-12%, 24%);
+  }
+}
+.sunset,
+.redSun {
+  top: 3%;
+  width: 64cqh;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(#fff097, #ff603a 38%, #fa217d 75%);
+  mask-image:
+    linear-gradient(black 15%, transparent 16%),
+    repeating-linear-gradient(black 0 5%, transparent 5% 7%);
+  animation-name: sunrise;
+}
+.highway {
+  inset: 58% -90% -70%;
+  background:
+    linear-gradient(#ffa484 2px, transparent 2px),
+    linear-gradient(90deg, #ff74ac 2px, transparent 2px), #260f50;
+  background-size: 10cqh 6cqh;
+  transform-origin: 50% 0;
+  animation-name: gridDrive;
+  animation-timing-function: linear;
+}
+@keyframes gridDrive {
+  from {
+    transform: perspective(48cqh) rotateX(64deg) translateY(-30cqh);
+  }
+  to {
+    transform: perspective(48cqh) rotateX(64deg);
+  }
+}
+@keyframes sunrise {
+  0%,
+  15% {
+    transform: translateY(72%) scale(0.6);
+  }
+  49% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: scale(1.16);
+  }
+}
+.redSun {
+  background: #e54522;
+  box-shadow: 0 0 0 1cqh #ffe4aa;
+  mask-image: none;
+  width: 32cqh;
+}
+.scene[data-scene="tide"] {
+  background: linear-gradient(#eec980, #f3e0bb 30%, #2185a4);
+}
+.wave {
+  width: 100%;
+  height: 100%;
+  animation-name: crest;
+}
+.wave + .wave {
+  scale: -1 1;
+  top: 12%;
+  animation-delay: calc(var(--start) + var(--life) * 0.05);
+}
+@keyframes crest {
+  0%,
+  15% {
+    transform: translate(-40%, 80%) rotate(-20deg);
+  }
+  45% {
+    transform: translate(0);
+  }
+  80%,
+  100% {
+    transform: translate(-6%, 10%) scale(1.14);
+  }
+}
+.moon {
+  width: 45cqh;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffebc4;
+  top: 1%;
+  box-shadow: 0 0 7cqh #83ffed;
+  animation: sunrise var(--life) var(--start) both;
+}
+.tails {
+  width: 30%;
+  height: 100%;
+  left: 0;
+  animation: crest var(--life) var(--start) both;
+}
+.tails + .tails {
+  left: auto;
+  right: 0;
+  scale: -1 1;
+}
+.horns {
+  width: 100%;
+  height: 92%;
+  animation: gate var(--life) var(--start) both;
+}
+.scene[data-scene="sakura"] {
+  background: linear-gradient(#7c78db, #ffaabb 30%, #ffc08e 50%, #66407f);
+}
+.train {
+  width: 250%;
+  height: 14%;
+  top: 60%;
+  border-block: 1cqh solid #22234e;
+  background:
+    linear-gradient(transparent 71%, #d55154 71% 80%, #faf1ff 80%),
+    repeating-linear-gradient(
+      90deg,
+      #754973 0 1cqh,
+      #ffdbac 1cqh 7cqh,
+      #e9cdf8 7cqh 9cqh
+    );
+  animation: express var(--life) var(--start) both;
+}
+@keyframes express {
+  0%,
+  20% {
+    transform: translateX(75%);
+  }
+  85%,
+  100% {
+    transform: translateX(-75%);
+  }
+}

@@ -1,5 +1,6 @@
 "use server";
 
+import { isStyleSample } from "@/lib/card-motion";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -70,7 +71,7 @@ export async function savePackStyle(input: PackStyleInput): Promise<ActionResult
         field: "prompt",
       };
     }
-    if (input.sampleImageUrl && !isBlobUrl(input.sampleImageUrl)) {
+    if (input.sampleImageUrl && !isStyleSample(input.sampleImageUrl) && !isBlobUrl(input.sampleImageUrl)) {
       return { success: false, error: "Upload the sample picture again", field: "sampleImageUrl" };
     }
 

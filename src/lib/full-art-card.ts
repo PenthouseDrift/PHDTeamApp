@@ -1,3 +1,4 @@
+import { cleanMotion, type CardMotion } from "./card-motion";
 import { ART_STYLES } from "@/lib/card-maker";
 import type { MechanicalFault, MechanicalFaultType } from "@/lib/mechanical-faults";
 
@@ -171,6 +172,7 @@ export interface FullArtCardData {
   customStatValueColor?: string;
   customBottomBarBgColor?: string;
   customBottomBarBorderColor?: string;
+  customMotion?: CardMotion;
   /**
    * Frame effect override. Left unset, the card shows its tier's own effect (Legend rainbow, Mythic
    * flames) exactly as before. "flames" is the Mythic fire, "prismatic" the Legend rainbow, "none" no effect.
@@ -189,8 +191,23 @@ export interface FullArtCardData {
   customOverlayOpacity?: number;
 }
 /** Frame effects a card can be set to show, whatever its tier. */
-export type FrameEffect = "none" | "flames" | "prismatic";
-export const FRAME_EFFECTS: FrameEffect[] = ["none", "flames", "prismatic"];
+export const ANIMATED_BORDERS = [
+  { value: "spirit", label: "Foxfire", hint: "Turquoise spirit flames curl around gold seals." },
+  { value: "horns", label: "Oni armour", hint: "Crimson armour with gilded horns and crackling gold edges." },
+  { value: "petals", label: "Cherry blossom", hint: "Sakura branches with gently turning blossoms." },
+  { value: "electric", label: "Neon arcs", hint: "Cyan and pink current races along the edges." },
+  { value: "surf", label: "Breaking waves", hint: "Indigo waves curl over the corners with trails of golden spray." },
+  { value: "corona", label: "Solar flares", hint: "A glowing sunset rim with travelling flares and falling sparks." },
+] as const;
+export type AnimatedBorder = (typeof ANIMATED_BORDERS)[number]["value"];
+export type FrameEffect = "none" | "flames" | "prismatic" | AnimatedBorder;
+export const FRAME_EFFECTS: FrameEffect[] = ["none", "flames", "prismatic", ...ANIMATED_BORDERS.map(b => b.value)];
+export function frameLabel(effect: FrameEffect) {
+  if (effect === "none") return "No effect";
+  if (effect === "flames") return "Flames";
+  if (effect === "prismatic") return "Prismatic";
+  return ANIMATED_BORDERS.find(b => b.value === effect)?.label ?? effect;
+}
 
 export function emptyFullArtCard(): FullArtCardData {
   return {
@@ -314,6 +331,7 @@ export function sanitizeFullArtCard(input: Partial<FullArtCardData> | null | und
     ...(clampColor(i.customStatValueColor) ? { customStatValueColor: clampColor(i.customStatValueColor) } : {}),
     ...(clampColor(i.customBottomBarBgColor) ? { customBottomBarBgColor: clampColor(i.customBottomBarBgColor) } : {}),
     ...(clampColor(i.customBottomBarBorderColor) ? { customBottomBarBorderColor: clampColor(i.customBottomBarBorderColor) } : {}),
+    customMotion: cleanMotion(i.customMotion),
     ...(FRAME_EFFECTS.includes(i.customFrameEffect as FrameEffect) ? { customFrameEffect: i.customFrameEffect } : {}),
     ...(typeof i.customFrameShine === "boolean" ? { customFrameShine: i.customFrameShine } : {}),
     ...(clampHexColor(i.customFlameColor) ? { customFlameColor: clampHexColor(i.customFlameColor) } : {}),

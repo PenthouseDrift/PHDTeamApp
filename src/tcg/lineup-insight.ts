@@ -1,3 +1,4 @@
+import { carAbility, abilityTier } from "./car-abilities";
 /**
  * What the track means for the cars and Crew cards a member brings, and the Auto-Pick that uses it.
  *
@@ -81,7 +82,11 @@ function score(
 function carTrackFit(ctx: LineupContext, car: MemberCard): number {
   let sum = 0;
   for (const sector of POSSIBLE_CORNERS) sum += score(ctx, car, sector, null, NEUTRAL_DEBUFF);
-  return sum / POSSIBLE_CORNERS.length;
+  // score() uses index 0. Average positional bonuses across all three slots.
+  const id = carAbility(car)?.id;
+  const points = 4 + abilityTier(car);
+  const positional = id === "launch" ? -2 * points / 3 : id === "switch" || id === "closer" ? points / 3 : 0;
+  return sum / POSSIBLE_CORNERS.length + positional;
 }
 
 /** Indexes of the `n` highest values, best first; ties go to the stronger card. */

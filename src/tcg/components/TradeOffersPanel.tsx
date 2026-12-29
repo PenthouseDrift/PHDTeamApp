@@ -1,4 +1,5 @@
 "use client";
+import { carAbility, abilityTier } from "../car-abilities";
 
 import { useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
@@ -152,7 +153,7 @@ export function TradeOffersPanel({
                       <div className="min-w-0 text-xs">
                         <p className="truncate font-black text-zinc-100">{o.listedCard.name}</p>
                         <p className="text-zinc-400">
-                          {rarityLabel(o.listedCard.tier)} · asking {o.listedPrice.toLocaleString()} P
+                          {carAbility(o.listedCard)?.name} {carAbility(o.listedCard) && "T"+abilityTier(o.listedCard)} {rarityLabel(o.listedCard.tier)} · asking {o.listedPrice.toLocaleString()} P
                         </p>
                       </div>
                     </div>
@@ -160,7 +161,7 @@ export function TradeOffersPanel({
                     <p className="text-[11px] font-black uppercase tracking-wide text-zinc-500">{mine ? "You give" : "They give"}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       {o.cards.map((c) => (
-                        <div key={c.id} className="w-12 shrink-0" title={`${c.name} (${rarityLabel(c.tier)})`}>
+                        <div key={c.id} className="w-12 shrink-0" title={`${c.name} ${carAbility(c) ? carAbility(c)?.name+" T"+abilityTier(c) : ""} (${rarityLabel(c.tier)})`}>
                           <FullArtCard card={c} className="drop-shadow-md" />
                         </div>
                       ))}
@@ -174,7 +175,7 @@ export function TradeOffersPanel({
                   </div>
 
                   {o.cards.length > 0 && (
-                    <p className="text-xs text-zinc-400">{o.cards.map((c) => `${c.name} (${rarityLabel(c.tier)})`).join(", ")}</p>
+                    <p className="text-xs text-zinc-400">{o.cards.map((c) => `${c.name} ${carAbility(c) ? carAbility(c)?.name+" T"+abilityTier(c) : ""} (${rarityLabel(c.tier)})`).join(", ")}</p>
                   )}
                   {o.message && <p className="rounded-lg bg-zinc-800 px-3 py-2 text-xs italic text-zinc-200">&ldquo;{o.message}&rdquo;</p>}
                   {o.note && !pending && <p className="text-xs text-zinc-400">{o.note}</p>}

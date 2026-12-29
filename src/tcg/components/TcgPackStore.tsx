@@ -1,4 +1,7 @@
 "use client";
+import {AbilityPull,AbilityOdds} from "@/tcg/components/AbilityPull";
+import type {AbilityCard} from "@/tcg/car-abilities";
+import { carAbility } from "../car-abilities";
 
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -6,6 +9,7 @@ import { createPortal } from "react-dom";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import { PackOpening, splitStorePackCards } from "@/components/member-cards/PackOpening";
 import { rarityLabel, type MemberCard } from "@/lib/card-roll";
+import type { PreviewTier } from "@/tcg/preview-tier";
 import { buyAndOpenCustomPack, buyStandardPackWithPCredits, previewOpenPackAction } from "@/tcg/actions";
 import { PackPicker, type CarouselPack } from "@/tcg/components/PackPicker";
 import { QuickSellSheet } from "@/tcg/components/QuickSellSheet";
@@ -15,7 +19,7 @@ import type { TcgCustomPackWithCards } from "@/tcg/types";
 import { BottomSheet, sheetPrimary, sheetSecondary } from "@/tcg/ui/BottomSheet";
 import { buzz } from "@/tcg/ui/feedback";
 import { useBottomChromeHeight, useIsPhone } from "@/tcg/ui/useBottomChrome";
-import { packCardsLabel, packExtraLabel, totalCardsInPack } from "@/tcg/pack-display";
+import { customCover, standardCover, totalCardsInPack } from "@/tcg/pack-display";
 import { BusyOverlay } from "@/tcg/ui/Shimmer";
 import { useToast } from "@/tcg/ui/Toast";
 
@@ -41,6 +45,7 @@ type PendingBuy = { id: string; via: "pcredits" | "cardCredit" };
 const STANDARD_ID = "standard";
 
 export function TcgPackStore({
+  userId, collection, onTryCar,
   pCredits,
   packCredits,
   standardPackPrice,
@@ -57,6 +62,9 @@ export function TcgPackStore({
   onCardsSold,
   showWalletBar = true,
 }: {
+  userId?: string;
+  collection?: MemberCard[];
+  onTryCar?: () => void;
   pCredits: number;
   packCredits: number;
   standardPackPrice: number;
@@ -90,10 +98,11 @@ export function TcgPackStore({
   /** Set after a Standard Pack purchase: offers to open it right away. */
   const [boughtStandard, setBoughtStandard] = useState<{ pricePaid: number; packCredits: number } | null>(null);
   const [openingState, setOpeningState] = useState<{
-    packName: string;
+    cover: CarouselPack;
     cards: MemberCard[];
     /** Cards in this pack that are new to the member's album, marked "NEW" in the reveal. Empty for a dev preview. */
     newCardIds?: string[];
+    abilityDrop?: AbilityCard;
     revealed: boolean;
     /** The pack that was opened, so the reveal can offer to open another one. Not set for a dev preview. */
     pack: TcgCustomPackWithCards | null;
@@ -106,8 +115,7 @@ export function TcgPackStore({
   const [sellOpen, setSellOpen] = useState(false);
   /** The pack an admin is rolling a dev preview of, so its button shows it is busy. */
   const [previewing, setPreviewing] = useState<string | null>(null);
-  /** Dev preview option: make sure the pack gives a Legend car card, to try the Legend reveal. Shared by every pack. */
-  const [guaranteeLegend, setGuaranteeLegend] = useState(false);
+  const [previewTier, setPreviewTier] = useState<PreviewTier>("normal");
 
   const standardOnSale = isOnSale(standardPackPrice, standardPackSalePrice);
   const effectiveStandardPrice = getEffectivePrice(standardPackPrice, standardPackSalePrice);
@@ -125,11 +133,7 @@ export function TcgPackStore({
     ...customPacks.map(
       (p): CarouselPack => ({
         id: p.id,
-        name: p.name,
-        variant: "custom",
-        cardsLabel: packCardsLabel(p),
-        extraLabel: packExtraLabel(p),
-        heroCard: p.setList[0]?.card,
+        ...customCover(p),
         discountPct: isOnSale(p.price, p.salePrice) ? getSaleDiscountPct(p.price, p.salePrice) : 0,
         priceLabel: `${getEffectivePrice(p.price, p.salePrice).toLocaleString()} P`,
       })
@@ -138,10 +142,7 @@ export function TcgPackStore({
       ? [
           {
             id: STANDARD_ID,
-            name: "Standard Pack",
-            variant: "standard" as const,
-            cardsLabel: "4 CARDS",
-            extraLabel: "+ RARE CHANCE",
+            ...standardCover,
             discountPct: standardOnSale ? standardDiscountPct : 0,
             priceLabel: `${effectiveStandardPrice.toLocaleString()} P`,
           },
@@ -190,9 +191,10 @@ export function TcgPackStore({
           onBalancesChange({ pCredits: res.data.pCredits, packCredits: res.data.packCredits });
           buzz(20);
           setOpeningState({
-            packName: res.data.packName,
+            cover: { id: pack.id, ...customCover(pack) },
             cards: res.data.cards,
             newCardIds: res.data.newCardIds,
+            abilityDrop: res.data.abilityDrop,
             revealed: false,
             pack,
           });
@@ -212,14 +214,15 @@ export function TcgPackStore({
 
   /** Admin dev tool: open a pack to watch the reveal. Nothing is charged, saved or kept. */
   async function handlePreviewPack(packId: string) {
-    if (previewing) return;
+    const cover = carouselPacks.find((p) => p.id === packId);
+    if (previewing || !cover) return;
     setError(null);
     setPreviewing(packId);
     try {
-      const res = await previewOpenPackAction(packId, { guaranteeLegend });
+      const res = await previewOpenPackAction(packId, { tier: previewTier });
       if (res.success) {
         buzz(20);
-        setOpeningState({ packName: res.data.packName, cards: res.data.cards, revealed: false, pack: null, preview: { packId } });
+        setOpeningState({ cover, cards: res.data.cards, revealed: false, pack: null, preview: { packId } });
       } else {
         setError(res.error);
         toast(res.error, "error");
@@ -458,6 +461,7 @@ export function TcgPackStore({
         </div>
       ) : (
         <>
+          <AbilityOdds />
           {/* 1 and 2: pick a pack, and see what it costs. Side by side on a wide screen. */}
           <div className="grid gap-3 sm:gap-4 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] lg:gap-6">
             <section aria-labelledby="ps-choose" className={`${panel} space-y-4`}>
@@ -538,8 +542,8 @@ export function TcgPackStore({
                   <DevPreviewButton
                     busy={previewing === (activePack?.id ?? STANDARD_ID)}
                     disabled={previewing !== null}
-                    guaranteeLegend={guaranteeLegend}
-                    onGuaranteeChange={setGuaranteeLegend}
+                    previewTier={previewTier}
+                    onTierChange={setPreviewTier}
                     onClick={() => handlePreviewPack(activePack?.id ?? STANDARD_ID)}
                   />
                 </div>
@@ -626,9 +630,10 @@ export function TcgPackStore({
       {/* Quick sell the cards from the pack that was just opened */}
       {sellOpen && openingState && !openingState.preview && onCardsSold && (
         <QuickSellSheet
+          userId={userId} collection={collection}
           cards={openingState.cards.filter((c) => !(openingState.sold ?? []).includes(c.id))}
           title="Quick sell this pack"
-          subtitle={openingState.packName}
+          subtitle={openingState.cover.name}
           keepRareByDefault
           onClose={() => setSellOpen(false)}
           onSold={(result) => {
@@ -653,7 +658,7 @@ export function TcgPackStore({
             className="gx-safe-t fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col overflow-y-auto overscroll-contain bg-black/90 backdrop-blur-md"
             role="dialog"
             aria-modal="true"
-            aria-label={`Opening ${openingState.packName}`}
+            aria-label={`Opening ${openingState.cover.name}`}
           >
             {/* my-auto centres this when it is shorter than the screen and lets it start at the top (never clipped) when it is taller */}
             <div className="mx-auto my-auto w-full max-w-xl space-y-3 px-4 pb-4 pt-2">
@@ -661,13 +666,13 @@ export function TcgPackStore({
                 <p className="text-xs font-bold uppercase tracking-widest text-amber-400">
                   {openingState.preview ? "🧪 Dev preview · not kept" : "Pack"}
                 </p>
-                <h3 className="text-lg font-black">{openingState.packName}</h3>
+                <h3 className="text-lg font-black">{openingState.cover.name}</h3>
               </div>
 
               <PackOpening
+                key={openingState.cards[0].id}
                 ready={true}
-                packName={openingState.packName}
-                packVariant="custom"
+                cover={openingState.cover}
                 newCardIds={openingState.newCardIds}
                 {...splitStorePackCards(openingState.cards)}
                 onRevealed={() =>
@@ -717,7 +722,16 @@ export function TcgPackStore({
                 };
                 return (
                   <div className="gx-safe-b sticky bottom-0 z-10 mt-auto border-t border-zinc-800 bg-zinc-950/95 px-4 pt-3 backdrop-blur">
-                    <div className="mx-auto w-full max-w-xl space-y-2">
+                    <div className="mx-auto max-h-[45dvh] w-full max-w-xl space-y-2 overflow-y-auto">
+                      {openingState.abilityDrop && <AbilityPull card={openingState.abilityDrop} />}
+                      {onTryCar && openingState.cards.filter(c => carAbility(c) && !openingState.sold?.includes(c.id)).map(c =>
+                        <button key={c.id} type="button" className="block min-h-11 w-full rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-sm font-black text-cyan-200"
+                          onClick={() => {
+                            try { localStorage.setItem("tcg:tryCar", c.id); }
+                            catch { return window.alert("Enable local storage to load this car into a lineup."); }
+                            setOpeningState(null);
+                            onTryCar();
+                          }}>Try {c.name} · {carAbility(c)?.name} →</button>)}
                       {showAgain && canPay && (
                         <button
                           type="button"
@@ -824,14 +838,14 @@ function DevPreviewButton({
   onClick,
   busy,
   disabled,
-  guaranteeLegend,
-  onGuaranteeChange,
+  previewTier,
+  onTierChange,
 }: {
   onClick: () => void;
   busy: boolean;
   disabled: boolean;
-  guaranteeLegend: boolean;
-  onGuaranteeChange: (next: boolean) => void;
+  previewTier: PreviewTier;
+  onTierChange: (next: PreviewTier) => void;
 }) {
   return (
     <div className="space-y-1.5 rounded-xl border border-dashed border-fuchsia-500/60 bg-fuchsia-500/5 p-2">
@@ -843,15 +857,19 @@ function DevPreviewButton({
       >
         {busy ? "Rolling a preview…" : "🧪 Dev preview · open, don’t keep"}
       </button>
-      <label className="flex min-h-9 cursor-pointer items-center justify-center gap-2 text-xs font-bold text-fuchsia-800 dark:text-fuchsia-200">
-        <input
-          type="checkbox"
-          checked={guaranteeLegend}
-          onChange={(e) => onGuaranteeChange(e.target.checked)}
-          className="h-4 w-4 accent-fuchsia-600"
-        />
-        Guarantee a Legend car card
-      </label>
+      <fieldset disabled={disabled}>
+        <legend className="mb-1 text-xs font-bold">Preview car rarity</legend>
+        <div className="grid grid-cols-4 gap-1">
+          {(["normal", "gold", "legend", "mythic"] as const).map((tier) => (
+            <button type="button" key={tier} aria-pressed={previewTier === tier}
+              onClick={() => onTierChange(tier)}
+              className={`min-h-11 rounded-lg text-xs font-bold capitalize ${previewTier === tier
+                ? "bg-fuchsia-700 text-white" : "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"}`}>
+              {tier}
+            </button>
+          ))}
+        </div>
+      </fieldset>
     </div>
   );
 }

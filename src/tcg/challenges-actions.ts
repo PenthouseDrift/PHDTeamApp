@@ -548,6 +548,7 @@ export async function completeChallengeBattleAction(input: {
   challengeId: string;
   won: boolean;
   playedCarCardIds?: string[];
+  drivingStyles?: Record<string, import("./car-abilities").DrivingStyle>;
   playerTotalScore?: number;
   opponentTotalScore?: number;
   playerCorners?: number;
@@ -602,7 +603,7 @@ export async function completeChallengeBattleAction(input: {
     }
 
     // 1. Process Clash battle result + streak + durability wear via clash core action
-    const battleRes = await completeClashBattleAction({ won, playedCarCardIds, playerTotalScore, opponentTotalScore, playerCorners, opponentCorners, battleId });
+    const battleRes = await completeClashBattleAction({ drivingStyles: input.drivingStyles, won, playedCarCardIds, playerTotalScore, opponentTotalScore, playerCorners, opponentCorners, battleId });
     if (!battleRes.success) {
       return { success: false, error: battleRes.error };
     }

@@ -18,9 +18,11 @@ export type TcgTab =
   | "clash"
   | "campaign"
   // The quick games opened from the Play page: Stat Duel, Pit Lane Rush and Drift Run (a 3D test).
+  | "tandem"
   | "duel"
   | "rush"
   | "drift"
+  | "drift-pro"
   | "collection"
   // The sticker book: every pack's set cards, greyed out until the member has them.
   | "album"
@@ -139,6 +141,7 @@ export interface TcgStoreConfig {
 
 /** Persistent player Clash Arena battle stats stored in `tcg:clash:stats:<userId>`. */
 export interface ClashPlayerStats {
+  season?: { month: string; points: number; peak: number };
   wins: number;
   losses: number;
   streak: number;

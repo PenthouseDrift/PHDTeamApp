@@ -1,4 +1,6 @@
 "use server";
+import {inventoryKey} from "@/tcg/ability-inventory";
+import {rollAbilityCard,abilityKey,type AbilityCard} from "@/tcg/car-abilities";
 
 import { hostedCheckoutUrl } from "@/lib/sumup-urls";
 import { requestBaseUrl } from "@/lib/request-base-url";
@@ -21,6 +23,7 @@ import {
   pickCommunityCardSource,
   removeFromCommunityPool,
 } from "@/lib/member-card-store";
+import { previewCards, type PreviewTier } from "./preview-tier";
 import { MEMBER_ART_ZOOM, cardTitle, type MemberCard, type StoredMemberCard } from "@/lib/card-roll";
 import { CardArtError } from "@/lib/card-art-generate";
 import { STANDARD_PACK_ID, applyVariant, emptyPackConfig, rollPackCard, rollStatsForTier, MAX_CARDS_PER_PACK } from "@/lib/pack-config";
@@ -81,6 +84,7 @@ import {
 } from "./storage";
 import { buildPackContents, type PackContents } from "./pack-contents";
 import { buildPackExtraCards } from "./pack-extras";
+import { frameFieldsFor } from "@/lib/pack-styles";
 import { simulateOnePack } from "./pack-simulate";
 import type {
   PCreditBundle,
@@ -593,7 +597,7 @@ async function chargeForPack(
 export async function buyAndOpenCustomPack(
   packId: string,
   options?: { payWith?: PackPayment }
-): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string; newCardIds: string[] }>> {
+): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string; newCardIds: string[]; abilityDrop: AbilityCard }>> {
   const user = await currentUser();
   if (!user) return { success: false, error: "Please sign in to buy and open a pack." };
   if (!MEMBER_CARD_ID_PATTERN.test(packId)) return { success: false, error: "Invalid pack." };
@@ -677,6 +681,7 @@ export async function buyAndOpenCustomPack(
               customStatValueColor: source.customStatValueColor,
               customBottomBarBgColor: source.customBottomBarBgColor,
               customBottomBarBorderColor: source.customBottomBarBorderColor,
+              customMotion: source.customMotion,
               customFrameEffect: source.customFrameEffect,
               customFrameShine: source.customFrameShine,
               customFlameColor: source.customFlameColor,
@@ -733,6 +738,8 @@ export async function buyAndOpenCustomPack(
       }
     }
 
+    const abilityDrop = rollAbilityCard(rng);
+    tx.hincrby(inventoryKey(user.id), abilityKey(abilityDrop), 1);
     tx.hincrby(`member:${user.id}`, "packsOpened", 1);
     await tx.exec();
 
@@ -753,6 +760,7 @@ export async function buyAndOpenCustomPack(
         packCredits: await getCardCredits(user.id),
         packName: hydrated.name,
         newCardIds,
+        abilityDrop,
       },
     };
   } catch (error) {
@@ -770,12 +778,12 @@ export async function buyAndOpenCustomPack(
  * Admin only, for development. Open a pack to see the opening and the cards, without keeping anything: nobody is charged,
  * nothing is saved to the collection, the community pool or the member's pack count, and the AI is never asked for a
  * picture. It rolls the same way a real pack does (see `simulateOnePack`). A card a real pack would draw from the member's
- * car photo comes back as a placeholder in the rarity that was rolled, so the reveal (and the Legend animation) can be tried.
- * `guaranteeLegend` makes sure one car card is a Legend. Works for the Standard Pack (`standard`) and any custom pack.
+ * car photo comes back as a placeholder in the rarity that was rolled, so the reveal can be tried.
+ * The optional tier is guaranteed on a temporary car card. Works for the Standard Pack (`standard`) and any custom pack.
  */
 export async function previewOpenPackAction(
   packId: string,
-  options?: { guaranteeLegend?: boolean }
+  options?: { tier?: PreviewTier }
 ): Promise<ActionResult<{ cards: MemberCard[]; packName: string }>> {
   const user = await currentUser();
   if (!user || user.role !== "admin") return { success: false, error: "Only admins can preview a pack opening." };
@@ -814,6 +822,7 @@ export async function previewOpenPackAction(
       ...base,
       id: `preview-${randomUUID()}`,
       createdAt: now + i,
+      cardType: source.cardType,
       name: source.name,
       ability: source.ability,
       effect: source.effect,
@@ -847,12 +856,14 @@ export async function previewOpenPackAction(
             ...base,
             id: `preview-${randomUUID()}`,
             createdAt: now + i,
+            ...frameFieldsFor(slot.frame),
+            packStyleName: slot.styleName,
             name: slot.styleName ? `${slot.styleName} card` : "Your car",
             ability: "Drawn from your car photo in a real pack",
             effect: "Dev preview placeholder",
             tier: slot.tier,
             stats: rollStatsForTier(slot.tier, rng),
-            imageUrl: "/logo.png",
+            imageUrl: slot.sampleImageUrl ?? "/logo.png",
             imageZoom: 100,
             imageX: 50,
             imageY: 50,
@@ -881,30 +892,18 @@ export async function previewOpenPackAction(
 
     if (pulled.length === 0) return { success: false, error: "Nothing came out of that pack. Check its setup." };
 
-    // Guarantee a Legend car card, for trying out the Legend reveal: if the roll didn't give one, the first car card is made
-    // a Legend (with stats to fit). Only this throwaway preview copy changes.
-    if (options?.guaranteeLegend) {
-      const isCar = (c: StoredMemberCard) => c.cardType !== "crew" && c.cardType !== "maintenance";
-      const hasLegend = pulled.some((c) => isCar(c) && (c.tier === "legend" || c.tier === "mythic"));
-      const target = pulled.find(isCar);
-      if (!hasLegend && target) {
-        target.tier = "legend";
-        target.stats = rollStatsForTier("legend", rng);
-        // The card may be a lower rarity set card with its own frame colours (a copper border, say). Drop those so the
-        // preview card gets the standard Legend frame instead of a Legend badge on a bronze-looking card.
-        target.customBorderColor = undefined;
-        target.customStatLabelColor = undefined;
-        target.customStatValueColor = undefined;
-        target.customBottomBarBgColor = undefined;
-        target.customBottomBarBorderColor = undefined;
-        target.customFrameEffect = undefined;
-        target.customFrameShine = undefined;
-        target.customFlameColor = undefined;
-        target.customOverlayColor = undefined;
-        target.customOverlayOpacity = undefined;
-      }
-    }
-    return { success: true, data: { cards: pulled.map(publicCard), packName } };
+    const cards = previewCards(pulled.map(publicCard), options?.tier, rng, (tier, index) => {
+      const prints = legacyList.filter(({ card }) =>
+        card.tier === tier && (!card.cardType || card.cardType === "car") && card.imageUrl
+      );
+      if (!prints.length) return;
+      const source = prints[Math.floor(rng() * prints.length)].card;
+      return publicCard(fromSet(source, index, {
+        stats: Object.values(source.stats).every(n => Number(n) > 0) ? source.stats : rollStatsForTier(tier, rng),
+      }));
+    });
+    if (!cards) return { success: false, error: "This preview has no car to use for a forced reveal." };
+    return { success: true, data: { cards, packName } };
   } catch (error) {
     console.error("[tcg] previewOpenPackAction failed:", error);
     return { success: false, error: error instanceof Error ? error.message : "Could not preview that pack." };
@@ -937,7 +936,7 @@ const clampText = (v: unknown, max: number) => (typeof v === "string" ? v.replac
 export async function openCustomPackWithCar(
   packId: string,
   input: OpenCustomPackInput
-): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string; newCardIds: string[] }>> {
+): Promise<ActionResult<{ cards: MemberCard[]; pCredits: number; packCredits: number; packName: string; newCardIds: string[]; abilityDrop: AbilityCard }>> {
   const user = await currentUser();
   if (!user) return { success: false, error: "Please sign in to open a pack." };
   if (!MEMBER_CARD_ID_PATTERN.test(packId)) return { success: false, error: "Invalid pack." };
@@ -1101,6 +1100,8 @@ export async function openCustomPackWithCar(
       tx.zadd(memberCardsIndexKey(user.id), { score: stored.createdAt, member: stored.id });
       tx.zadd(ALL_MEMBER_CARDS_INDEX, { score: stored.createdAt, member: stored.id });
     }
+    const abilityDrop = rollAbilityCard(rng);
+    tx.hincrby(inventoryKey(user.id), abilityKey(abilityDrop), 1);
     tx.hincrby(`member:${user.id}`, "packsOpened", 1);
     await tx.exec();
     refund = null; // saved: nothing to refund from here on
@@ -1126,6 +1127,7 @@ export async function openCustomPackWithCar(
         packCredits: await getCardCredits(user.id),
         packName: hydrated.name,
         newCardIds,
+        abilityDrop,
       },
     };
   } catch (error) {

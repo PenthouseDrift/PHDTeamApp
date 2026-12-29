@@ -45,7 +45,9 @@ interface NewAppShellProps {
 }
 
 const EXPLORE_LINKS: { href: string; label: string; icon: ShellIconName }[] = [
+  { href: "/cards?tab=play", label: "Play", icon: "game" },
   { href: "/cards?tab=collection", label: "My cards", icon: "cards" },
+  { href: "/cards?tab=store", label: "Card packs", icon: "basket" },
   { href: "/showcase", label: "Shell showcase", icon: "showcase" },
   { href: "/dashboard2/events", label: "Track events", icon: "events" },
   { href: "/dashboard2/guest", label: "Guest check-in", icon: "guest" },
@@ -246,7 +248,7 @@ export function NewAppShell({
           </Link>
 
           <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-            Explore
+            Quick links
           </p>
           {EXPLORE_LINKS.map((link) => (
             <Link key={link.href} href={link.href} className={sidebarLink(pathname.startsWith(link.href))}>

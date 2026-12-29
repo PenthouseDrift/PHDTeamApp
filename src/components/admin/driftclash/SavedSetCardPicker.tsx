@@ -57,6 +57,7 @@ export function SavedSetCardPicker({
   tier,
   cards,
   styles,
+  initialCardId,
   mode = "rarity",
   onAdd,
   onAddMany,
@@ -70,6 +71,7 @@ export function SavedSetCardPicker({
    * can be added as it is and there is nothing to reroll.
    */
   mode?: "rarity" | "bonus";
+  initialCardId?: string;
   /** Saved cards that are not already in this rarity, of any rarity. */
   cards: SetCard[];
   styles: PackStyle[];
@@ -88,9 +90,10 @@ export function SavedSetCardPicker({
   const [adding, startAdd] = useTransition();
   const [search, setSearch] = useState("");
   const [sameRarityOnly, setSameRarityOnly] = useState(false);
-  const [selected, setSelected] = useState<SetCard | null>(null);
+  const initialCard = cards.find(c => c.id === initialCardId);
+  const [selected, setSelected] = useState<SetCard | null>(initialCard ?? null);
   /** What happens to the card's stats on this rarity. Null in a bonus pull, where stats are set when the card is given out. */
-  const [statsChoice, setStatsChoice] = useState<StatsChoice | null>(null);
+  const [statsChoice, setStatsChoice] = useState<StatsChoice | null>(() => initialCard && mode === "rarity" ? defaultStatsChoice(initialCard, tier) : null);
   const [restyle, setRestyle] = useState<RestyleChoice>(NO_RESTYLE);
   /** "Select several": clicking a card ticks it instead of opening it. */
   const [multi, setMulti] = useState(false);
@@ -153,7 +156,7 @@ export function SavedSetCardPicker({
   if (cards.length === 0) {
     return (
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        No saved cards to add yet. Make one in the Card maker, or pick a member&apos;s car on the Members&apos; cars tab; it is saved here automatically.
+        No more saved cards to add here. Create a card from a photo or choose another rarity.
       </p>
     );
   }
@@ -273,7 +276,7 @@ export function SavedSetCardPicker({
             className={inputCls}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Car, driver or team"
+            placeholder="Car, driver, team or chassis"
             maxLength={60}
           />
         </div>
@@ -285,6 +288,9 @@ export function SavedSetCardPicker({
         )}
       </div>
 
+      <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400" role="status">
+        {shown.length} of {cards.length} available · Recently saved first
+      </p>
       {canSelectSeveral && (
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
@@ -345,7 +351,7 @@ export function SavedSetCardPicker({
                     </span>
                   )}
                   <span className="mt-1 block truncate text-xs font-bold">{c.name}</span>
-                  <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">{tierLabel(c.tier)}</span>
+                  <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">{[tierLabel(c.tier), c.driver, c.team].filter(Boolean).join(" · ")}</span>
                 </button>
               </li>
             );

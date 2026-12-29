@@ -1,3 +1,4 @@
+import { abilityScore, driveSettings, type DrivingStyle } from "./car-abilities";
 import { CLASH_SECTOR_POOL, computeSectorStatScore, type ClashSectorId, type ClashSectorSpec } from "./clash-corners";
 import type { MemberCard } from "@/lib/card-roll";
 import type { FullArtTier } from "@/lib/full-art-card";
@@ -1122,10 +1123,10 @@ export function computeDebuffBreakdown(params: {
   // Condition
   const hasCondition = Boolean(pen.condition);
   let conditionMet = false;
-  let conditionStat = pen.condition?.stat;
-  let conditionOp = pen.condition?.op;
+  const conditionStat = pen.condition?.stat;
+  const conditionOp = pen.condition?.op;
   let conditionThreshold = 0;
-  let conditionExtraPenalty = pen.condition?.extraPenalty ?? 0;
+  const conditionExtraPenalty = pen.condition?.extraPenalty ?? 0;
   let effectiveConditionPenalty = 0;
   let conditionLabel = "";
 
@@ -1476,6 +1477,9 @@ export interface CornerStatStages {
  * + finalePts + floorAdjust.
  */
 export interface CornerScoreParts {
+  abilityPts?: number;
+  chemistryPts?: number;
+  stylePts?: number;
   /** Points from the corner's formula applied to the final stats. */
   statScore: number;
   /** The working for `statScore`, e.g. "(TOTAL 64 = 64, then ×0.933 + 9.4 = 69)". */
@@ -1572,6 +1576,8 @@ export function applyCrewModsToStats(
 }
 
 function evaluateDriverOnCorner(params: {
+  cornerIdx: number;
+  style?: DrivingStyle;
   myCard: MemberCard;
   oppCard: MemberCard;
   myCrewCard: MemberCard;
@@ -1609,7 +1615,7 @@ function evaluateDriverOnCorner(params: {
   const targetTier = myCrewCard.tier ?? rawCrewDef.tier ?? "bronze";
   const crewDef = scaleCrewCardDefinition(rawCrewDef, targetTier);
   const mods = crewDef.modifiers ?? {};
-  const shield = Math.min(1, Math.max(0, mods.debuffShield ?? 0));
+  const shield = Math.min(1, Math.max(0, mods.debuffShield ?? 0) + (params.style === "conservative" ? 0.25 : 0));
 
   const myStats = getNormalizedCardStats(myCard);
   const oppStats = getNormalizedCardStats(oppCard);
@@ -1673,8 +1679,8 @@ function evaluateDriverOnCorner(params: {
   }
   if (
     mods.cornerSpecialist &&
-    (mods.cornerSpecialist.corners.includes(sector.id as any) ||
-      (sector.category && mods.cornerSpecialist.corners.includes(sector.category as any)))
+    (mods.cornerSpecialist.corners.some(c => c === sector.id) ||
+      (sector.category && mods.cornerSpecialist.corners.some(c => c === sector.category)))
   ) {
     crewPts += mods.cornerSpecialist.bonusPoints;
   }
@@ -1699,10 +1705,21 @@ function evaluateDriverOnCorner(params: {
     );
   }
 
-  const totalExtra = crewPts + trackPts + debuffPts;
+  const { ability, abilityPts, chemistryPts } = abilityScore(
+    myCard, params.cornerIdx, myRawTotal < oppRawTotal, trackPts, shield, crewDef.category
+  );
+  const stylePts = driveSettings(params.style).pts;
+  const bonusText = [
+    abilityPts && ability ? ` + ${abilityPts} ${ability.name}` : "",
+    chemistryPts ? ` + ${chemistryPts} Chemistry` : "",
+    stylePts ? ` ${stylePts > 0 ? "+" : "-"} ${Math.abs(stylePts)} Style` : "",
+  ].join("");
+  if (bonusText) effectsTriggered.push(`${sideLabel} ·${bonusText}`);
+  const totalExtra = crewPts + trackPts + debuffPts + abilityPts + chemistryPts + stylePts;
   const unfloored = statScore + tierBonus + totalExtra;
   const score = Math.max(5, unfloored);
   const scoreParts: CornerScoreParts = {
+    abilityPts, chemistryPts, stylePts,
     statScore,
     statFormula: formulaStr,
     tierBonus,
@@ -1731,7 +1748,7 @@ function evaluateDriverOnCorner(params: {
 
   return {
     score,
-    breakdown: `${formulaStr}${tierBonus ? ` + ${tierBonus} Tier` : ""}${crewPts > 0 ? ` + ${crewPts} Crew` : ""}${trackPts !== 0 ? ` ${trackPts > 0 ? `+ ${trackPts}` : `- ${Math.abs(trackPts)}`} Track` : ""}${debuffBreakdownText}${scoreParts.floorAdjust > 0 ? ` + ${scoreParts.floorAdjust} Min score` : ""}`,
+    breakdown: `${formulaStr}${tierBonus ? ` + ${tierBonus} Tier` : ""}${crewPts > 0 ? ` + ${crewPts} Crew` : ""}${trackPts !== 0 ? ` ${trackPts > 0 ? `+ ${trackPts}` : `- ${Math.abs(trackPts)}`} Track` : ""}${debuffBreakdownText}${bonusText}${scoreParts.floorAdjust > 0 ? ` + ${scoreParts.floorAdjust} Min score` : ""}`,
     crewBonusLabel: `${crewDef.icon} ${crewDef.name} (${crewSummaryParts.join(" · ") || "Active"})`,
     debuffBreakdown,
     trackBreakdown,
@@ -1747,6 +1764,8 @@ function evaluateDriverOnCorner(params: {
 }
 
 export function evaluateCornerMatchup(params: {
+  playerStyle?: DrivingStyle;
+  rivalStyle?: DrivingStyle;
   cornerIdx: 0 | 1 | 2;
   sector?: ClashSectorSpec;
   playerCard: MemberCard;
@@ -1781,6 +1800,8 @@ export function evaluateCornerMatchup(params: {
   ];
 
   const pRes = evaluateDriverOnCorner({
+    cornerIdx,
+    style: params.playerStyle,
     myCard: playerCard,
     oppCard: rivalCard,
     myCrewCard: pCrew,
@@ -1793,6 +1814,8 @@ export function evaluateCornerMatchup(params: {
   });
 
   const rRes = evaluateDriverOnCorner({
+    cornerIdx,
+    style: params.rivalStyle,
     myCard: rivalCard,
     oppCard: playerCard,
     myCrewCard: rCrew,

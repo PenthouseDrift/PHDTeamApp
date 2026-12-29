@@ -1,4 +1,5 @@
 "use client";
+import {AbilityPull} from "./AbilityPull";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -210,9 +211,9 @@ export function DailyGiftCard({
                 <h3 className="text-lg font-black">Mini Pack</h3>
               </div>
               <PackOpening
+                chooseWrapper={false}
                 ready
-                packName="Mini Pack"
-                packVariant="custom"
+                cover={{ name: "Mini Pack", variant: "custom" }}
                 newCardIds={result.newCardIds}
                 {...splitStorePackCards(result.cards)}
                 onRevealed={() => setRevealed(true)}
@@ -221,6 +222,7 @@ export function DailyGiftCard({
             {revealed && (
               <div className="gx-safe-b sticky bottom-0 z-10 mt-auto border-t border-zinc-800 bg-zinc-950/95 px-4 pt-3 backdrop-blur">
                 <div className="mx-auto w-full max-w-xl">
+                  {result.abilityDrop && <AbilityPull card={result.abilityDrop}/>}
                   <button
                     type="button"
                     onClick={() => {

@@ -1,0 +1,180 @@
+.fan {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  isolation: isolate;
+  color: white;
+  text-align: center;
+  user-select: none;
+  background: radial-gradient(ellipse at 50% 40%, #3e365e 0%, #161423 45%, #090b14 82%);
+}
+.fan::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(115deg, transparent 0 24px, #ffffff06 24px 26px);
+  mask-image: linear-gradient(transparent, #000 42%, transparent);
+}
+.title,
+.footer {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  z-index: 7;
+}
+.title {
+  top: 4%;
+}
+.title b {
+  font-size: clamp(20px, 5cqh, 31px);
+  font-weight: 1000;
+  text-transform: uppercase;
+  font-style: italic;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.title span,
+.footer span {
+  color: #c5c5d9;
+  font-size: clamp(10px, 3.2cqw, 13px);
+}
+.reel {
+  position: absolute;
+  inset: 16% 0 29%;
+  touch-action: pan-y;
+  perspective: 850px;
+}
+.slot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(49cqw, 29cqh, 190px);
+  aspect-ratio: 5/8;
+  transform: translate(-50%, -50%) translate(var(--x), var(--down)) rotate(var(--rotate)) scale(var(--size));
+  transition:
+    transform 0.34s cubic-bezier(0.2, 0.85, 0.24, 1.1),
+    opacity 0.2s;
+}
+.slot :global(.pc-tear) {
+  width: 100%;
+}
+.slot :global(.pc-tear-piece),
+.side > * {
+  pointer-events: none;
+}
+.side {
+  width: 100%;
+  display: block;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  filter: brightness(0.83) drop-shadow(0 10px 10px #0009);
+}
+.side:hover {
+  filter: brightness(1.1);
+}
+.fan[data-opening="true"] .slot[data-centre="false"] {
+  opacity: 0 !important;
+  translate: 0 30%;
+  transition:
+    opacity 0.22s,
+    translate 0.32s;
+}
+.footer {
+  bottom: 3%;
+  gap: min(1cqh, 6px);
+}
+.nav {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+.nav > div {
+  min-width: 110px;
+}
+.nav button,
+.open {
+  min-height: 44px;
+  border-radius: 14px;
+  cursor: pointer;
+  font-weight: 900;
+}
+.nav button {
+  width: 44px;
+  border: 1px solid #ffffff38;
+  background: #ffffff0c;
+  font-size: 26px;
+  line-height: 1;
+}
+.open {
+  background: linear-gradient(#ffdb72, #ffb62c);
+  color: #1f1407;
+  width: min(78%, 285px);
+  font-size: 16px;
+  box-shadow:
+    0 4px #a05716,
+    0 8px 23px #f5a81e22;
+}
+.open:active {
+  transform: translateY(2px);
+}
+.dots {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+}
+.dots i {
+  background: #73758b;
+  width: 6px;
+  height: 6px;
+  border-radius: 10px;
+  transition: width 0.2s;
+}
+.dots i[data-on="true"] {
+  background: #ffcd57;
+  width: 21px;
+}
+.fan button:focus-visible {
+  outline: 3px solid #ffce60;
+  outline-offset: 2px;
+}
+.summary {
+  position: absolute;
+  top: 3%;
+  inset-inline: 5%;
+  text-align: center;
+  color: white;
+  z-index: 9;
+  pointer-events: none;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 5px #000;
+}
+.summary span {
+  margin-left: 8px;
+  color: #69ffbe;
+}
+@container (max-height:465px) {
+  .footer span {
+    display: none;
+  }
+  .reel {
+    bottom: 32%;
+  }
+  .title {
+    top: 2%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot,
+  .dots i,
+  .fan[data-opening="true"] .slot[data-centre="false"] {
+    transition: none;
+  }
+}

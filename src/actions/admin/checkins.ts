@@ -221,6 +221,7 @@ export async function getTodayCheckIns(): Promise<CheckInEntry[]> {
 }
 
 export async function getCheckInsByDate(date: string): Promise<CheckInEntry[]> {
+  if ((await requireStaff())?.role !== "admin") return [];
   const entries = await redis.lrange(`checkins:${date}`, 0, -1);
 
   if (!entries || entries.length === 0) return [];

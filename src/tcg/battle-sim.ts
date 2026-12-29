@@ -4,10 +4,10 @@
  *
  *   per corner: the player sees the rival's car and picks theirs; each side is dealt 3 debuff cards and
  *   plays one on the other's car (the picks are made at the same time); the player picks a Crew card,
- *   the rival picks its Crew card without seeing the player's, then (with `finale` on) both sides play a random
- *   finale, and the corner is scored.
+ *   the rival picks its Crew card without seeing the player's, then (with `finale` on) both sides play the next
+ *   finale in a shuffled set, and the corner is scored.
  *
- *   A "good" player plays the debuff that hurts the rival's car most; a "casual" one plays the rarest card
+ *   A "good" player chooses a debuff from its visible effect and the sector; a "casual" one plays the rarest card
  *   they are dealt (a human picks the shiny one).
  *
  * The winner is the side with more corners, then the higher total, with an exact tie going to the player
@@ -16,6 +16,7 @@
  * Pure and seedable. Used by scripts/simulate-clash.ts. Not imported by the app.
  */
 
+import { shuffleFinales, visibleDebuffIndex } from "./clash-flow";
 import type { MemberCard } from "@/lib/card-roll";
 import {
   CREW_CARD_SET,
@@ -43,7 +44,6 @@ import {
   defaultPlayerChoice,
   resolveFinale,
   rollAllocationWeights,
-  rollFinaleMode,
   type FinaleChoice,
 } from "./finale";
 import {
@@ -84,7 +84,7 @@ const CORNERS: Corner[] = [0, 1, 2];
 let idCounter = 0;
 function carCard(rng: Rng, tier: FullArtTier, who: string): MemberCard {
   return {
-    id: `${who}-car-${idCounter++}`,
+    id: `${who}-car-${Math.floor(rng() * 4294967296)}`,
     userId: who,
     name: `${who} car`,
     ability: "",
@@ -293,6 +293,16 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
     rivalCrew = arranged.crew;
   }
 
+  const finales = cfg.finale ? shuffleFinales(rng) : [];
+  // Rival stats are concealed. Estimate the opposition with the player's own average
+  // garage stats so even crew cards with an opponent-dependent effect stay blind.
+  const average = (key: keyof MemberCard["stats"]) =>
+    String(Math.round(player.cars.reduce((total, car) => total + Number(car.stats[key]), 0) / player.cars.length));
+  const benchmark = {
+    ...player.cars[1],
+    stats: { drift: average("drift"), accel: average("accel"), grip: average("grip"), steer: average("steer") },
+  };
+
   const playerCarsLeft = [0, 1, 2];
   const playerCrewLeft = [0, 1, 2];
   const rivalCrewUsed: number[] = [];
@@ -312,7 +322,7 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
           cornerIdx: k,
           sector: sectors[k],
           playerCard: player.cars[slot],
-          rivalCard: rivalCar,
+          rivalCard: benchmark,
           playerCrewCard: null,
           rivalCrewCard: null,
           playerDebuffCard: NEUTRAL_DEBUFF,
@@ -334,21 +344,7 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
     const rivalHand = dealHand(DEBUFF_CARD_SET, rng);
     let playerPick = 0;
     if (cfg.player === "good") {
-      const hurt = playerHand.map((debuff) => {
-        const r = evaluateCornerMatchup({
-          cornerIdx: k,
-          sector: sectors[k],
-          playerCard: playerCar,
-          rivalCard: rivalCar,
-          playerCrewCard: null,
-          rivalCrewCard: null,
-          playerDebuffCard: NEUTRAL_DEBUFF,
-          rivalDebuffCard: debuff,
-          trackCard: track,
-        });
-        return r.playerScore - r.rivalScore;
-      });
-      playerPick = hurt.indexOf(Math.max(...hurt));
+      playerPick = visibleDebuffIndex(playerHand, sectors[k]);
     } else {
       const rarity = playerHand.map((d) => TIER_RANK[d.tier] ?? 0);
       playerPick = rarity.indexOf(Math.max(...rarity));
@@ -380,7 +376,7 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
           cornerIdx: k,
           sector: sectors[k],
           playerCard: playerCar,
-          rivalCard: rivalCar,
+          rivalCard: benchmark,
           playerCrewCard: player.crew[slot],
           rivalCrewCard: null,
           playerDebuffCard: debuffsOnPlayer[k],
@@ -429,10 +425,10 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
       rivalDebuffCard: debuffsOnRival[k],
       trackCard: track,
     });
-    // The finale: a random last game for the corner, settled before it is judged.
+    // Each finale appears once per three-corner match.
     let judged = result;
     if (cfg.finale && result.playerFinalStats && result.rivalFinalStats) {
-      const mode = rollFinaleMode(rng);
+      const mode = finales[k];
       const weights = rollAllocationWeights(rng);
       const playerChoice: FinaleChoice =
         mode === "timing"

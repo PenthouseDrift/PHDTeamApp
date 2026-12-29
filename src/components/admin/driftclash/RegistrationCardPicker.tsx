@@ -161,7 +161,7 @@ export function RegistrationCardPicker({
     <div className="space-y-4">
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         Make a {tierLabel(tier)} card from a registration: pick the person, one of their forms, one of the pictures they uploaded and a
-        style. The picture is copied into the app, so it is safe if the registration changes later.
+        style. Only registrations with game consent are shown. The card keeps a separate copy of the photo.
       </p>
 
       {(reg || form || picture || style) && (
@@ -190,7 +190,7 @@ export function RegistrationCardPicker({
             />
           </div>
           {sources.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">No registration has a picture that can be used yet.</p>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">No registrations with game consent and usable photos yet.</p>
           ) : shown.length === 0 ? (
             <p className="text-sm text-zinc-500 dark:text-zinc-400">No registrations match &ldquo;{query.trim()}&rdquo;.</p>
           ) : (
@@ -223,11 +223,6 @@ export function RegistrationCardPicker({
       {reg && !form && (
         <div className="space-y-3">
           <p className={labelCls}>Which form?</p>
-          {!reg.consentGameData && (
-            <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-              This person has not said their details can be used in the game. Check with them before using their pictures.
-            </p>
-          )}
           <ul className="grid gap-2 sm:grid-cols-2" aria-label="Forms in this registration">
             {reg.cars.map((c, i) => (
               <li key={c.id}>

@@ -80,7 +80,7 @@ export async function listRegistrationCardSourcesAction(): Promise<ActionResult<
     const session = await auth();
     if (session?.user?.role !== "admin") return { success: false, error: "Only admins can use registrations" };
 
-    const all = (await listRegistrations()).slice(0, MAX_SOURCES);
+    const all = (await listRegistrations()).filter(r => r.consentGameData === true).slice(0, MAX_SOURCES);
     const out: RegistrationCardSource[] = [];
     for (const r of all) {
       const cars: RegistrationCardCar[] = (r.cars ?? [])

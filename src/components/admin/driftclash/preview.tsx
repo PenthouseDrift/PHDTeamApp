@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import { ART_STYLES } from "@/lib/card-maker";
 import {
+  frameLabel,
   tierArtPrompt,
   tierInfo,
   type FullArtCardData,
@@ -169,7 +170,7 @@ export function StyleDetails({ style, tier }: { style: PackStyle; tier: FullArtT
           {!style.prompt ? "No prompt: uses the rarity's normal prompt" : style.promptMode === "full" ? "Full prompt, sent as written" : "Art style, added to the rarity's scene"}
         </span>
         <span className={chip}>
-          Frame effect: {frame.effect === "tier" ? "the rarity's own" : frame.effect === "none" ? "none" : frame.effect === "flames" ? "flames" : "prismatic"}
+          Frame effect: {frame.effect === "tier" ? "the rarity's own" : frameLabel(frame.effect)}
         </span>
         {frame.effect !== "tier" && <span className={chip}>Shine: {frame.shine ? "on" : "off"}</span>}
         {frame.effect === "flames" && frame.flameColour && (

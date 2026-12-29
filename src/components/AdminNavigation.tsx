@@ -1,10 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { NotificationsPopover } from "@/components/NotificationsPopover";
 import { QRPopover } from "@/components/QRPopover";
+import { StudioLinks } from "./navigation/StudioLinks";
 import { ThemeAppIcon } from "@/components/ThemeAppIcon";
 
 interface NavUser {
@@ -42,6 +44,7 @@ const adminNavItems: AdminNavItem[] = [
 
 // Secondary nav — grouped under "More".
 const adminMoreItems: AdminNavItem[] = [
+  { href: "/admin/more", label: "All tools", icon: MoreIcon },
   // Click & Collect — marketplace orders paid online, awaiting collection.
   { href: "/admin/click-collect", label: "Click & Collect", icon: ShopIcon, adminOnly: true, match: ["/admin/click-collect"] },
   { href: "/admin/events", label: "Events", icon: EventsIcon },
@@ -65,8 +68,9 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
   const [moreOpen, setMoreOpen] = useState(false);
   const isModerator = user.role === "moderator";
   const roleLabel = user.role === "moderator" ? "Moderator" : user.role === "admin" ? "Admin" : "Staff";
-  const visibleItems = adminNavItems.filter((item) => !isModerator || !item.adminOnly);
-  const visibleMoreItems = adminMoreItems.filter((item) => !isModerator || !item.adminOnly);
+  const allowed = (item: AdminNavItem) => user.role === "admin" || (isModerator && !item.adminOnly);
+  const visibleItems = adminNavItems.filter(allowed);
+  const visibleMoreItems = adminMoreItems.filter(allowed);
 
   // Does an item match the current path? Considers its own href (exact or
   // sub-path) plus any extra `match` prefixes (used by combined entries).
@@ -105,7 +109,7 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
           {user.id && <NotificationsPopover userId={user.id} initialUnreadCount={unreadNotifications} />}
           <Link href="/profile">
             {user.image ? (
-              <img
+              <Image unoptimized width={32} height={32}
                 src={user.image}
                 alt={user.name ?? roleLabel}
                 className="w-8 h-8 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
@@ -129,7 +133,7 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
             </span>
           </Link>
           {user.image ? (
-            <img
+            <Image unoptimized width={32} height={32}
               src={user.image}
               alt={user.name ?? roleLabel}
               className="w-8 h-8 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700 shrink-0"
@@ -171,6 +175,7 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
             );
           })}
 
+          {user.role === "admin" && <StudioLinks pathname={pathname}/>}
           {/* More (collapsible) */}
           {visibleMoreItems.length > 0 && (
             <div>
@@ -365,13 +370,6 @@ function BackIcon({ className }: { className?: string }) {
   );
 }
 
-function UsersIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
-    </svg>
-  );
-}
 
 function EventsIcon({ className }: { className?: string }) {
   return (

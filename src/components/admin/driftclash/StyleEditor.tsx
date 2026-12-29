@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import ImageUploader from "@/components/ui/ImageUploader";
-import { FULL_ART_TIERS, type FullArtTier } from "@/lib/full-art-card";
+import { ANIMATED_BORDERS, FULL_ART_TIERS, type FullArtTier } from "@/lib/full-art-card";
 import {
   PACK_STYLE_COLOUR_FIELDS,
   type PackStyle,
@@ -12,8 +12,10 @@ import {
   type PackStylePromptMode,
   type StyleFrameEffect,
   stylePrompt,
+  styleToPreviewCard,
 } from "@/lib/pack-styles";
 import type { AdminCustomPrompt } from "@/actions/admin/custom-prompts";
+import { MotionControls, StyleStudio } from "@/components/cards/StyleStudio";
 import { deletePackStyle, savePackStyle } from "@/actions/admin/pack-styles";
 import { generateCardArt } from "@/actions/admin/card-art";
 import {
@@ -45,6 +47,7 @@ const EFFECTS: Array<{ value: StyleFrameEffect; label: string; hint: string }> =
   { value: "none", label: "No effect", hint: "A plain frame in your colours." },
   { value: "flames", label: "Flames", hint: "The Mythic fire around the border. You can colour it." },
   { value: "prismatic", label: "Prismatic", hint: "The Legend rainbow glow around the border." },
+  ...ANIMATED_BORDERS,
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -56,6 +59,7 @@ interface FormState {
   sourcePromptId?: string;
   prompt: string;
   promptMode: PackStylePromptMode;
+  motion?: PackStyle["frame"]["motion"];
   effect: StyleFrameEffect;
   shine: boolean;
   flameColour: string;
@@ -86,6 +90,7 @@ const fromStyle = (s: PackStyle): FormState => ({
   sourcePromptId: s.sourcePromptId,
   prompt: s.prompt,
   promptMode: s.promptMode,
+  motion: s.frame.motion,
   effect: s.frame.effect,
   shine: s.frame.shine,
   flameColour: s.frame.flameColour ?? "",
@@ -120,7 +125,7 @@ export function StyleEditor({
   const [refUrl, setRefUrl] = useState("");
   const [generating, startGenerating] = useTransition();
 
-  const noChange = !form.prompt.trim() && Object.keys(form.colours).length === 0 && form.effect === "tier";
+  const noChange = !form.motion && !form.overlayColour && !form.prompt.trim() && Object.keys(form.colours).length === 0 && form.effect === "tier";
 
   function reset(next: FormState = emptyForm()) {
     setForm(next);
@@ -153,6 +158,7 @@ export function StyleEditor({
         prompt: form.prompt,
         promptMode: form.promptMode,
         frame: {
+          motion: form.motion,
           colours: form.colours,
           effect: form.effect,
           shine: form.shine,
@@ -205,6 +211,7 @@ export function StyleEditor({
     prompt: form.prompt,
     promptMode: form.promptMode,
     frame: {
+      motion: form.motion,
       colours: form.colours,
       effect: form.effect,
       shine: form.shine,
@@ -269,6 +276,9 @@ export function StyleEditor({
           )}
         </div>
 
+        <StyleStudio label={form.id ? "Apply to draft" : "Use this style"} apply={preset=>{
+          reset({...fromStyle(preset),id:form.id,name:form.id ? form.name : preset.name});
+        }}/>
         <div className="grid gap-5 lg:grid-cols-[1fr_220px]">
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -323,6 +333,7 @@ export function StyleEditor({
               </fieldset>
             </div>
 
+            <MotionControls card={styleToPreviewCard(previewStyle,previewTier)} onChange={motion=>setForm(f=>({...f,motion}))}/>
             <fieldset className="space-y-3">
               <legend className={labelCls}>Card frame</legend>
               <div className="grid gap-4 sm:grid-cols-2">

@@ -102,6 +102,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 interface ClashFinaleResultProps {
+  pace?: string;
   outcome: FinaleOutcome;
   cornerNumber: number;
   /** Your car's stats and the rival's. Only the stats the finale compared are shown. */
@@ -119,6 +120,7 @@ interface ClashFinaleResultProps {
  * counting up into the corner total. The rival's corner total stays hidden until the reveal that follows.
  */
 export function ClashFinaleResult({
+  pace = "Cinematic",
   outcome,
   cornerNumber,
   playerStats,
@@ -148,6 +150,7 @@ export function ClashFinaleResult({
 
   useEffect(() => {
     const timers = timersRef.current;
+    const speed = pace === "Quick" ? 0.25 : pace === "Standard" ? 0.6 : 1;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const rowCount = rows.length;
 
@@ -156,10 +159,10 @@ export function ClashFinaleResult({
       setTallyStarted(true);
       const startedAt = performance.now();
       const tick = (now: number) => {
-        const t = Math.min(1, (now - startedAt) / TALLY_MS);
+        const t = Math.min(1, (now - startedAt) / (TALLY_MS * speed));
         setProgress(easeOut(t));
         if (t < 1) frameRef.current = requestAnimationFrame(tick);
-        else timers.push(window.setTimeout(finish, HOLD_MS));
+        else timers.push(window.setTimeout(finish, HOLD_MS * speed));
       };
       frameRef.current = requestAnimationFrame(tick);
     };
@@ -172,13 +175,13 @@ export function ClashFinaleResult({
           setTallyStarted(true);
           setProgress(1);
         }, 0),
-        window.setTimeout(finish, HOLD_MS + 2000)
+        window.setTimeout(finish, (HOLD_MS + 2000) * speed)
       );
     } else {
       for (let i = 0; i < rowCount; i++) {
-        timers.push(window.setTimeout(() => setShownRows(i + 1), FIRST_ROW_MS + i * ROW_MS));
+        timers.push(window.setTimeout(() => setShownRows(i + 1), (FIRST_ROW_MS + i * ROW_MS) * speed));
       }
-      timers.push(window.setTimeout(startTally, FIRST_ROW_MS + rowCount * ROW_MS + 300));
+      timers.push(window.setTimeout(startTally, (FIRST_ROW_MS + rowCount * ROW_MS + 300) * speed));
     }
     return () => {
       timers.forEach((t) => window.clearTimeout(t));

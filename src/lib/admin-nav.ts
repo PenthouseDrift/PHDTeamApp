@@ -31,6 +31,7 @@ export const ADMIN_TABS: AdminTab[] = [
 ];
 
 export function adminTabsFor(role: string | undefined): AdminTab[] {
+  if (role !== "admin" && role !== "moderator") return [];
   return ADMIN_TABS.filter((t) => !t.adminOnly || role === "admin");
 }
 
@@ -66,6 +67,7 @@ const BACK_RULES: Array<[RegExp, string]> = [
   [/^\/admin\/activity\/.+$/, "/admin/activity"],
   [/^\/admin\/(history|facilitated-sales|asbo-rc)$/, "/admin/activity"],
   [/^\/admin\/users$/, "/admin/members"],
+  [/^\/admin\/driftclash\/registrations\/.+$/, "/admin/driftclash/registrations"],
   [/^\/admin\/driftclash\/.+$/, "/admin/driftclash"],
   [/^\/admin\/(card-maker|challenges|member-cards)$/, "/admin/driftclash"],
 ];
@@ -92,6 +94,7 @@ const TITLES: Array<[string, string]> = [
   ["/admin/click-collect", "Click & Collect"],
   ["/admin/events", "Events"],
   ["/admin/notes", "Notes"],
+  ["/admin/driftclash/xp-gifts", "XP gifts"],
   ["/admin/driftclash/battle-pass", "Battle Pass"],
   ["/admin/driftclash/packs", "Card packs"],
   ["/admin/driftclash/registrations", "Registrations"],

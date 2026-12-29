@@ -35,6 +35,7 @@ import {
 } from "@/lib/pack-config";
 import { loadPackConfig, loadRuntimeFor, savePackConfig, deletePackConfig } from "@/lib/pack-config-store";
 import { ALL_TIERS, ID_PATTERN, frameFieldsFor, stylePrompt, type PackStyle } from "@/lib/pack-styles";
+import { presetById } from "@/lib/art-presets";
 import { loadPackStyle } from "@/lib/pack-styles-store";
 import { getMemberIds } from "@/lib/member-roster";
 import { sanitizeSpecSheet, specSheetSummary } from "@/lib/spec-sheets";
@@ -648,7 +649,7 @@ async function resolveStyleChoice(styleId?: string, artUrl?: string): Promise<St
     return url ? { ok: false, error: "Choose a style before using redrawn artwork" } : { ok: true, style: null, artUrl: "" };
   }
   if (!ID_PATTERN.test(id)) return { ok: false, error: "Invalid style" };
-  const style = await loadPackStyle(id);
+  const style = presetById.get(id) ?? await loadPackStyle(id);
   if (!style) return { ok: false, error: "That style no longer exists" };
   if (url && !isSetCardArtUrl(url)) return { ok: false, error: "That artwork can't be used. Redraw it and try again." };
   return { ok: true, style, artUrl: url };
@@ -928,6 +929,7 @@ export async function createFinishedSetCardAction(input: {
             customStatValueColor: base.customStatValueColor,
             customBottomBarBgColor: base.customBottomBarBgColor,
             customBottomBarBorderColor: base.customBottomBarBorderColor,
+            customMotion: base.customMotion,
             customFrameEffect: base.customFrameEffect,
             customFrameShine: base.customFrameShine,
             customFlameColor: base.customFlameColor,

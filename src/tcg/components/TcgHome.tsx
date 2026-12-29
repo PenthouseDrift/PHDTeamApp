@@ -13,7 +13,7 @@ import { GarageSummary, type GarageTarget } from "@/tcg/components/GarageSummary
 import { RushTodayStrip } from "@/tcg/components/RushTodayStrip";
 import { DailyGiftCard } from "@/tcg/components/DailyGiftCard";
 import type { CarProfile } from "@/types";
-import { packCardsLabel, packExtraLabel } from "@/tcg/pack-display";
+import { standardCover, customCover } from "@/tcg/pack-display";
 import type { TcgCustomPackWithCards } from "@/tcg/types";
 
 // Rows swipe sideways and settle on a card; overscroll-x-contain stops a swipe at the end of a row dragging the whole page.
@@ -186,10 +186,7 @@ export function TcgHome({
                       className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
                       <PackArt
-                        name="Standard Pack"
-                        variant="standard"
-                        cardsLabel="4 CARDS"
-                        extraLabel="+ RARE CHANCE"
+                        {...standardCover}
                         discountPct={stdOnSale ? getSaleDiscountPct(standardPackPrice, standardPackSalePrice) : 0}
                       />
                       <span className="mt-2.5 block text-center text-xs font-black text-amber-600 dark:text-amber-400">{stdPrice.toLocaleString()} P-Credits</span>
@@ -208,11 +205,7 @@ export function TcgHome({
                         className="gx-tap group block w-full rounded-xl text-left transition-transform hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                       >
                         <PackArt
-                          name={pack.name}
-                          variant="custom"
-                          cardsLabel={packCardsLabel(pack)}
-                          extraLabel={packExtraLabel(pack)}
-                          heroCard={pack.setList[0]?.card}
+                          {...customCover(pack)}
                           discountPct={onSale ? getSaleDiscountPct(pack.price, pack.salePrice) : 0}
                         />
                         <span className="mt-2.5 block text-center text-xs font-black text-amber-600 dark:text-amber-400">{price.toLocaleString()} P-Credits</span>

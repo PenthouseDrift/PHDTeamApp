@@ -36,7 +36,7 @@ export const DAILY_GIFT_OPTIONS: DailyGiftOptionInfo[] = [
     id: "mini_pack",
     icon: "🎁",
     title: "Mini Pack",
-    blurb: "1 car card from one of the store packs, and 1 repair consumable.",
+    blurb: "1 car, 1 repair consumable and 1 ability card.",
   },
   {
     id: "repair_kits",

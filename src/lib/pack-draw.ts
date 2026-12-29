@@ -120,6 +120,7 @@ export function slotOverrides(drawn: Pick<DrawnSlot, "style" | "fixed">): Partia
       customStatValueColor: fixed.customStatValueColor,
       customBottomBarBgColor: fixed.customBottomBarBgColor,
       customBottomBarBorderColor: fixed.customBottomBarBorderColor,
+      customMotion: fixed.customMotion,
       customFrameEffect: fixed.customFrameEffect,
       customFrameShine: fixed.customFrameShine,
       customFlameColor: fixed.customFlameColor,

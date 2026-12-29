@@ -1,0 +1,289 @@
+.layers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+.sky,
+.front {
+  position: absolute;
+  inset: 0;
+}
+.sky {
+  mask-image: linear-gradient(black 20%, transparent 44%);
+}
+.sky::before,
+.front::before,
+.front::after {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  display: block;
+}
+.sky[data-look="rain"]::before {
+  background: linear-gradient(
+    107deg,
+    transparent 22%,
+    #00eaffaa 38%,
+    transparent 45%,
+    #fa26897a 65%,
+    transparent 74%
+  );
+  animation: pan 4s ease-in-out infinite alternate;
+}
+.sky[data-look="tide"]::before {
+  background: repeating-radial-gradient(
+    ellipse at 50% 110%,
+    transparent 0 4cqw,
+    #fff4c381 4.5cqw,
+    transparent 5cqw 8cqw
+  );
+  animation: swell 6s ease-in-out infinite alternate;
+}
+.sky[data-look="solar"]::before {
+  background: repeating-conic-gradient(
+    from 30deg at 50% 40%,
+    transparent 0 7deg,
+    #ffdb9077 12deg,
+    transparent 17deg 28deg
+  );
+  transform-origin: 50% 40%;
+  animation: spin 32s linear infinite;
+}
+.front {
+  mask-image: linear-gradient(transparent 28%, black 57%, transparent 79%);
+}
+.front[data-look="rain"] {
+  mask-image: linear-gradient(#0009, black 65%, transparent 82%);
+}
+.front[data-look="rain"]::before,
+.front[data-look="rain"]::after {
+  background: linear-gradient(transparent, #bcfaffaa) 0 0/0.38cqw 8cqw no-repeat;
+  background-image: repeating-linear-gradient(
+    110deg,
+    transparent 0 9cqw,
+    #b6efff88 9.15cqw,
+    transparent 9.55cqw 16cqw
+  );
+  background-size: 100% 100%;
+  mask-image: repeating-linear-gradient(
+    28deg,
+    transparent 0 4cqw,
+    black 10cqw,
+    transparent 11cqw 26cqw
+  );
+  animation: rain 1.1s linear infinite;
+}
+.front[data-look="rain"]::after {
+  animation-delay: -0.46s;
+  animation-duration: 0.78s;
+  opacity: 0.6;
+  left: -18%;
+}
+.front[data-look="tide"]::before,
+.front[data-look="tide"]::after {
+  background:
+    radial-gradient(circle, #ffe294 0 0.7cqw, transparent 0.85cqw) 0 0/19cqw
+      22cqw,
+    radial-gradient(circle, #fff7db 0 0.48cqw, transparent 0.6cqw) 0 0/13cqw
+      17cqw;
+  animation: foam 4s ease-out infinite;
+}
+.front[data-look="tide"]::after {
+  animation-delay: -2s;
+  scale: -1 1;
+}
+.front[data-look="solar"]::before,
+.front[data-look="solar"]::after {
+  inset: 60% auto auto 0;
+  width: 75%;
+  height: 0.65cqw;
+  border-radius: 100%;
+  background: linear-gradient(90deg, transparent, #fff1bf);
+  box-shadow:
+    0 0 3cqw #ff7429,
+    8cqw 2cqw #ffbb9288;
+  animation: drive 4.3s ease-in infinite;
+}
+.front[data-look="solar"]::after {
+  top: 54%;
+  animation-delay: -2s;
+  rotate: -6deg;
+}
+@keyframes pan {
+  from {
+    transform: translateX(-18%);
+  }
+  to {
+    transform: translateX(18%);
+  }
+}
+@keyframes swell {
+  to {
+    transform: translate(-10%, 6%) rotate(-12deg);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rain {
+  from {
+    opacity: 0;
+    transform: translate(7%, -17%);
+  }
+  20%,
+  80% {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-7%, 17%);
+  }
+}
+@keyframes foam {
+  from {
+    opacity: 0;
+    transform: translate(-12%, 18%);
+  }
+  35% {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+    transform: translate(12%, -10%);
+  }
+}
+@keyframes drive {
+  0%,
+  65% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(150%);
+  }
+}
+@media print, (prefers-reduced-motion: reduce) {
+  .layers {
+    display: none;
+  }
+  .layers *::before,
+  .layers *::after {
+    animation: none !important;
+  }
+}
+.sky[data-look="kitsune"]::before {
+  background:
+    radial-gradient(ellipse at 32% 36%, #44fff7a6, transparent 30%),
+    radial-gradient(ellipse at 68% 46%, #05e0cb88, transparent 20%);
+  mix-blend-mode: screen;
+  animation: pan 3.2s ease-in-out infinite alternate;
+}
+.sky[data-look="oni"]::before {
+  background: linear-gradient(
+    115deg,
+    transparent 34%,
+    #ff4e0088 43%,
+    #ffeb8966 47%,
+    transparent 52%
+  );
+  animation: storm 4.8s ease infinite;
+}
+.sky[data-look="sakura"]::before {
+  background:
+    radial-gradient(ellipse at 55% 38%, #fff2c990, transparent 29%),
+    linear-gradient(115deg, transparent 37%, #ffb9e94a, transparent 49%);
+  animation: pan 8s ease-in-out infinite alternate;
+}
+.front[data-look="oni"]::before,
+.front[data-look="oni"]::after {
+  background: repeating-linear-gradient(
+    -18deg,
+    transparent 0 4cqw,
+    #ff320798 4.4cqw 4.9cqw,
+    #ffcb6f 5cqw,
+    transparent 5.3cqw 11cqw
+  );
+  clip-path: polygon(0 36%, 39% 32%, 22% 45%, 48% 49%, 0 69%);
+  animation: ink 3.4s ease-out infinite;
+}
+.front[data-look="oni"]::after {
+  scale: -1 -1;
+  animation-delay: -1.6s;
+}
+.front[data-look="sakura"],
+.front[data-look="kitsune"] {
+  mask-image: linear-gradient(
+    transparent,
+    black 15%,
+    #0008 45%,
+    black 58%,
+    transparent 75%
+  );
+}
+.front i {
+  position: absolute;
+  top: 0;
+  width: 3cqw;
+  height: 5cqw;
+  background: linear-gradient(130deg, white, #ff70a6);
+  border-radius: 80% 10% 90% 8%;
+  animation: scatter 8s linear infinite;
+}
+.front[data-look="kitsune"] i {
+  border-radius: 0;
+  border: 0.45cqw solid #ffd665;
+  background: linear-gradient(#fff6ac, #b5651c);
+  box-shadow: 0 0 2cqw #ffe362;
+  animation-direction: reverse;
+}
+@keyframes storm {
+  0%,
+  45%,
+  75%,
+  100% {
+    opacity: 0;
+  }
+  52%,
+  63% {
+    opacity: 1;
+  }
+  57% {
+    opacity: 0.35;
+  }
+  to {
+    transform: translateX(15%);
+  }
+}
+@keyframes ink {
+  0%,
+  68% {
+    opacity: 0;
+    transform: translateX(-26%);
+  }
+  77% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(14%);
+  }
+}
+@keyframes scatter {
+  0% {
+    transform: rotate(25deg);
+  }
+  50% {
+    transform: translate(9cqw, 50cqw) rotate(170deg) rotateY(160deg);
+  }
+  100% {
+    transform: translate(-5cqw, 106cqw) rotate(340deg);
+  }
+}
+@media (prefers-reduced-motion: reduce), print {
+  .front i {
+    animation: none;
+  }
+}

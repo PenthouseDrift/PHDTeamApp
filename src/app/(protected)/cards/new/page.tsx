@@ -1,3 +1,4 @@
+import { customCover } from "@/tcg/pack-display";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -26,7 +27,7 @@ export default async function NewCardPage({ searchParams }: { searchParams: Prom
   // /cards/new?pack=<id> opens a store pack that needs a car, instead of a Standard Pack.
   const { pack: packParam } = await searchParams;
   let customPack:
-    | { id: string; name: string; price: number; pCredits: number; allowCardCredits: boolean; cardCredits: number }
+    | { id: string; name: string; cover: ReturnType<typeof customCover>; price: number; pCredits: number; allowCardCredits: boolean; cardCredits: number }
     | undefined;
   if (packParam) {
     const raw = MEMBER_CARD_ID_PATTERN.test(packParam) ? parseCustomPack(await redis.get(tcgCustomPackKey(packParam))) : null;
@@ -35,6 +36,7 @@ export default async function NewCardPage({ searchParams }: { searchParams: Prom
     customPack = {
       id: pack.id,
       name: pack.name,
+      cover: customCover(pack),
       price: getEffectivePrice(pack.price, pack.salePrice),
       pCredits: await getPCredits(userId),
       allowCardCredits: pack.allowCardCredits === true,

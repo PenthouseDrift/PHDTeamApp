@@ -147,6 +147,11 @@ export interface MemberCard extends Omit<FullArtCardData, "id" | "updatedAt"> {
   listingId?: string;
   /** Asking price in P-Credits when listed on the TCG Marketplace. */
   listedPrice?: number;
+  /** Absent on fresh pulls and legacy cards, which always have a T1 ability. */
+  installedAbility?: import("@/tcg/car-abilities").AbilityCard;
+  /** Career of this copy, carried through trades. */
+  raceFinish?: { frame: "factory" | "foil" | "fire"; number: string };
+  career?: { starts: number; wins: number; lastRaceAt: number };
   /** Total battles before car breaks down (random 2..10 for fresh cars) */
   maxBattles?: number;
   /** Battles remaining before breakdown (counts down to 0) */

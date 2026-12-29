@@ -1,3 +1,4 @@
+import { presetById } from "@/lib/art-presets";
 import { redis } from "@/lib/redis";
 import { sanitizeFullArtCard, type FullArtCardData } from "@/lib/full-art-card";
 import { fullArtCardKey } from "@/lib/member-card-store";
@@ -114,8 +115,13 @@ export async function loadSetCards(ids: string[]): Promise<Map<string, FullArtCa
  * have no picture are left out.
  */
 export async function loadRuntimeFor(config: PackConfig): Promise<PackRuntime> {
-  const { styleIds, cardIds } = entryRefs(config);
+  const { styleIds: requested, cardIds } = entryRefs(config);
   const styles = new Map<string, PackStyle>();
+  const styleIds = requested.filter((id) => {
+    const preset = presetById.get(id);
+    if (preset) styles.set(id, preset);
+    return !preset;
+  });
   const allCardIds = [...new Set([...cardIds, ...(config.bonus?.entries.map((e) => e.refId) ?? [])])];
 
   const [styleRows, cards] = await Promise.all([
@@ -151,7 +157,7 @@ export async function rollPackBonus(
   let styles: ReadonlyMap<string, PackStyle> | undefined = runtime?.styles;
   const styleId = picked.variant.styleId;
   if (styleId && !styles?.has(styleId)) {
-    const style = await loadPackStyle(styleId).catch(() => null);
+    const style = presetById.get(styleId) ?? await loadPackStyle(styleId).catch(() => null);
     styles = style ? new Map([[styleId, style]]) : styles;
   }
   return applyVariant(card, picked.variant, styles);

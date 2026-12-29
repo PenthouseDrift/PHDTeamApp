@@ -171,6 +171,8 @@ export interface CampaignView {
  * durability actions, and shows `continueLabel` at the end instead of the normal play-again buttons.
  */
 export interface ArenaCampaignHook {
+  /** Override the tournament heading for unranked exhibitions. */
+  heading?: string;
   opponent: ClashOpponent;
   roundLabel: string;
   onResult: (result: { won: boolean; playerCorners: number; opponentCorners: number; playerTotalScore: number; opponentTotalScore: number }) => void;

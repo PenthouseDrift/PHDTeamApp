@@ -14,6 +14,7 @@ export interface ClaimDailyGiftData {
   /** The cards that were added to the member's collection. */
   cards: MemberCard[];
   newCardIds: string[];
+  abilityDrop?: import("./car-abilities").AbilityCard;
   /** The member's P-Credits after a P-Credits prize, else null. */
   pCredits: number | null;
 }
@@ -34,7 +35,7 @@ export async function claimDailyGiftAction(): Promise<ActionResult<ClaimDailyGif
     // No revalidatePath: it would make the server draw the whole Cards page again. The gift sends back what it added, and the game applies that.
     return {
       success: true,
-      data: { option: granted.option, cards: granted.cards.map(publicCard), newCardIds: granted.newCardIds, pCredits: granted.pCredits },
+      data: { abilityDrop: granted.abilityDrop, option: granted.option, cards: granted.cards.map(publicCard), newCardIds: granted.newCardIds, pCredits: granted.pCredits },
     };
   } catch (error) {
     // Nothing was given, so today's gift is still there to open.

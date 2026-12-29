@@ -1,4 +1,8 @@
 "use client";
+import { AbilityWorkshop } from "@/tcg/components/AbilityWorkshop";
+import { AbilityBadge, AbilityFilter, isPinned } from "@/tcg/components/AbilityBadge";
+import { CardFinish } from "@/tcg/components/CardFinish";
+import { abilitySearch, carAbility } from "@/tcg/car-abilities";
 
 import Link from "next/link";
 import {
@@ -260,7 +264,7 @@ export function CardCollection({
         if (typeFilter !== "all" && cardKind(c) !== typeFilter) return false;
         if (tierFilter !== "all" && c.tier !== tierFilter) return false;
         if (search) {
-          const haystack = `${c.name} ${c.driver ?? ""} ${c.team ?? ""} ${c.ability ?? ""}`.toLowerCase();
+          const haystack = `${c.name} ${c.driver ?? ""} ${c.team ?? ""} ${c.ability ?? ""} ${abilitySearch(c)}`.toLowerCase();
           if (!haystack.includes(search)) return false;
         }
         return true;
@@ -415,11 +419,13 @@ export function CardCollection({
   const openTile = useCallback((id: string) => setOpenId(id), []);
   const askQuickSell = useCallback((card: MemberCard) => {
     setQuickSellError(null);
+    if (isPinned(card)) return toast("Unpin this car before selling it.", "error");
     setQuickSellTarget(card);
-  }, []);
+  }, [toast]);
 
   return (
     <div className="space-y-3.5">
+      <AbilityWorkshop cards={cards} update={replaceCard} />
       {/* Compact Unopened Pack Banner (only takes 1 slim row on mobile) */}
       {credits > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 px-3.5 py-2 shadow-sm">
@@ -454,6 +460,7 @@ export function CardCollection({
         </section>
       ) : (
         <>
+          <AbilityFilter search={filters.search} pick={search => updateFilters({search})} />
           {/* One control bar that stays under the app header: search, filters, and the rarity quick chips. */}
           <div className="gx-sticky-top sticky z-[35] space-y-2 rounded-2xl border border-zinc-800 bg-zinc-950/95 p-2 shadow-lg backdrop-blur-md lg:flex lg:items-center lg:gap-3 lg:space-y-0 lg:p-2.5">
             {/* On a desktop the search, the rarity chips and the filters button share one row. */}
@@ -474,7 +481,7 @@ export function CardCollection({
                   spellCheck={false}
                   value={filters.search}
                   onChange={(e) => updateFilters({ search: e.target.value })}
-                  placeholder="Search name, driver, team…"
+                  placeholder="Search car, ability, team…"
                   aria-label="Search your cards by name, driver, team or ability"
                   className="min-h-11 w-full rounded-xl border border-zinc-700 bg-zinc-900 pl-10 pr-3 text-base font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
                 />
@@ -805,6 +812,9 @@ export function CardCollection({
       {selSheet === "sell" && (
         <QuickSellSheet
           cards={selectedCards}
+          collection={cards}
+          userId={cards[0]?.userId}
+          keepRareByDefault
           title="Quick sell selected cards"
           subtitle={`${selectedCards.length} card${selectedCards.length === 1 ? "" : "s"}`}
           onClose={() => setSelSheet("menu")}
@@ -897,6 +907,7 @@ const DeckTile = memo(function DeckTile({
           </span>
         )}
       </div>
+      <AbilityBadge card={c} compact />
       {c.listedPrice ? (
         <p className="truncate rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-center text-[11px] font-black text-amber-600 dark:text-amber-300">
           🏷️ Listed · {c.listedPrice.toLocaleString()} P
@@ -1421,6 +1432,8 @@ function CardViewer({
                     </h2>
                   </div>
 
+                  <AbilityBadge card={card} own />
+                  {carAbility(card) && <CardFinish key={card.id} card={card} cards={allCards} update={onChange} />}
                   {card.listedPrice ? (
                     <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
                       <p className="text-sm font-bold text-amber-300">

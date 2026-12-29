@@ -53,16 +53,16 @@ export default async function ProtectedLayout({
   let winnerSelectionPending = false;
 
   try {
-    const isAdminOrMod = session.user.role === "admin" || session.user.role === "moderator";
+    const canSelectWinner = session.user.role === "admin";
 
     const [unread, winnerInfo] = await Promise.all([
       getUnreadCount(session.user.id),
-      isAdminOrMod ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
+      canSelectWinner ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
     ]);
     const sessionUser = session.user as typeof session.user & { customAvatar?: string | null };
     customAvatar = sessionUser.customAvatar || null;
     unreadCount = unread;
-    if (isAdminOrMod && winnerInfo) {
+    if (canSelectWinner && winnerInfo) {
       const day = new Date().getDay();
       const isWeekend = day === 0 || day === 6;
       winnerSelectionPending = isWeekend && !winnerInfo.shellId;

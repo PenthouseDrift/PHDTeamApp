@@ -407,14 +407,14 @@ export interface ChallengeDifficulty {
  * casual, half good) beats a challenge about 3 times in 10.
  */
 export const CHALLENGE_DIFFICULTY: Record<string, ChallengeDifficulty> = {
-  bronze: { skill: 0.9, carSkip: 0.4, crewCount: 5, crewBoost: 0 },
-  silver: { skill: 0.9, carSkip: 0.4, crewCount: 4, crewBoost: 0 },
-  gold: { skill: 0.9, carSkip: 0.3, crewCount: 5, crewBoost: 0 },
-  legend: { skill: 0.95, carSkip: 0.4, crewCount: 6, crewBoost: 0 },
+  bronze: { skill: 0.68, carSkip: 0.4, crewCount: 5, crewBoost: 0 },
+  silver: { skill: 0.75, carSkip: 0.4, crewCount: 4, crewBoost: 0 },
+  gold: { skill: 0.78, carSkip: 0.3, crewCount: 5, crewBoost: 0 },
+  legend: { skill: 0.83, carSkip: 0.4, crewCount: 6, crewBoost: 0 },
   // Mythic rivals play perfectly with the full car and Crew choice and a slightly better Crew (the start of the top of the ladder).
   mythic: { skill: 1, carSkip: 0, crewCount: 10, crewBoost: 0.1 },
   // A challenge that allows any rarity is built from Bronze cards.
-  any: { skill: 0.9, carSkip: 0.4, crewCount: 5, crewBoost: 0 },
+  any: { skill: 0.75, carSkip: 0.4, crewCount: 5, crewBoost: 0 },
 };
 
 /** How many cars the rival can choose its three from. */

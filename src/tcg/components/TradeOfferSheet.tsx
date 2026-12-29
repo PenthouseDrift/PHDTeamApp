@@ -1,4 +1,5 @@
 "use client";
+import { AbilityBadge } from "./AbilityBadge";
 
 import { useMemo, useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
@@ -130,7 +131,7 @@ export function TradeOfferSheet({
       <div className="space-y-5">
         <div className="flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900 p-3">
           <div className="w-14 shrink-0">
-            <FullArtCard card={listing.card} className="drop-shadow-md" />
+            <FullArtCard card={listing.card} className="drop-shadow-md" /><AbilityBadge card={listing.card} />
           </div>
           <div className="min-w-0 text-sm">
             <p className="truncate font-black text-zinc-100">{listing.card.name}</p>
@@ -216,7 +217,7 @@ export function TradeOfferSheet({
                       on ? "bg-amber-500/20 ring-2 ring-amber-400" : "hover:bg-zinc-800"
                     }`}
                   >
-                    <FullArtCard card={c} className="drop-shadow-md" />
+                    <FullArtCard card={c} className="drop-shadow-md" /><AbilityBadge card={c} compact />
                     {on && (
                       <span aria-hidden className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-black shadow">
                         ✓

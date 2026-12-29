@@ -18,3 +18,18 @@ export function packCardsLabel(pack: Pick<TcgCustomPackWithCards, "cardsPerPack"
 export function packExtraLabel(pack: Pick<TcgCustomPackWithCards, "bonus">): string | undefined {
   return pack.bonus ? "+ BONUS CHANCE" : undefined;
 }
+
+// Use the shop artwork throughout the opening, never a card from the hidden roll.
+export const standardCover = {
+  name: "Standard Pack", variant: "standard", cardsLabel: "4 CARDS", extraLabel: "+ RARE CHANCE",
+} as const;
+
+export function customCover(pack: TcgCustomPackWithCards) {
+  return {
+    name: pack.name,
+    variant: "custom" as const,
+    cardsLabel: packCardsLabel(pack),
+    extraLabel: packExtraLabel(pack),
+    heroCard: pack.setList[0]?.card,
+  };
+}

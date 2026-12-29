@@ -499,7 +499,7 @@ export function DriftClashLeaderboard({
         </span>
         <h2 className="text-xl font-black text-zinc-900 dark:text-zinc-100 sm:text-2xl">🏆 DriftClash Hall of Fame</h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Live rankings by Drift level, tournaments won, deck power, Mythic &amp; Legend pulls and Tandem Clash wins, plus the
+          Live rankings by Drift level, tournaments won, deck power, Mythic &amp; Legend pulls and Quick Clash wins, plus the
           quick games: Drift Run, Pit Lane Rush and Stat Duel.
         </p>
       </section>

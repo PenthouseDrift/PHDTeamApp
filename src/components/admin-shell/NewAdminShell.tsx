@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { NotificationsPopover } from "@/components/NotificationsPopover";
 import { QRPopover } from "@/components/QRPopover";
+import { StudioLinks } from "@/components/navigation/StudioLinks";
 import { ThemeAppIcon } from "@/components/ThemeAppIcon";
 import { ShellIcon, type ShellIconName } from "@/components/new-shell/shell-icons";
 import {
@@ -158,6 +159,7 @@ export function NewAdminShell({
               {tab.label}
             </Link>
           ))}
+          {user.role === "admin" && <StudioLinks pathname={pathname}/>}
         </nav>
 
         <div className="space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">

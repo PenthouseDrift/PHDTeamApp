@@ -1,0 +1,144 @@
+.studio,
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #12151f;
+  color: #eff4ff;
+  font-size: 13px;
+  line-height: 1.45;
+  container-type: inline-size;
+  text-align: left;
+}
+.studio h3,
+.studio h4,
+.controls strong {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.studio p,
+.studio small,
+.controls small {
+  color: #bcc6da;
+  font-size: 12px;
+}
+.studio summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.studio details p {
+  padding: 10px 0;
+}
+.studio [role="status"] {
+  color: #78ffd5;
+  font-weight: 700;
+}
+.studio [role="status"]:empty {
+  display: none;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.choices button,
+.tiers button,
+.apply,
+.test {
+  border-radius: 10px;
+  padding: 9px 5px;
+  border: 1px solid #404658;
+  background: #232937;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+.choices button {
+  overflow: hidden;
+  padding: 0 0 6px;
+}
+.choices span {
+  display: block;
+  aspect-ratio: 1.45;
+  max-height: 126px;
+  background-size: cover;
+  background-position: 50% 46%;
+  margin-bottom: 6px;
+}
+.choices [aria-pressed="true"],
+.tiers [aria-pressed="true"] {
+  border-color: #ffce60;
+  color: #ffdc89;
+  box-shadow: 0 0 0 1px #ffce60;
+}
+.layout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.print {
+  width: 45%;
+  max-width: 195px;
+  flex-shrink: 0;
+}
+.copy {
+  display: grid;
+  gap: 10px;
+  max-width: 300px;
+}
+.tiers {
+  display: flex;
+  gap: 6px;
+}
+.tiers button {
+  text-transform: capitalize;
+  flex: 1;
+}
+.apply {
+  color: #17120a;
+  background: #ffca53;
+}
+.test {
+  width: 100%;
+}
+.pack {
+  width: min(100%, 360px);
+  margin: auto;
+}
+.controls label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.controls select {
+  width: 60%;
+  padding: 8px;
+  border-radius: 7px;
+  background: #282e40;
+  color: white;
+}
+@container (max-width:295px) {
+  .layout {
+    flex-direction: column;
+  }
+  .print {
+    width: 70%;
+  }
+  .choices button {
+    font-size: 10px;
+  }
+  .controls label {
+    display: grid;
+    gap: 4px;
+  }
+  .controls select {
+    width: 100%;
+  }
+}

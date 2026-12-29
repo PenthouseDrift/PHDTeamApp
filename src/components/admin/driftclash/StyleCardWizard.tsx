@@ -15,7 +15,7 @@ import { StatsModeControl } from "@/components/admin/driftclash/StatsModeControl
 import type { SetCard } from "@/components/admin/driftclash/PackEditor";
 import { generatedPreviewCard, inputCls, labelCls, primaryBtn, secondaryBtn, stylePreviewCard, tierLabel } from "@/components/admin/driftclash/preview";
 
-type Step = "choose" | "member" | "photo" | "photoCard" | "upload";
+type Step = "choose" | "member" | "photo" | "upload";
 
 /**
  * What happens when a style is chosen on a rarity. Two ways to use it:
@@ -45,8 +45,6 @@ export function StyleCardWizard({
   onBack: () => void;
 }) {
   const [step, setStep] = useState<Step>("choose");
-  /** The raw member photo chosen on the "photo" step. */
-  const [photo, setPhoto] = useState<MemberRawPhoto | null>(null);
 
   const back = (to: Step) => (
     <button type="button" className={secondaryBtn} onClick={() => (to === "choose" && step === "choose" ? onBack() : setStep(to))}>
@@ -67,43 +65,7 @@ export function StyleCardWizard({
   }
 
   if (step === "photo") {
-    return (
-      <div className="space-y-4">
-        {back("choose")}
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Pick a car photo a member saved on their spec sheet. You can redraw it in <strong>{style.name}</strong> or keep the photo and just use the
-          style&apos;s frame.
-        </p>
-        <MemberPhotoPicker
-          onPick={(p) => {
-            setPhoto(p);
-            setStep("photoCard");
-          }}
-        />
-      </div>
-    );
-  }
-  if (step === "photoCard" && photo) {
-    return (
-      <div className="space-y-4">
-        {back("photo")}
-        <UploadedCardForm
-          key={photo.id}
-          tier={tier}
-          style={style}
-          onCardAdded={onCardAdded}
-          fixedPicture={photo.photoUrl}
-          pictureLabel={`Photo from ${photo.owner}'s spec sheet`}
-          initialDetails={{
-            name: photo.label.slice(0, 40),
-            ability: photo.chassis.slice(0, 48),
-            effect: photo.parts.slice(0, 160),
-            driver: photo.driver.slice(0, 30),
-            team: photo.team.slice(0, 30),
-          }}
-        />
-      </div>
-    );
+    return <OriginalPhotoCard tier={tier} styles={styles} lockedStyle={style} onCardAdded={onCardAdded} back={back("choose")} />;
   }
   if (step === "upload") {
     return (
@@ -180,17 +142,61 @@ export function StyleCardWizard({
   );
 }
 
+/** Share the same source data and draft between the style-first and photo-first flows. */
+export function OriginalPhotoCard({ tier, styles, lockedStyle, onCardAdded, back }: {
+  tier: FullArtTier;
+  styles: PackStyle[];
+  lockedStyle?: PackStyle;
+  onCardAdded: (card: SetCard, variant: EntryVariant | undefined) => void;
+  back?: React.ReactNode;
+}) {
+  const [photo, setPhoto] = useState<MemberRawPhoto | null>(null);
+  if (!photo) return (
+    <div className="space-y-4">
+      {back}
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        Choose an original photo from a member&apos;s spec sheet. We fill in the car, chassis, parts, driver and team.
+        {lockedStyle ? ` Use the ${lockedStyle.name} frame or redraw the photo in that style.` : " Keep the photo or choose a style and redraw it."}
+      </p>
+      <MemberPhotoPicker onPick={setPhoto} />
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <button type="button" className={secondaryBtn} onClick={() => setPhoto(null)}>← Choose another photo</button>
+      <UploadedCardForm
+        key={photo.id}
+        tier={tier}
+        style={lockedStyle}
+        styles={styles}
+        onCardAdded={onCardAdded}
+        fixedPicture={photo.photoUrl}
+        pictureLabel={`Photo from ${photo.owner}'s spec sheet`}
+        initialDetails={{
+          name: photo.label.slice(0, 40),
+          ability: photo.chassis.slice(0, 48),
+          effect: photo.parts.slice(0, 160),
+          driver: photo.driver.slice(0, 30),
+          team: photo.team.slice(0, 30),
+        }}
+      />
+    </div>
+  );
+}
+
 /** The words, picture and stats for a card made from an uploaded picture in a chosen style. */
 export function UploadedCardForm({
   tier,
   style,
+  styles = [],
   onCardAdded,
   fixedPicture,
   pictureLabel,
   initialDetails,
 }: {
   tier: FullArtTier;
-  style: PackStyle;
+  style?: PackStyle;
+  styles?: PackStyle[];
   onCardAdded: (card: SetCard, variant: EntryVariant | undefined) => void;
   /**
    * A picture that is already chosen (for example one from a registration). The uploader is not shown, and the picture
@@ -205,7 +211,7 @@ export function UploadedCardForm({
   const [pictureUrl, setPictureUrl] = useState(fixedPicture ?? "");
   const [uploaderKey, setUploaderKey] = useState(0);
   const [details, setDetails] = useState({ name: "", ability: "", effect: "", driver: "", team: "", ...initialDetails });
-  const [restyle, setRestyle] = useState<RestyleChoice>({ ...NO_RESTYLE, styleId: style.id });
+  const [restyle, setRestyle] = useState<RestyleChoice>({ ...NO_RESTYLE, styleId: style?.id ?? null });
   // A new card has no stats yet, so it starts with a roll for this rarity. "Keep" means use those.
   const [startStats] = useState(() => rollStatsForTier(tier, Math.random));
   const [statsChoice, setStatsChoice] = useState<StatsChoice>({ mode: "reroll", stats: startStats });
@@ -214,6 +220,7 @@ export function UploadedCardForm({
 
   const statsError = statsChoiceError(statsChoice, { tier }, tier);
   const shownStats: FullArtCardData["stats"] = statsChoice.mode === "custom" ? statsChoice.stats : startStats;
+  const activeStyle = style ?? styles.find(item => item.id === restyle.styleId);
   const preview: FullArtCardData = {
     ...generatedPreviewCard(tier),
     name: details.name || "Card name",
@@ -223,7 +230,7 @@ export function UploadedCardForm({
     team: details.team || "Team",
     stats: shownStats,
     imageUrl: restyle.artUrl ?? (pictureUrl || QUESTION_IMAGE),
-    ...frameFieldsFor(style.frame),
+    ...frameFieldsFor(activeStyle?.frame),
   };
 
   const set = (key: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement>) => setDetails((d) => ({ ...d, [key]: e.target.value }));
@@ -231,7 +238,7 @@ export function UploadedCardForm({
   function add() {
     setError(null);
     const fields = statsChoice.mode === "keep" ? { stats: startStats } : statFieldsOf(statsChoice);
-    const variant: EntryVariant = { styleId: style.id, ...(restyle.artUrl ? { artUrl: restyle.artUrl } : {}), ...fields };
+    const variant: EntryVariant = { styleId: activeStyle?.id, ...(restyle.artUrl ? { artUrl: restyle.artUrl } : {}), ...fields };
     startAdd(async () => {
       const res = await createCardFromPictureAction({ pictureUrl, details, tier, variant });
       if (res.success) onCardAdded(res.data.card as SetCard, res.data.entryVariant);
@@ -263,7 +270,7 @@ export function UploadedCardForm({
                 onUploadComplete={(urls) => {
                   setPictureUrl(urls[0] ?? "");
                   // A redraw belongs to the picture it was drawn from.
-                  setRestyle({ styleId: style.id, artUrl: null });
+                  setRestyle({ styleId: style?.id ?? null, artUrl: null });
                 }}
               />
               {pictureUrl && (
@@ -272,7 +279,7 @@ export function UploadedCardForm({
                   className={secondaryBtn}
                   onClick={() => {
                     setPictureUrl("");
-                    setRestyle({ styleId: style.id, artUrl: null });
+                    setRestyle({ styleId: style?.id ?? null, artUrl: null });
                     setUploaderKey((k) => k + 1);
                   }}
                 >
@@ -318,13 +325,13 @@ export function UploadedCardForm({
 
         {pictureUrl && (
           <RestylePanel
-            styles={[style]}
+            styles={style ? [style] : styles}
             tier={tier}
             source={{ kind: "upload", url: pictureUrl }}
             choice={restyle}
             onChange={setRestyle}
             disabled={adding}
-            lockedStyleId={style.id}
+            lockedStyleId={style?.id}
           />
         )}
 

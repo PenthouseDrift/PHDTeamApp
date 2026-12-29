@@ -1,5 +1,9 @@
 "use client";
+import {AbilityPull,AbilityOdds} from "@/tcg/components/AbilityPull";
+import type {AbilityCard} from "@/tcg/car-abilities";
+import { carAbility } from "@/tcg/car-abilities";
 
+import type { customCover } from "@/tcg/pack-display";
 import Link from "next/link";
 import { Fragment, useCallback, useState, useSyncExternalStore, useTransition } from "react";
 import ImageUploader from "@/components/ui/ImageUploader";
@@ -112,6 +116,7 @@ interface WizardProps {
    * a pack credit, and is opened with the same car photo or community cars choice.
    */
   customPack?: {
+    cover: ReturnType<typeof customCover>;
     id: string;
     name: string;
     price: number;
@@ -293,6 +298,7 @@ function CardPackWizardForm({
   /** Cards after the third in a custom pack, such as its bonus pull. */
   const [extras, setExtras] = useState<MemberCard[]>([]);
   /** Cards in this pack that are new to the member's album, so the reveal can mark them. */
+  const [abilityDrop,setAbilityDrop]=useState<AbilityCard>();
   const [newCardIds, setNewCardIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -448,6 +454,7 @@ function CardPackWizardForm({
                     pCredits: r.data.pCredits,
                     packCredits: r.data.packCredits,
                     newCardIds: r.data.newCardIds,
+                    abilityDrop: r.data.abilityDrop,
                   },
                 }
               : r
@@ -470,6 +477,7 @@ function CardPackWizardForm({
         setFeatured(res.data.featured);
         setMaintenance(res.data.maintenance);
         setExtras((res.data as { extras?: MemberCard[] }).extras ?? []);
+        setAbilityDrop(res.data.abilityDrop);
         setNewCardIds(res.data.newCardIds ?? []);
                 setCredits(res.data.credits);
         // A store pack reports what the member has left of each kind of credit.
@@ -614,8 +622,7 @@ function CardPackWizardForm({
           featured={featured}
           maintenance={maintenance}
           extras={extras}
-          packName={customPack?.name ?? "Standard Pack"}
-          packVariant={customPack ? "custom" : "standard"}
+          cover={customPack?.cover}
           newCardIds={newCardIds}
           onRevealed={onRevealed}
         />
@@ -629,6 +636,7 @@ function CardPackWizardForm({
         {sellOpen && (
           <QuickSellSheet
             cards={sellable}
+            userId={card?.userId}
             title="Quick sell this pack"
             subtitle={customPack?.name ?? "Standard Pack"}
             keepRareByDefault
@@ -646,6 +654,7 @@ function CardPackWizardForm({
             }}
           />
         )}
+        {revealed && abilityDrop && <AbilityPull card={abilityDrop}/>}
         {revealed && card && bestPull && (
           <div className={`${panel} space-y-4`}>
             <div className="text-center">
@@ -689,6 +698,11 @@ function CardPackWizardForm({
                 <p role="status" className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
                   {finalCard && !saved ? "This is your card. It's in your collection." : "Added to your collection."}
                 </p>
+                {sellable.filter(c => carAbility(c)).map(c => <Link key={c.id} href="/cards?tab=clash"
+                  onClick={() => { try { localStorage.setItem("tcg:tryCar", c.id); } catch { /* Fall back to normal lineup. */ } }}
+                  className="block rounded-xl border border-cyan-500/30 p-3 text-sm font-bold text-cyan-700 dark:text-cyan-300">
+                  Try {c.name} · {carAbility(c)?.name} →
+                </Link>)}
                 {soldNote && (
                   <p role="status" className="text-sm font-bold text-amber-600 dark:text-amber-400">
                     {soldNote}
@@ -803,6 +817,7 @@ function CardPackWizardForm({
   // ── The form ──
   return (
     <div className="space-y-5">
+      <AbilityOdds />
       {/* Saved Spec Sheets quick-selector */}
       <section className={`${panel} space-y-3`} aria-label="Saved spec sheets">
         <div className="flex flex-wrap items-center justify-between gap-2">

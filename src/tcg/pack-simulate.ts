@@ -16,7 +16,7 @@ import {
   MAX_CARDS_PER_PACK,
 } from "@/lib/pack-config";
 import { entryAvailable, loadRuntimeFor, loadSetCards, type PackRuntime } from "@/lib/pack-config-store";
-import { ALL_TIERS } from "@/lib/pack-styles";
+import { ALL_TIERS, type StyleFrame } from "@/lib/pack-styles";
 import { buildPackExtraCards } from "@/tcg/pack-extras";
 
 /**
@@ -31,7 +31,7 @@ const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 /** One thing a simulated pack gave. */
 export type SimSlot =
   | { kind: "set"; card: FullArtCardData }
-  | { kind: "drawn"; tier: FullArtTier; styleId?: string; styleName?: string }
+  | { kind: "drawn"; tier: FullArtTier; styleId?: string; styleName?: string; frame?: StyleFrame; sampleImageUrl?: string }
   | { kind: "bonus"; card: FullArtCardData }
   | { kind: "crew"; card: FullArtCardData }
   | { kind: "repair"; card: FullArtCardData };
@@ -108,7 +108,7 @@ export async function simulateOnePack(input: SimPackInput): Promise<SimSlot[]> {
       slots.push({ kind: "set", card: applyVariant(saved, roll.entry?.variant, runtime.styles, roll.tier, rng) });
     } else {
       const style = roll.entry?.kind === "style" ? runtime.styles.get(roll.entry.refId) : undefined;
-      slots.push({ kind: "drawn", tier: roll.tier, ...(style ? { styleId: style.id, styleName: style.name } : {}) });
+      slots.push({ kind: "drawn", tier: roll.tier, ...(style ? { styleId: style.id, styleName: style.name, frame: style.frame, sampleImageUrl: style.sampleImageUrl } : {}) });
     }
   }
 

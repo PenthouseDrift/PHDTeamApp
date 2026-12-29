@@ -303,9 +303,22 @@ function Timing({ playerStats, onSubmit, footerEl }: { playerStats: CornerFinalS
   useEffect(() => {
     if (state !== "running") return;
     let frame = 0;
-    const startedAt = performance.now();
+    let startedAt = performance.now();
+    let hiddenAt = document.hidden ? startedAt : null;
+    const visibility = () => {
+      if (document.hidden) hiddenAt = performance.now();
+      else if (hiddenAt !== null) {
+        startedAt += performance.now() - hiddenAt;
+        hiddenAt = null;
+      }
+    };
+    document.addEventListener("visibilitychange", visibility);
     const tick = (now: number) => {
-      const elapsed = (now - startedAt) / 1000;
+      if (hiddenAt !== null) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      const elapsed = Math.max(0, now - startedAt) / 1000;
       // Which pass we are in, and how far through it.
       let made = 0;
       let passStart = 0;
@@ -331,7 +344,10 @@ function Timing({ playerStats, onSubmit, footerEl }: { playerStats: CornerFinalS
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      cancelAnimationFrame(frame);
+    };
   }, [state, slowdown, maxPoints]);
 
   // If the panel goes away first (the player skipped), the pending submit must not fire.

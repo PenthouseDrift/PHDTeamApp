@@ -18,6 +18,7 @@ import {
   listLiveCustomPacks,
   withoutOdds,
 } from "@/tcg/storage";
+import { PrivateKnockout } from "@/tcg/tandem/PrivateKnockout";
 import { TcgApp } from "@/tcg/components/TcgApp";
 import { standardPackAllowsCardCredits } from "@/lib/pack-config-store";
 import { listTandemClashChallengesAction } from "@/tcg/challenges-actions";
@@ -43,6 +44,8 @@ const VALID_TABS: TcgTab[] = [
   "home",
   "shop",
   "play",
+  "drift-pro",
+  "tandem",
   "clash",
   "campaign",
   "collection",
@@ -169,6 +172,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
       <div className="mx-auto max-w-6xl 2xl:max-w-7xl">
         <TcgApp
           userId={userId}
+          knockoutSlot={session.user.email?.trim().toLowerCase() === "ashleysmth791@gmail.com" ? <PrivateKnockout /> : null}
           isAdmin={session.user.role === "admin"}
           initialTab={initialTab}
           initialCards={slimCards}

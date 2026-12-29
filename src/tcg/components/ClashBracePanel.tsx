@@ -117,6 +117,11 @@ export function ClashBracePanel({ cornerNumber, debuff, subject, onSubmit, onSki
     let inZone = 0;
     let s: BraceState = { ...BRACE_START };
     const tick = (now: number) => {
+      if (document.hidden) {
+        last = now;
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(MAX_FRAME_SECONDS, (now - last) / 1000);
       last = now;
       s = braceStep(s, inputRef.current, t, phases, strength, dt);
@@ -145,6 +150,11 @@ export function ClashBracePanel({ cornerNumber, debuff, subject, onSubmit, onSki
     let s: BraceState = { ...BRACE_START };
     const windStrength = strength * windLevel;
     const tick = (now: number) => {
+      if (document.hidden) {
+        last = now;
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(MAX_FRAME_SECONDS, (now - last) / 1000);
       last = now;
       s = braceStep(s, inputRef.current, t, phases, windStrength, dt);

@@ -1,5 +1,8 @@
 "use server";
 
+import { ukMonthKey } from "./battle-pass/config";
+import { seasonResult } from "./clash-season";
+import { driveSettings } from "./car-abilities";
 import { randomInt } from "crypto";
 import { auth } from "@/lib/auth";
 import { createTtlCache } from "@/lib/ttl-cache";
@@ -473,6 +476,7 @@ export async function getPlayerClashStats(userId: string): Promise<ClashPlayerSt
       redis.get(clashDailyWinKey(userId, today)),
     ]);
 
+    const month = ukMonthKey();
     const wins = Math.max(0, Number(rawStats?.wins) || 0);
     const losses = Math.max(0, Number(rawStats?.losses) || 0);
     let gameXp = Math.max(0, Number(rawStats?.gameXp) || 0);
@@ -488,6 +492,11 @@ export async function getPlayerClashStats(userId: string): Promise<ClashPlayerSt
     return {
       wins,
       losses,
+      season: {
+        month,
+        points: rawStats?.seasonMonth === month ? Number(rawStats?.seasonPoints) || 0 : 0,
+        peak: rawStats?.seasonMonth === month ? Number(rawStats?.seasonPeak) || 0 : 0,
+      },
       streak: Math.max(0, Number(rawStats?.streak) || 0),
       bestStreak: Math.max(0, Number(rawStats?.bestStreak) || 0),
       dailyWinClaimed: Boolean(dailyClaimed),
@@ -852,10 +861,19 @@ export async function pickClashOpponent(excludeUserId?: string): Promise<ClashOp
  * The rival for the Tandem Clash lobby, picked when the Clash screen opens rather than on every page load (picking one
  * reads and scores a lot of cards). Any signed-in member can have one, as before; entering a match is what needs early access.
  */
-export async function loadClashOpponentAction(): Promise<ActionResult<ClashOpponent>> {
+export async function loadClashOpponentAction(weeklyBoss = false): Promise<ActionResult<ClashOpponent>> {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Please sign in to battle." };
+    if (weeklyBoss === true && await hasClashEarlyAccess(session.user.id, session.user.role)) {
+      const week = Math.floor((Date.now() + 3 * 86400000) / 604800000);
+      const boss = FALLBACK_BOSS_CREWS[week % FALLBACK_BOSS_CREWS.length];
+      const rival = assembleOpponent({
+        idPrefix: "weekly", driverName: boss.driverName, teamName: boss.teamName, title: boss.title,
+        cars: await withRealArt(boss.cards.map(c => ({...c, userId: GENERATED_RIVAL_USER})), new Set()), crew: boss.crewCards,
+      });
+      return {success:true, data:{...rival,aiSkill:0.92}};
+    }
     return { success: true, data: await pickClashOpponent(session.user.id) };
   } catch (error) {
     console.error("[driftClash] loadClashOpponentAction error:", error);
@@ -941,6 +959,7 @@ export async function getHazardGarageSamplesAction(): Promise<HazardGarageSample
 export interface ClashBattleInput {
   won: boolean;
   playedCarCardIds?: string[];
+  drivingStyles?: Record<string, import("./car-abilities").DrivingStyle>;
   /** The two sides' points totals and the corners each side won. They set the Drift XP, and must add up (see battleReportProblem). */
   playerTotalScore?: number;
   opponentTotalScore?: number;
@@ -1023,6 +1042,7 @@ type ClashBattleResult = Awaited<ReturnType<typeof recordClashBattle>>;
 async function recordClashBattle(input: {
   won: boolean;
   playedCarCardIds?: string[];
+  drivingStyles?: Record<string, import("./car-abilities").DrivingStyle>;
   playerTotalScore?: number;
   opponentTotalScore?: number;
   playerCorners?: number;
@@ -1068,7 +1088,12 @@ async function recordClashBattle(input: {
     const nextStreak = input.won ? current.streak + 1 : 0;
     const nextBestStreak = Math.max(current.bestStreak, nextStreak);
 
+    const month = ukMonthKey();
+    const previous = current.season?.month === month ? current.season : undefined;
+    const points = seasonResult(previous?.points ?? 0, input.won, input.playerCorners ?? 0);
+    const peak = Math.max(points, previous?.peak ?? 0);
     await redis.hset(clashStatsKey(userId), {
+      seasonMonth: month, seasonPoints: points, seasonPeak: peak,
       wins: nextWins,
       losses: nextLosses,
       streak: nextStreak,
@@ -1137,7 +1162,7 @@ async function recordClashBattle(input: {
 
       // Only the cars that raced change after a battle, so only those are read (by id), not the member's whole collection. Every
       // card is checked to be theirs below. (A broken car no longer mends by sitting out battles, so nothing else needs a look.)
-      const playedIds = [...playedSet].slice(0, 12);
+      const playedIds = [...playedSet].slice(0, 3);
 
       if (playedIds.length > 0) {
         const rows = await redis.mget(...playedIds.map((id) => memberCardKey(String(id))));
@@ -1155,14 +1180,20 @@ async function recordClashBattle(input: {
           }
 
           // A car that raced wears down. A broken car stays broken until it is repaired (a consumable, or an instant repair).
-          if (playedSet.has(c.id)) {
+          if (playedSet.has(c.id) && !c.archived && !c.fault && !c.crewCardId) {
+            const wear = driveSettings(input.drivingStyles?.[c.id]).wear;
+            c.career = {
+              starts: (c.career?.starts ?? 0) + 1,
+              wins: (c.career?.wins ?? 0) + Number(input.won),
+              lastRaceAt: Date.now(),
+            };
             const currentDurability =
               typeof c.battlesRemaining === "number"
                 ? c.battlesRemaining
                 : (c.maxBattles ?? rollCarInitialDurability());
 
-            if (currentDurability > 1) {
-              c.battlesRemaining = currentDurability - 1;
+            if (currentDurability > wear) {
+              c.battlesRemaining = currentDurability - wear;
               savedCardsList.push(c);
             } else {
               // Durability exhausted -> breaks down!
@@ -1211,6 +1242,7 @@ async function recordClashBattle(input: {
           bestStreak: nextBestStreak,
           dailyWinClaimed,
           gameXp: nextGameXp,
+          season: { month, points, peak },
         },
         xp,
         rewardGranted,

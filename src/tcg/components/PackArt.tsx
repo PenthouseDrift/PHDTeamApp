@@ -1,3 +1,4 @@
+import { PackScene } from "./PackScene";
 import type { CSSProperties } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import type { FullArtCardData } from "@/lib/full-art-card";
@@ -84,7 +85,17 @@ export function PackArt({
   bare?: boolean;
   className?: string;
 }) {
-  const foil = variant === "standard" ? STANDARD_FOIL : foilFor(name);
+  const set = variant === "custom" ? name.trim().toLowerCase() : "";
+  const flame = set === "black flame";
+  const community = set === "community driver";
+  const special = flame || community;
+  const foil = variant === "standard" ? STANDARD_FOIL : community ? {
+    ...CUSTOM_FOILS[3], accent: "#ffaaa5", accentDark: "#c11a39",
+    body: "linear-gradient(165deg,#240918 10%,#ad142e 29%,#331228 54%,#100c18 79%,#680a22)",
+  } : flame ? {
+    ...CUSTOM_FOILS[4], accent: "#ffc471", accentDark: "#d64b16",
+    body: "radial-gradient(ellipse at 50% 50%,#a93213,#140e0e 57%,#06080d 86%)",
+  } : foilFor(name);
   const accentGradient = `linear-gradient(180deg,${foil.accent} 0%,${foil.accentDark} 55%,${foil.accent} 100%)`;
   const bandStyle: CSSProperties = {
     position: "absolute",
@@ -134,8 +145,7 @@ export function PackArt({
             background: `radial-gradient(ellipse 70% 45% at 50% 46%, rgba(${foil.glow},0.42), transparent 70%)`,
           }}
         />
-        {/* Light rays */}
-        <div
+        {special ? <PackScene flame={flame} /> : <div
           aria-hidden
           style={{
             position: "absolute",
@@ -147,7 +157,7 @@ export function PackArt({
             maskImage: "radial-gradient(circle at 50% 50%, #000 0%, transparent 62%)",
             WebkitMaskImage: "radial-gradient(circle at 50% 50%, #000 0%, transparent 62%)",
           }}
-        />
+        />}
 
         {/* Top and bottom crimped seals */}
         <div aria-hidden style={{ ...bandStyle, top: 0, borderBottom: "0.5cqw solid rgba(0,0,0,0.45)" }} />
@@ -165,12 +175,12 @@ export function PackArt({
             padding: "5cqw 8cqw 6cqw",
           }}
         >
-          <div style={{ textAlign: "center" }}>
+          <div style={{ textAlign: "center", lineHeight: 1.3, paddingTop: special ? "2cqw" : 0 }}>
             <div
               style={{
-                fontSize: "5.2cqw",
+                fontSize: special ? "6cqw" : "5.2cqw",
                 fontWeight: 900,
-                letterSpacing: "0.34em",
+                letterSpacing: special ? "0.19em" : "0.34em",
                 color: foil.accent,
                 textShadow: "0 0.3cqw 0.8cqw rgba(0,0,0,0.8)",
                 paddingLeft: "0.34em",
@@ -179,14 +189,14 @@ export function PackArt({
               PENTHOUSE DRIFT
             </div>
             <div style={{ fontSize: "3.6cqw", fontWeight: 800, letterSpacing: "0.3em", opacity: 0.75, paddingLeft: "0.3em" }}>
-              {variant === "standard" ? "TANDEM CLASH" : "LIMITED SET"}
+              {special ? "—  TANDEM CLASH  —" : variant === "standard" ? "TANDEM CLASH" : "LIMITED SET"}
             </div>
           </div>
 
           {/* Hero */}
           <div style={{ width: "100%", display: "flex", justifyContent: "center", alignItems: "center", flex: 1, padding: "3cqw 0" }}>
             {heroCard ? (
-              <div style={{ width: "41cqw", transform: "rotate(-4deg)", filter: "drop-shadow(0 1.4cqw 2cqw rgba(0,0,0,0.7))" }}>
+              <div style={{ width: special ? "48cqw" : "41cqw", transform: flame ? "rotate(6deg)" : "rotate(-5deg)", filter: "drop-shadow(0 1.4cqw 2cqw rgba(0,0,0,0.7))" }}>
                 <FullArtCard card={heroCard} flat />
               </div>
             ) : (
@@ -197,7 +207,13 @@ export function PackArt({
 
           {/* Name ribbon */}
           <div style={{ width: "100%", textAlign: "center" }}>
-            <div
+            {special ? (
+              <div style={{ textTransform: "uppercase", fontWeight: 1000, fontStyle: "italic", lineHeight: 0.94,
+                letterSpacing: "-0.05em", transform: "rotate(-4deg)", textShadow: "0 1cqw #100815,0 0 3cqw #000" }}>
+                <div style={{ fontSize: flame ? "10cqw" : "9cqw", color: "#fff5df" }}>{flame ? "Black" : "Community"}</div>
+                <div style={{ fontSize: "16cqw", color: flame ? "#ff932c" : "#ff5063" }}>{flame ? "Flame" : "Driver"}</div>
+              </div>
+            ) : <div
               style={{
                 background: accentGradient,
                 color: foil.ribbonText,
@@ -224,13 +240,14 @@ export function PackArt({
               >
                 {name}
               </div>
-            </div>
+            </div>}
             <div
               style={{
                 marginTop: "3.2cqw",
                 display: "inline-block",
                 border: `0.5cqw solid ${foil.accent}`,
-                borderRadius: "99cqw",
+                borderRadius: special ? "0" : "99cqw",
+                lineHeight: 1.1,
                 padding: "1cqw 4.4cqw",
                 fontSize: "4.4cqw",
                 fontWeight: 900,
@@ -280,7 +297,7 @@ export function PackArt({
             left: "-60%",
             width: "220%",
             background:
-              "linear-gradient(112deg,transparent 38%,rgba(255,255,255,0.05) 42%,rgba(255,255,255,0.34) 49%,rgba(255,255,255,0.05) 56%,transparent 60%)",
+              "linear-gradient(112deg,transparent 38%,rgba(255,255,255,0.05) 42%,rgba(255,255,255,0.14) 49%,rgba(255,255,255,0.05) 56%,transparent 60%)",
             pointerEvents: "none",
           }}
         />
@@ -298,7 +315,8 @@ export function PackArt({
             fontSize: "6.4cqw",
             fontWeight: 900,
             padding: "1.4cqw 3.6cqw",
-            borderRadius: "99cqw",
+            borderRadius: special ? "0" : "99cqw",
+                lineHeight: 1.1,
             boxShadow: "0 1cqw 2cqw rgba(0,0,0,0.5)",
             border: "0.5cqw solid rgba(255,255,255,0.7)",
           }}

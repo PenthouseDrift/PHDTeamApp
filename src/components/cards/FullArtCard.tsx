@@ -3,8 +3,11 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Barlow_Condensed } from "next/font/google";
 import { darken, lighten } from "@/lib/card-maker";
+import { AnimatedRim } from "./AnimatedRim";
+import { MotionLayers } from "./MotionLayers";
 import { ROLLED_STAT, cleanOverlay, tierInfo, type FullArtCardData } from "@/lib/full-art-card";
 import { getCrewCardDefinition } from "@/lib/crew-cards";
+import { AbilityTag } from "./AbilityTag";
 import { HEADER_LOGO_SRC, headerLogoStyle, headerTagLayout } from "@/components/cards/card-header";
 
 const cardFont = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700", "800"] });
@@ -58,11 +61,13 @@ function getOptimizedCardImageProps(url: string, flat: boolean) {
 function CardPicture({
   url,
   flat,
+  eager,
   alt,
   style,
 }: {
   url: string;
   flat: boolean;
+  eager: boolean;
   alt: string;
   style: CSSProperties;
 }) {
@@ -84,7 +89,7 @@ function CardPicture({
       src={props.src}
       srcSet={props.srcSet}
       sizes={props.sizes}
-      loading={flat ? "eager" : "lazy"}
+      loading={flat || eager ? "eager" : "lazy"}
       decoding="async"
       data-card-image
       alt={alt}
@@ -609,14 +614,17 @@ export function FullArtCard({
   className,
   placeholders = false,
   flat = false,
+  duringReveal = false,
   showDurability = true,
 }: {
-  card: FullArtCardData;
+  card: FullArtCardData & Partial<Pick<import("@/lib/card-roll").MemberCard, "raceFinish" | "installedAbility" | "userId">>;
   className?: string;
   /** Show hints in empty fields (editor preview only, never printed). */
   placeholders?: boolean;
   /** Print mode: drop the on-screen edge ring. */
   flat?: boolean;
+  /** Load the same resized image eagerly, deferring animated borders until the deal settles. */
+  duringReveal?: boolean;
   /** Show durability and repair status overlay for car cards (defaults to true). */
   showDurability?: boolean;
 }) {
@@ -667,12 +675,13 @@ export function FullArtCard({
   // Which frame effects show. With no override this is exactly the tier's own behaviour: Legend shows its
   // rainbow ring and Mythic its flames (both off when a custom border colour is set), and both shine.
   // A card with customFrameEffect set shows that effect whatever its tier.
-  const frameEffect = card.customFrameEffect;
+  const finish = card.raceFinish;
+  const frameEffect = finish?.frame === "fire" ? "flames" : finish?.frame === "foil" ? "prismatic" : card.customFrameEffect;
   const showPrismatic = frameEffect ? frameEffect === "prismatic" : isLegend && !borderCustom;
   const showFlames = frameEffect ? frameEffect === "flames" : isMythic && !borderCustom;
   // A colour wash over the picture, if the card has one (under the text and the frame).
   const pictureOverlay = cleanOverlay(card.customOverlayColor, card.customOverlayOpacity);
-  const showShine = frameEffect ? (card.customFrameShine ?? (isLegend || isMythic)) : isLegend || isMythic;
+  const showShine = finish && finish.frame !== "factory" ? true : frameEffect ? (card.customFrameShine ?? (isLegend || isMythic)) : isLegend || isMythic;
 
   const customBorderPale = safeLighten(borderCustom, 0.45, "#ffffff");
   const customBorderDark = safeDarken(borderCustom, 0.35, "#000000");
@@ -819,7 +828,7 @@ export function FullArtCard({
       }}
     >
       {/* Legend: spinning rainbow glow behind the card edge. */}
-      {showPrismatic && near && (
+      {showPrismatic && near && !duringReveal && (
         <BorderEffects variant="legend" seed={`${card.id ?? ""}|${card.name}|${card.imageUrl.slice(-24)}`} animated={!flat} />
       )}
       <div
@@ -836,6 +845,7 @@ export function FullArtCard({
           <CardPicture
             url={card.imageUrl}
             flat={flat}
+            eager={duringReveal}
             alt={card.name}
             style={{
               ...abs({ inset: 0 }),
@@ -882,6 +892,7 @@ export function FullArtCard({
           </div>
         )}
 
+        {near && !flat && card.customMotion && <MotionLayers motion={card.customMotion} />}
         {/* Overlay: a colour wash over the picture to tie the art to the card's colours. */}
 
         {pictureOverlay && (
@@ -891,7 +902,7 @@ export function FullArtCard({
         {/* Foil: a soft diagonal sheen, plus a rainbow wash on Legend cards */}
         <div style={{ ...abs({ inset: 0 }), background: "linear-gradient(115deg, rgba(255,255,255,0) 30%, rgba(255,255,255,0.16) 48%, rgba(255,255,255,0) 66%)", mixBlendMode: "screen", pointerEvents: "none" }} />
         {/* Legend and Mythic: a bright glint sweeps across, with twinkling sparkles. */}
-        {showShine && near && (
+        {showShine && near && !duringReveal && (
           <div aria-hidden style={{ ...abs({ inset: 0 }), overflow: "hidden", pointerEvents: "none" }}>
             <div
               className={flat ? undefined : "fa-crystal-glint"}
@@ -984,6 +995,7 @@ export function FullArtCard({
             gap: "1.6cqw",
           }}
         >
+          {!placeholders && !isSpecialClashCard && !statsHidden && <AbilityTag card={card} />}
           <div
             style={{
               ...headerTagLayout,
@@ -1009,6 +1021,9 @@ export function FullArtCard({
               width: "100%",
             }}
           >
+            {finish?.number && !isSpecialClashCard && (
+              <span style={{ position: "absolute", right: "calc(100% + 1.6cqw)", top: "9.8cqw", borderRadius: "0.8cqw", padding: "0.4cqw 1.4cqw", color: "#111", background: "#f4f2e9", fontSize:"4cqw", fontWeight:800, letterSpacing:"0.1em", border:"0.35cqw solid #222" }}>#{finish.number}</span>
+            )}
             {/* Total score, e.g. 23/40, or CREW / DEBUFF / TRACK badge */}
             {isSpecialClashCard ? (
               <span
@@ -1130,8 +1145,8 @@ export function FullArtCard({
               return (
                 <span
                   role="img"
-                  aria-label={`${battlesLeft} battles remaining`}
-                  title={`${battlesLeft} battles remaining`}
+                  aria-label={`${battlesLeft} durability remaining`}
+                  title={`${battlesLeft} durability remaining`}
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -1273,8 +1288,11 @@ export function FullArtCard({
           </div>
         </div>
       </div>
+      {near && (frameEffect === "electric" || frameEffect === "surf" || frameEffect === "corona" || frameEffect === "spirit" || frameEffect === "horns" || frameEffect === "petals") && (
+        <AnimatedRim effect={frameEffect} still={flat || duringReveal} />
+      )}
       {/* Mythic: molten lava border rendered in front of the card so the rim, drips and sparks sit on top of the frame. */}
-      {showFlames && near && (
+      {showFlames && near && !duringReveal && (
         <BorderEffects
           variant="mythic"
           seed={`${card.id ?? ""}|${card.name}|${card.imageUrl.slice(-24)}`}

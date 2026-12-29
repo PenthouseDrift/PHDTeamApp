@@ -1,13 +1,22 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CarSourcePicker } from "./CarSourcePicker";
+import { adoptPictureAction } from "@/actions/admin/driftclash-packs";
+import { rollStatsForTier } from "@/lib/pack-config";
+import { statTotal, tierFromStats } from "@/lib/card-roll";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 import ImageUploader from "@/components/ui/ImageUploader";
+import { MotionControls } from "./StyleStudio";
+import { frameFieldsFor } from "@/lib/pack-styles";
 import { AiArtPanel } from "@/components/cards/AiArtPanel";
 import { FullArtCard } from "@/components/cards/FullArtCard";
 import { FULL_CARD_AREA, ImageAdjuster } from "@/components/cards/ImageAdjuster";
 import { deleteFullArtCard, saveFullArtCard, setCardPullable } from "@/actions/admin/full-art-cards";
 import {
+  ANIMATED_BORDERS,
   FULL_ART_TIERS,
   emptyFullArtCard,
   tierArtPrompt,
@@ -170,14 +179,27 @@ function ColorSettingRow({
 export function FullArtCardMaker({
   initialSaved,
   initialFeatured = {},
-  onSavedCardsChange,
+  openLibrary = false,
 }: {
   initialSaved: FullArtCardData[];
   /** Saved card id -> odds weight, for the cards that can be pulled from packs. */
   initialFeatured?: Record<string, number>;
-  onSavedCardsChange?: (cards: FullArtCardData[]) => void;
+  openLibrary?: boolean;
 }) {
   const isClient = useIsClient();
+  const router = useRouter();
+  const [autoStats, setAutoStats] = useState(false);
+  const [sourcePhoto, setSourcePhoto] = useState("");
+  const [revision, setRevision] = useState(0);
+  const version = useRef(0);
+  const [section, setSection] = useState(openLibrary ? "Library" : "Car");
+  const [query, search] = useState("");
+  const [bonusOnly, filterBonus] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  function go(next:string) {
+    setSection(next);
+    top.current?.scrollIntoView({block:"start"});
+  }
   const [card, setCard] = useState<FullArtCardData>(emptyFullArtCard);
   const [saved, setSaved] = useState<FullArtCardData[]>(initialSaved);
   const [imageTab, setImageTab] = useState<ImageTab>("ai");
@@ -195,7 +217,7 @@ export function FullArtCardMaker({
   const set = <K extends keyof FullArtCardData>(key: K, value: FullArtCardData[K]) => setCard((c) => ({ ...c, [key]: value }));
   const setStat = (key: keyof FullArtStats, value: string) =>
     setCard((c) => ({ ...c, stats: { ...c.stats, [key]: value.slice(0, 3) } }));
-  const useImage = (url: string) => setCard((c) => ({ ...c, imageUrl: url, imageZoom: 100, imageX: 50, imageY: 50 }));
+  const applyImage = (url: string) => setCard((c) => ({ ...c, imageUrl: url, imageZoom: 100, imageX: 50, imageY: 50 }));
 
   // Print: render the print layer, open the dialog, then remove the layer.
   useEffect(() => {
@@ -214,19 +236,36 @@ export function FullArtCardMaker({
    * auto-generated id on the server, like member cards, so the same name can be saved many times
    * (for example one per tier). "Save changes" updates the open card.
    */
-  function save(asNew = false, thenPullable = false) {
+  function save(asNew = false, thenPullable = false, openPack = false) {
+    if (!card.name.trim()) {
+      setMessage({ text: "Give the car a name before saving.", error: true });
+      return;
+    }
     setMessage(null);
     const creating = asNew || !card.id;
     const toSave: FullArtCardData = creating ? { ...card, id: undefined } : card;
     startTransition(async () => {
-      const res = await saveFullArtCard(toSave);
+      let draft = toSave;
+      if (sourcePhoto && draft.imageUrl === sourcePhoto) {
+        // Only copy the original if it is actually used as the final art.
+        const copied = await adoptPictureAction({ url: sourcePhoto });
+        if (!copied.success) {
+          setMessage({ text: copied.error, error: true });
+          return;
+        }
+        draft = { ...draft, imageUrl: copied.data.imageUrl };
+      }
+      const res = await saveFullArtCard(draft);
       if (res.success) {
         setCard(res.data);
         setSaved((list) => {
           const updated = [res.data, ...list.filter((c) => c.id !== res.data.id)];
-          onSavedCardsChange?.(updated);
           return updated;
         });
+        if (openPack && res.data.id) {
+          router.push(packUrl(res.data.id));
+          return;
+        }
         const savedText = `“${res.data.name}” saved (card ${res.data.id?.slice(0, 8)})`;
         const weight = Math.round(Number(weightText));
         if (thenPullable && res.data.id && res.data.imageUrl && weight >= 1 && weight <= 100) {
@@ -253,7 +292,25 @@ export function FullArtCardMaker({
   const isPullable = Boolean(card.id && featured[card.id]);
   // The picture on screen is not the one saved for this card (new art was made since), so it is a different card.
   const pictureChanged = Boolean(card.id && saved.find((c) => c.id === card.id)?.imageUrl !== card.imageUrl);
-  const pullableCards = saved.filter((c) => c.id && featured[c.id]);
+  const filtered = saved.filter(c => (!bonusOnly || (c.id && featured[c.id])) &&
+    [c.name,c.driver,c.team,c.ability,c.tier].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const changed = card.id ? saved.find(s=>s.id===card.id) !== card : JSON.stringify(card)!==JSON.stringify(emptyFullArtCard());
+  const packUrl = (id:string) => "/admin/driftclash/packs?cardId=" + encodeURIComponent(id);
+  const validStats = Object.values(card.stats).every(n => /^(?:[1-9]|1[0-9]|2[0-5])$/.test(n));
+  const sections = ["Car", "Artwork", "Frame", "Finish", "Library"];
+  function openCard(next:FullArtCardData, original = "") {
+    if (pending || (changed && !window.confirm("Discard the current unsaved changes?"))) return false;
+    setRevision(++version.current);
+    setSourcePhoto(original);
+    setAutoStats(Boolean(original));
+    setCard(original ? {...next, stats: rollStatsForTier(next.tier, Math.random)} : next);
+    setTouchAdjust(false);
+    setImageTab("ai");
+    setMessage(null);
+    setWeightText(String((next.id && featured[next.id]) || 10));
+    go("Car");
+    return true;
+  }
 
   function setPullable(on: boolean) {
     if (!card.id) return;
@@ -287,7 +344,6 @@ export function FullArtCardMaker({
       if (res.success) {
         setSaved((list) => {
           const updated = list.filter((c) => c.id !== target.id);
-          onSavedCardsChange?.(updated);
           return updated;
         });
         setFeatured((f) => {
@@ -295,7 +351,12 @@ export function FullArtCardMaker({
           delete next[target.id!];
           return next;
         });
-        if (card.id === target.id) setCard(emptyFullArtCard());
+        if (card.id === target.id) {
+          setCard(emptyFullArtCard());
+          setAutoStats(false);
+          setSourcePhoto("");
+          setRevision(++version.current);
+        }
         setMessage({ text: "Card deleted" });
       } else {
         setMessage({ text: res.error, error: true });
@@ -304,8 +365,7 @@ export function FullArtCardMaker({
   }
 
   function startNew() {
-    setCard(emptyFullArtCard());
-    setMessage(null);
+    openCard(emptyFullArtCard());
   }
 
   const printLayer =
@@ -343,12 +403,22 @@ export function FullArtCardMaker({
       : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start">
+    <div ref={top} className="scroll-mt-24 space-y-4">
+      <nav aria-label="Car card steps" className="flex flex-wrap gap-1 rounded-xl bg-zinc-950 p-1">
+        {sections.map((step,i)=><button key={step} type="button" onClick={()=>go(step)} aria-current={step===section?"step":undefined} className="min-h-11 flex-1 whitespace-nowrap rounded-lg px-2 text-xs font-bold text-zinc-300 hover:bg-zinc-800 aria-[current=step]:bg-amber-400 aria-[current=step]:text-black">
+          {step==="Library" ? "Saved ("+saved.length+")" : (i+1)+" · "+step}
+        </button>)}
+      </nav>
+      <div hidden={section==="Library"}>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start">
       {printLayer}
 
       {/* Preview + actions */}
-      <div className="space-y-4 lg:sticky lg:top-4">
-        <div className="mx-auto w-full max-w-[320px] lg:max-w-none">
+      <div className="space-y-3 lg:sticky lg:top-20">
+        {section==="Car" && !card.imageUrl && <div className="lg:hidden">
+          <p className="text-center text-xs font-bold text-zinc-500">Live preview</p>
+        </div>}
+        <div className={`mx-auto w-full lg:max-w-none ${section==="Car" && !card.imageUrl ? "max-w-[108px]" : "max-w-[180px]"}`}>
           {/* The wrapper is a size container so the adjust layer can use the card's own cqw units. */}
           <div className="relative" style={{ containerType: "inline-size" }}>
             <FullArtCard card={card} className="drop-shadow-xl" placeholders />
@@ -381,7 +451,7 @@ export function FullArtCardMaker({
           )}
         </div>
 
-        <div className={panel}>
+        <div className="space-y-2">
           {message && (
             <p
               role={message.error ? "alert" : "status"}
@@ -398,7 +468,7 @@ export function FullArtCardMaker({
             type="button"
             onClick={() => save()}
             disabled={pending}
-            className="min-h-12 w-full rounded-xl bg-amber-500 text-sm font-black text-black transition-colors hover:bg-amber-400 disabled:opacity-50"
+            className={`min-h-12 w-full rounded-xl bg-amber-500 text-sm font-black text-black transition-colors hover:bg-amber-400 disabled:opacity-50 ${!card.name && !card.imageUrl ? "hidden lg:block" : ""}`}
           >
             {pending ? "Saving…" : card.id ? "Save changes" : "Save card"}
           </button>
@@ -407,94 +477,18 @@ export function FullArtCardMaker({
               Save as new card
             </button>
           )}
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            To keep this car in more than one tier, change the tier, generate, then use &ldquo;Save as new card&rdquo;. The name
-            stays the same; each saved card gets its own auto-generated id.
-          </p>
-          <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
-            <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">Pullable in packs</p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Optional. A pullable card is a set card: this exact picture is given out, never redrawn. Each pack has a 1 in 100
-              chance of a third bonus card, picked from the pullable cards by the odds weight.
-            </p>
-            <label htmlFor="fa-odds" className={label}>
-              Odds weight (1 to 100)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="fa-odds"
-                className={`${input} w-24`}
-                value={weightText}
-                inputMode="numeric"
-                maxLength={3}
-                onChange={(e) => setWeightText(e.target.value.replace(/\D/g, ""))}
-              />
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Bigger number = shows up more often than your other pullable cards.
-                {Object.keys(featured).length > 0 ? ` Currently ${Object.keys(featured).length} pullable.` : ""}
-              </p>
-            </div>
-
-            {card.id && isPullable && !pictureChanged ? (
-              <>
-                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                  This card is pullable: weight {featured[card.id]}, {Math.round((featured[card.id] / featuredTotal) * 100)}% of bonus drops.
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => setPullable(true)} disabled={pending} className={`${outlineButton} disabled:opacity-50`}>
-                    Update odds
-                  </button>
-                  <button type="button" onClick={() => setPullable(false)} disabled={pending} className={`${outlineButton} disabled:opacity-50`}>
-                    Remove
-                  </button>
-                </div>
-                <button type="button" onClick={startNew} disabled={pending} className={`${outlineButton} w-full disabled:opacity-50`}>
-                  Make another card
-                </button>
-              </>
-            ) : card.id && !pictureChanged ? (
-              <button type="button" onClick={() => setPullable(true)} disabled={pending || !card.imageUrl} className={`${outlineButton} w-full disabled:opacity-50`}>
-                Add this card to pullable cards
-              </button>
-            ) : (
-              <>
-                {pictureChanged && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">The picture has changed, so this will be a new card. The earlier one stays as it was.</p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => save(true, true)}
-                  disabled={pending || !card.imageUrl || !card.name.trim()}
-                  className={`${outlineButton} w-full disabled:opacity-50`}
-                >
-                  Save as new card and add to pullable cards
-                </button>
-              </>
-            )}
-            {card.tier === "mythic" && <p className="text-xs font-bold text-rose-600 dark:text-rose-400">Mythic cards only ever reach members this way.</p>}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setPrintMode("single")} className={outlineButton}>
-              Print card
-            </button>
-            <button type="button" onClick={() => setPrintMode("sheet")} className={outlineButton}>
-              Print sheet of 9
-            </button>
-          </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Prints at Pokémon card size (63 × 88 mm) on A4. In the print dialog, set scale to 100% and turn on
-            background graphics. Choose &ldquo;Save as PDF&rdquo; to keep a file.
-          </p>
-          {card.id && (
-            <button type="button" onClick={startNew} className="min-h-10 w-full rounded-lg text-sm font-bold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
-              Start a new card
-            </button>
+          {card.id && !changed && card.imageUrl && (
+            <Link href={packUrl(card.id)} className="flex min-h-11 items-center justify-center rounded-xl bg-zinc-900 text-sm font-bold text-white dark:bg-white dark:text-zinc-950">Add to pack →</Link>
           )}
         </div>
       </div>
 
       {/* Editor */}
       <div className="space-y-4">
+        <div hidden={section!=="Car"}>
+          <div className="space-y-4">
+            <CarSourcePicker disabled={pending} onPick={next=>openCard(next,next.imageUrl)} onUpload={()=>{setImageTab("upload");go("Artwork")}}/>
+            {sourcePhoto && <p className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100">Original photo loaded with starting stats. Choose Artwork to redraw it or Finish to keep the photo.</p>}
         {/* Tier */}
         <section className={panel} aria-label="Card tier">
           <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Tier</h2>
@@ -507,7 +501,10 @@ export function FullArtCardMaker({
                   type="button"
                   aria-pressed={active}
                   onClick={() => {
-                    if (t.id === "mythic") {
+                    if (autoStats && !card.id && card.tier !== t.id) {
+                      const stats = rollStatsForTier(t.id, Math.random);
+                      setCard(c=>({...c, tier:t.id, stats}));
+                    } else if (t.id === "mythic") {
                       setCard((c) => ({
                         ...c,
                         tier: "mythic",
@@ -545,75 +542,6 @@ export function FullArtCardMaker({
           </p>
         </section>
 
-        {/* Image */}
-        <section className={panel} aria-label="Card image">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Image</h2>
-            <div className="flex rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800" role="tablist">
-              {(["ai", "upload"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={imageTab === t}
-                  onClick={() => setImageTab(t)}
-                  className={`min-h-9 rounded-md px-3 text-xs font-bold transition-colors ${
-                    imageTab === t ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-400"
-                  }`}
-                >
-                  {t === "ai" ? "AI art" : "Upload"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {imageTab === "upload" && (
-            <ImageUploader
-              maxFiles={1}
-              label="Upload card image"
-              initialUrls={card.imageUrl ? [card.imageUrl] : []}
-              onUploadComplete={(urls) => set("imageUrl", urls[0] ?? "")}
-            />
-          )}
-
-          {/* Always mounted (just hidden) so the session list survives switching tabs. */}
-          <div hidden={imageTab !== "ai"}>
-            <AiArtPanel
-              auto={{ label: tier.label, hint: tier.hint, buildPrompt: (styleIds) => tierArtPrompt(card.tier, styleIds) }}
-              aspectRatio="3:4"
-              thumbClass="aspect-[3/4]"
-              currentImageUrl={card.imageUrl}
-              onUseImage={useImage}
-              storageKey="card-maker:full-art"
-              idPrefix="full-art"
-              footnote="Uses Gemini. The result is portrait 3:4, the closest ratio it offers to the 63 × 88 card, and fills the whole card. Keep the car in the middle; the edges can trim a little."
-            />
-          </div>
-
-          {card.imageUrl && (
-            <div className="space-y-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Move and zoom the picture on the card preview: drag it, then scroll or pinch to zoom. On a phone, switch on
-                &ldquo;Move &amp; zoom&rdquo; under the preview first.
-              </p>
-              <button
-                type="button"
-                onClick={() => setCard((c) => ({ ...c, imageZoom: 100, imageX: 50, imageY: 50 }))}
-                className="mr-4 min-h-10 text-sm font-bold text-amber-600 hover:underline dark:text-amber-400"
-              >
-                Reset position
-              </button>
-              <button
-                type="button"
-                onClick={() => setCard((c) => ({ ...c, imageUrl: "", imageZoom: 100, imageX: 50, imageY: 50 }))}
-                className="min-h-10 text-sm font-bold text-red-600 hover:underline dark:text-red-400"
-              >
-                Remove image
-              </button>
-            </div>
-          )}
-        </section>
-
         {/* Details */}
         <section className={panel} aria-label="Card details">
           <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Details</h2>
@@ -646,7 +574,11 @@ export function FullArtCardMaker({
 
         {/* Stats */}
         <section className={panel} aria-label="Card stats">
-          <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Stats</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-black">Stats {validStats && "· "+statTotal(card.stats)+"/100"}</h2>
+            <button type="button" className="min-h-10 rounded-lg bg-zinc-100 px-3 text-xs font-bold dark:bg-zinc-800" onClick={()=>{setAutoStats(true);set("stats",rollStatsForTier(card.tier, Math.random))}}>Roll {tier.label} stats</button>
+          </div>
+          <p className="text-xs text-zinc-500">{!validStats ? "Enter 1–25 for each stat or roll a set for this tier." : tierFromStats(card.stats)===card.tier ? "Stats match this tier." : "This total normally belongs to "+tierInfo(tierFromStats(card.stats)).label+". Roll again to match your tier."}</p>
           <div className="grid grid-cols-4 gap-2">
             {(
               [
@@ -665,18 +597,95 @@ export function FullArtCardMaker({
                   maxLength={3}
                   inputMode="numeric"
                   placeholder="–"
-                  onChange={(e) => setStat(key, e.target.value)}
+                  onChange={(e) => {setAutoStats(false); setStat(key, e.target.value)}}
                 />
               </div>
             ))}
           </div>
         </section>
 
+          </div>
+        </div>
+        <div hidden={section!=="Artwork"}>
+        {/* Image */}
+        <section className={panel} aria-label="Card image">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Image</h2>
+            <div className="flex rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800" role="tablist">
+              {(["ai", "upload"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={imageTab === t}
+                  onClick={() => setImageTab(t)}
+                  className={`min-h-9 rounded-md px-3 text-xs font-bold transition-colors ${
+                    imageTab === t ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {t === "ai" ? "AI art" : "Upload"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {imageTab === "upload" && (
+            <ImageUploader
+              maxFiles={1}
+              label="Upload card image"
+              initialUrls={card.imageUrl ? [card.imageUrl] : []}
+              key={revision}
+              onUploadComplete={(urls) => {if (revision===version.current) applyImage(urls[0] ?? "")}}
+            />
+          )}
+
+          {/* Always mounted (just hidden) so the session list survives switching tabs. */}
+          <div hidden={imageTab !== "ai"}>
+            <AiArtPanel
+              key={revision}
+              sourcePhoto={sourcePhoto}
+              auto={{ applyStyle: preset => setCard(c=>({...c,...frameFieldsFor(preset.frame)})), label: tier.label, hint: tier.hint, buildPrompt: (styleIds) => tierArtPrompt(card.tier, styleIds) }}
+              aspectRatio="3:4"
+              thumbClass="aspect-[3/4]"
+              currentImageUrl={card.imageUrl}
+              onUseImage={url=>{if (revision===version.current) applyImage(url)}}
+              storageKey="card-maker:full-art"
+              idPrefix="full-art"
+              footnote="Uses Gemini. The result is portrait 3:4, the closest ratio it offers to the 63 × 88 card, and fills the whole card. Keep the car in the middle; the edges can trim a little."
+            />
+          </div>
+
+          {card.imageUrl && (
+            <div className="space-y-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Move and zoom the picture on the card preview: drag it, then scroll or pinch to zoom. On a phone, switch on
+                &ldquo;Move &amp; zoom&rdquo; under the preview first.
+              </p>
+              <button
+                type="button"
+                onClick={() => setCard((c) => ({ ...c, imageZoom: 100, imageX: 50, imageY: 50 }))}
+                className="mr-4 min-h-10 text-sm font-bold text-amber-600 hover:underline dark:text-amber-400"
+              >
+                Reset position
+              </button>
+              <button
+                type="button"
+                onClick={() => setCard((c) => ({ ...c, imageUrl: "", imageZoom: 100, imageX: 50, imageY: 50 }))}
+                className="min-h-10 text-sm font-bold text-red-600 hover:underline dark:text-red-400"
+              >
+                Remove image
+              </button>
+            </div>
+          )}
+        </section>
+
+        </div>
+        <div hidden={section!=="Frame"}>
         {/* Custom Card Styling (Admin Override) */}
         <section className={panel} aria-label="Custom Card Styling">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Custom Card Styling (Admin Only)</h2>
+              <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Colours & effects</h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Customize border color, stat labels/values, and bottom stats bar. Standard auto-generated cards keep standard tier styling.
               </p>
@@ -686,7 +695,7 @@ export function FullArtCardMaker({
               card.customStatValueColor ||
               card.customBottomBarBgColor ||
               card.customBottomBarBorderColor ||
-              card.customFrameEffect ||
+              card.customMotion || card.customFrameEffect ||
               card.customFlameColor ||
               card.customOverlayColor) && (
               <button
@@ -699,6 +708,7 @@ export function FullArtCardMaker({
                     customStatValueColor: undefined,
                     customBottomBarBgColor: undefined,
                     customBottomBarBorderColor: undefined,
+                    customMotion: undefined,
                     customFrameEffect: undefined,
                     customFrameShine: undefined,
                     customFlameColor: undefined,
@@ -713,6 +723,7 @@ export function FullArtCardMaker({
             )}
           </div>
 
+          <MotionControls card={card} onChange={customMotion=>setCard(c=>({...c, customMotion}))}/>
           <div className="space-y-3 pt-1">
             <ColorSettingRow
               label="Card Border Color"
@@ -783,6 +794,7 @@ export function FullArtCardMaker({
                   <option value="none">No effect</option>
                   <option value="flames">Flames (Mythic fire)</option>
                   <option value="prismatic">Prismatic (Legend rainbow)</option>
+                  {ANIMATED_BORDERS.map(({value, label}) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </div>
               {card.customFrameEffect === "flames" && (
@@ -844,56 +856,117 @@ export function FullArtCardMaker({
           </div>
         </section>
 
-        {/* Pullable cards: the set cards that can drop as a pack's bonus third card */}
-        <section className={panel} aria-label="Pullable cards">
-          <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Pullable in packs ({pullableCards.length})</h2>
-          {pullableCards.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              No pullable cards yet. Save a card, then use &ldquo;Add to pullable cards&rdquo; next to the preview. Each pack has a 1 in 100 chance of
-              a bonus card from this list.
+        </div>
+        {section==="Finish" && <section className={panel}>
+          <h2 className="text-lg font-black">{card.name || "Untitled card"}</h2>
+          <p className="text-sm">{tier.label} · {validStats ? statTotal(card.stats)+"/100" : "Stats incomplete"} · {card.driver || "Driver not set"}</p>
+          {(!card.imageUrl || !card.name.trim()) && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">A name and picture are needed to add this card to a pack.</p>}
+          <button type="button" className="min-h-12 w-full rounded-xl bg-amber-500 px-4 text-sm font-black text-black disabled:opacity-50" disabled={pending || !card.name.trim() || !card.imageUrl} onClick={()=>card.id && !changed ? router.push(packUrl(card.id)) : save(false,false,true)}>
+            {card.id && !changed ? "Add to pack →" : "Save & choose pack →"}
+          </button>
+          <p className="text-xs text-zinc-500">Choose a pack and review the odds before saving it. {card.id && changed && "This updates the existing print. Choose Save as new card to keep both."}</p>
+          <details className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
+            <summary className="cursor-pointer text-sm font-black">Legacy bonus drops · Optional</summary>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Configure this card for packs that use the shared bonus list. To choose a specific pack, use Add to pack above.
             </p>
-          ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {pullableCards.map((c) => (
-                <li key={c.id} className={`space-y-2 rounded-xl border p-2 ${c.id === card.id ? "border-amber-500" : "border-zinc-200 dark:border-zinc-800"}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCard(c);
-                      setMessage(null);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    className="block w-full"
-                    aria-label={`Edit ${c.name}`}
-                  >
-                    <FullArtCard card={c} />
-                  </button>
-                  <p className="truncate text-center text-xs font-bold text-zinc-700 dark:text-zinc-200">{c.name}</p>
-                  <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-                    {tierInfo(c.tier).label} · weight {featured[c.id!]} · {Math.round((featured[c.id!] / featuredTotal) * 100)}% of bonus drops
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+            <label htmlFor="fa-odds" className={label}>
+              Odds weight (1 to 100)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="fa-odds"
+                className={`${input} w-24`}
+                value={weightText}
+                inputMode="numeric"
+                maxLength={3}
+                onChange={(e) => setWeightText(e.target.value.replace(/\D/g, ""))}
+              />
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Bigger number = shows up more often than your other pullable cards.
+                {Object.keys(featured).length > 0 ? ` Currently ${Object.keys(featured).length} pullable.` : ""}
+              </p>
+            </div>
 
+            {card.id && isPullable && !pictureChanged ? (
+              <>
+                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  This card is pullable: weight {featured[card.id]}, {Math.round((featured[card.id] / featuredTotal) * 100)}% of bonus drops.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setPullable(true)} disabled={pending} className={`${outlineButton} disabled:opacity-50`}>
+                    Update odds
+                  </button>
+                  <button type="button" onClick={() => setPullable(false)} disabled={pending} className={`${outlineButton} disabled:opacity-50`}>
+                    Remove
+                  </button>
+                </div>
+                <button type="button" onClick={startNew} disabled={pending} className={`${outlineButton} w-full disabled:opacity-50`}>
+                  Make another card
+                </button>
+              </>
+            ) : card.id && !pictureChanged ? (
+              <button type="button" onClick={() => setPullable(true)} disabled={pending || !card.imageUrl} className={`${outlineButton} w-full disabled:opacity-50`}>
+                Add this card to pullable cards
+              </button>
+            ) : (
+              <>
+                {pictureChanged && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">The picture has changed, so this will be a new card. The earlier one stays as it was.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => save(true, true)}
+                  disabled={pending || !card.imageUrl || !card.name.trim()}
+                  className={`${outlineButton} w-full disabled:opacity-50`}
+                >
+                  Save as new card and add to pullable cards
+                </button>
+              </>
+            )}
+          </details>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setPrintMode("single")} className={outlineButton}>
+              Print card
+            </button>
+            <button type="button" onClick={() => setPrintMode("sheet")} className={outlineButton}>
+              Print sheet of 9
+            </button>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Prints at 63 × 88 mm on A4. In the print dialog, set scale to 100% and turn on
+            background graphics. Choose &ldquo;Save as PDF&rdquo; to keep a file.
+          </p>
+          {card.id && (
+            <button type="button" onClick={startNew} className="min-h-10 w-full rounded-lg text-sm font-bold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+              Start a new card
+            </button>
+          )}
+
+        </section>}
+        {section!=="Finish" && <button className="min-h-12 w-full rounded-xl bg-zinc-900 px-4 text-sm font-bold text-white dark:bg-white dark:text-zinc-950" type="button" onClick={()=>go(sections[sections.indexOf(section)+1])}>Next · {sections[sections.indexOf(section)+1]} →</button>}
+      </div>
+      </div>
+      </div>
+      {section==="Library" && <div className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <input aria-label="Search saved cards" type="search" className={input+" min-w-0 flex-1"} value={query} onChange={e=>search(e.target.value)} placeholder="Search car, driver, chassis or tier"/>
+          <button type="button" className={outlineButton+" px-3 aria-pressed:bg-amber-500/20"} aria-pressed={bonusOnly} onClick={()=>filterBonus(!bonusOnly)}>Bonus only</button>
+          <button type="button" className="rounded-xl bg-amber-500 px-4 text-sm font-bold text-black" onClick={startNew}>New card</button>
+        </div>
+        {message && <p role="status" className="text-sm">{message.text}</p>}
         {/* Saved cards */}
         <section className={panel} aria-label="Saved full art cards">
-          <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Saved full art cards ({saved.length})</h2>
-          {saved.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">Nothing saved yet. Save a card and it appears here to edit or print again.</p>
+          <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Saved car cards ({filtered.length})</h2>
+          {filtered.length === 0 ? (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">No cards found. Try a different search or save a new card.</p>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {saved.map((c) => (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {filtered.map((c) => (
                 <li key={c.id} className={`space-y-2 rounded-xl border p-2 ${c.id === card.id ? "border-amber-500" : "border-zinc-200 dark:border-zinc-800"}`}>
                   <button
                     type="button"
-                    onClick={() => {
-                      setCard(c);
-                      setMessage(null);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    onClick={() => openCard(c)}
                     className="block w-full"
                     aria-label={`Edit ${c.name}`}
                   >
@@ -903,7 +976,8 @@ export function FullArtCardMaker({
                     {c.name}
                     {c.id && featured[c.id] ? " ★" : ""}
                   </p>
-                  <p className="truncate text-center font-mono text-[10px] text-zinc-400">{c.id?.slice(0, 8)}</p>
+                  <p className="truncate text-center text-xs text-zinc-500">{tierInfo(c.tier).label} · {c.driver || c.id?.slice(0,8)} {c.id && featured[c.id] ? "· Weight "+featured[c.id] : ""}</p>
+                  {c.id && c.imageUrl && <Link href={packUrl(c.id)} className="flex min-h-10 items-center justify-center rounded-lg bg-amber-400 text-xs font-black text-black">Add to pack →</Link>}
                   <button type="button" onClick={() => remove(c)} disabled={pending} className="min-h-9 w-full rounded-lg text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/30">
                     Delete
                   </button>
@@ -912,7 +986,7 @@ export function FullArtCardMaker({
             </ul>
           )}
         </section>
-      </div>
+      </div>}
     </div>
   );
 }

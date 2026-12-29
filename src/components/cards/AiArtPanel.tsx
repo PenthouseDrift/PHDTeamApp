@@ -1,5 +1,7 @@
 "use client";
 
+import { StyleStudio } from "./StyleStudio";
+import type { PackStyle } from "@/lib/pack-styles";
 import { useEffect, useRef, useState, useTransition } from "react";
 import ImageUploader from "@/components/ui/ImageUploader";
 import { generateCardArt } from "@/actions/admin/card-art";
@@ -41,13 +43,14 @@ export interface AiArtPanelProps {
   /** Style buttons. Not used when `auto` is set. */
   presets?: ArtPreset[];
   /** Automatic mode: the prompt is set from outside (e.g. by the card's tier) and no style needs picking. */
-  auto?: { label: string; hint: string; buildPrompt: (styleIds: string[]) => string };
+  auto?: { applyStyle?: (style:PackStyle)=>void; label: string; hint: string; buildPrompt: (styleIds: string[]) => string };
   /** Shape Gemini is asked for: "5:4" for the original card's picture window, "3:4" for a full art card. */
   aspectRatio: "5:4" | "3:4";
   /** Tailwind aspect class for the thumbnails, matching aspectRatio. */
   thumbClass: string;
   /** The picture currently on the card. */
   currentImageUrl: string;
+  sourcePhoto?: string;
   /** Called with the picture to put on the card (a new generation, or one picked from the list). */
   onUseImage: (url: string) => void;
   /** sessionStorage key prefix, so each card maker keeps its own list. */
@@ -162,6 +165,7 @@ export function AiArtPanel({
   aspectRatio,
   thumbClass,
   currentImageUrl,
+  sourcePhoto,
   onUseImage,
   storageKey,
   idPrefix,
@@ -172,7 +176,9 @@ export function AiArtPanel({
   const originalKey = `${storageKey}-original`;
 
   // Reference photo, prompt text, and which preset button filled it (null = custom).
-  const [artRef, setArtRef] = useState("");
+  const [manualRef, setArtRef] = useState("");
+  const [useOriginal, setUseOriginal] = useState(true);
+  const artRef = useOriginal && sourcePhoto ? sourcePhoto : manualRef;
   const [artRefKey, setArtRefKey] = useState(0);
   const [prompt, setPrompt] = useState("");
   const [presetId, setPresetId] = useState<string | null>(null);
@@ -185,10 +191,11 @@ export function AiArtPanel({
   // changes, and any hand edits are dropped then.
   const [autoStyles, setAutoStyles] = useState<string[]>([]);
   const [edited, setEdited] = useState<string | null>(null);
+  const [studioPrompt, setStudioPrompt] = useState(false);
   const [seenAuto, setSeenAuto] = useState(auto?.label);
   if (seenAuto !== auto?.label) {
     setSeenAuto(auto?.label);
-    setEdited(null);
+    if (!studioPrompt) setEdited(null);
   }
   const activePrompt = auto ? (edited ?? auto.buildPrompt(autoStyles)) : prompt;
   const [generating, startGenerating] = useTransition();
@@ -204,19 +211,10 @@ export function AiArtPanel({
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
-    try {
-      const cached = localStorage.getItem("admin-custom-prompts");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setSavedPrompts(parsed);
-        }
-      }
-    } catch { }
-
+    let active = true;
     listAdminCustomPrompts()
       .then((prompts) => {
-        if (Array.isArray(prompts)) {
+        if (active && Array.isArray(prompts)) {
           setSavedPrompts(prompts);
           try {
             localStorage.setItem("admin-custom-prompts", JSON.stringify(prompts));
@@ -224,8 +222,14 @@ export function AiArtPanel({
         }
       })
       .catch((err) => {
+        if (!active) return;
         console.error("Failed to fetch admin custom prompts:", err);
+        try {
+          const cached = JSON.parse(localStorage.getItem("admin-custom-prompts") ?? "[]");
+          if (Array.isArray(cached)) setSavedPrompts(cached);
+        } catch { /* Ignore invalid local cache. */ }
       });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -235,6 +239,7 @@ export function AiArtPanel({
   }, [promptFeedback]);
 
   function applySavedPrompt(p: AdminCustomPrompt) {
+    setStudioPrompt(false);
     setActiveSavedPromptId(p.id);
     if (auto) {
       setEdited(p.prompt);
@@ -249,6 +254,7 @@ export function AiArtPanel({
   }
 
   function clearActiveSavedPrompt() {
+    setStudioPrompt(false);
     setActiveSavedPromptId(null);
     if (auto) {
       setEdited(null);
@@ -345,14 +351,15 @@ export function AiArtPanel({
     }
     try {
       sessionStorage.setItem(historyKey, JSON.stringify(history));
-      sessionStorage.setItem(originalKey, artRef);
+      sessionStorage.setItem(originalKey, manualRef);
     } catch {
       /* storage full or blocked: the list still works until reload */
     }
-  }, [history, artRef, historyKey, originalKey]);
+  }, [history, manualRef, historyKey, originalKey]);
 
   /** Auto mode: add or remove an art style on top of the tier's prompt (null clears them all). */
   function pickAutoStyle(id: string | null) {
+    setStudioPrompt(false);
     setAutoStyles((list) => {
       if (id === null) return [];
       if (list.includes(id)) return list.filter((x) => x !== id);
@@ -385,17 +392,28 @@ export function AiArtPanel({
     <div className="space-y-4">
       <div className="space-y-2">
         <p className={label}>1. Reference photo of the car</p>
-        <ImageUploader
+        {sourcePhoto && useOriginal ? (
+          <div className="flex items-center gap-3 rounded-xl bg-zinc-100 p-3 dark:bg-zinc-800">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={sourcePhoto} className="h-20 w-24 rounded-lg object-cover" alt="Original car" />
+            <div>
+              <p className="text-sm font-bold">Original photo selected</p>
+              <button type="button" className="text-xs font-bold text-amber-600" onClick={()=>setUseOriginal(false)}>Use another reference</button>
+            </div>
+          </div>
+        ) : <ImageUploader
           key={artRefKey}
           maxFiles={1}
           label="Upload reference photo"
           initialUrls={artRef ? [artRef] : []}
           onUploadComplete={(urls) => setArtRef(urls[0] ?? "")}
-        />
-        {currentImageUrl && currentImageUrl !== artRef && (
+        />}
+        {sourcePhoto && !useOriginal && <button type="button" onClick={()=>setUseOriginal(true)} className="text-xs font-bold text-amber-600">Restore original reference</button>}
+        {currentImageUrl && currentImageUrl !== artRef && currentImageUrl !== sourcePhoto && (
           <button
             type="button"
             onClick={() => {
+              setUseOriginal(false);
               setArtRef(currentImageUrl);
               setArtRefKey((k) => k + 1);
             }}
@@ -413,7 +431,7 @@ export function AiArtPanel({
             <p className="rounded-xl border-2 border-amber-500 bg-amber-500/10 px-3 py-2.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">
               {auto.label} tier
               <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                {auto.hint}. The scene, time of day, colours and effects always follow the tier you picked.
+                {auto.hint}. Choose an animated preset below to replace the tier prompt and frame.
               </span>
             </p>
           </div>
@@ -447,6 +465,14 @@ export function AiArtPanel({
               Pick up to {MAX_ART_STYLES}. They are blended into one look. Click a chosen style again to remove it.
             </p>
           </div>
+          {auto.applyStyle && <StyleStudio label="Use prompt & frame" apply={preset=>{
+            setAutoStyles([]);
+            setActiveSavedPromptId(null);
+            setStudioPrompt(true);
+            setEdited(preset.prompt);
+            auto.applyStyle?.(preset);
+            if(detailsRef.current) detailsRef.current.open=true;
+          }}/>}
           {/* Saved Custom Prompts Bar */}
           <SavedPromptsBar
             savedPrompts={savedPrompts}

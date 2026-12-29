@@ -17,6 +17,7 @@ type Tab = "packs" | "styles" | "coming-soon";
 type Selection = "standard" | "new" | string;
 
 export function DriftClashPacksAdmin({
+  incomingId,
   initialStandardConfig,
   initialStyles,
   initialPacks,
@@ -29,6 +30,7 @@ export function DriftClashPacksAdmin({
   standardPackInShop,
   pCreditBundles,
 }: {
+  incomingId?: string;
   initialStandardConfig: PackConfig;
   initialStyles: PackStyle[];
   initialPacks: TcgCustomPackWithCards[];
@@ -79,6 +81,7 @@ export function DriftClashPacksAdmin({
     return out;
   }, [standardConfig, packs]);
 
+  const incoming = setCards.find(card => card.id === incomingId);
   const selectedPack = packs.find((p) => p.id === selected);
   const editorKey =
     selected === "standard"
@@ -97,7 +100,7 @@ export function DriftClashPacksAdmin({
       active ? "bg-white shadow-sm dark:bg-zinc-700" : "text-zinc-600 hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-zinc-700/50"
     }`;
   const packBtn = (active: boolean) =>
-    `inline-flex min-h-11 items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition-colors ${
+    `inline-flex min-h-11 max-w-full flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-bold transition-colors ${
       active
         ? "border-amber-500 bg-amber-500/15 text-zinc-900 dark:text-zinc-100"
         : "border-zinc-300 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -105,7 +108,7 @@ export function DriftClashPacksAdmin({
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Card packs sections" className="inline-flex gap-1 rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800">
+      <div role="tablist" aria-label="Card packs sections" className="inline-flex flex-wrap gap-1 rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800">
         <button type="button" role="tab" aria-selected={tab === "packs"} className={tabBtn(tab === "packs")} onClick={() => setTab("packs")}>
           Packs
         </button>
@@ -133,25 +136,34 @@ export function DriftClashPacksAdmin({
 
       {tab === "packs" ? (
         <div className="space-y-6">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a pack">
-            <button type="button" className={packBtn(selected === "standard")} aria-pressed={selected === "standard"} onClick={() => setSelected("standard")}>
-              Standard Pack
-              <span className={chip}>{standardInShop ? (standardConfig.enabled ? "Custom ON" : "Custom OFF") : "Removed from shop"}</span>
-            </button>
-            {packs.map((p) => (
-              <button key={p.id} type="button" className={packBtn(selected === p.id)} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)}>
-                {p.name}
-                <span className={chip}>{p.status === "live" ? (p.purchasable === false ? "Live · not for sale" : "Live") : "Draft"}</span>
-                {p.allowCardCredits !== false && <span className={chip}>Pack credits</span>}
-                {!p.config && <span className={chip}>Old layout</span>}
+          {incomingId && !incoming && (
+            <p role="alert" className="rounded-xl border border-amber-500/50 p-3 text-sm">
+              The linked card is unavailable or missing its picture. Check the card library before adding it.
+            </p>
+          )}
+          <div className="space-y-3">
+            <h2 className="font-black">Choose a pack</h2>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a pack">
+              <button type="button" className={packBtn(selected === "standard")} aria-pressed={selected === "standard"} onClick={() => setSelected("standard")}>
+                Standard Pack
+                <span className={chip}>{standardInShop ? (standardConfig.enabled ? "Custom ON" : "Custom OFF") : "Removed from shop"}</span>
               </button>
-            ))}
-            <button type="button" className={packBtn(selected === "new")} aria-pressed={selected === "new"} onClick={() => setSelected("new")}>
-              + New pack
-            </button>
+              {packs.map((p) => (
+                <button key={p.id} type="button" className={packBtn(selected === p.id)} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)}>
+                  {p.name}
+                  <span className={chip}>{p.status === "live" ? (p.purchasable === false ? "Live · not for sale" : "Live") : "Draft"}</span>
+                  {p.allowCardCredits !== false && <span className={chip}>Pack credits</span>}
+                  {!p.config && <span className={chip}>Old layout</span>}
+                </button>
+              ))}
+              <button type="button" className={packBtn(selected === "new")} aria-pressed={selected === "new"} onClick={() => setSelected("new")}>
+                + New pack
+              </button>
+            </div>
           </div>
 
           <PackEditor
+            incoming={incoming}
             key={editorKey}
             target={
               selected === "standard"

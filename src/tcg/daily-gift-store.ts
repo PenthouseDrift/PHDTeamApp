@@ -1,3 +1,5 @@
+import {inventoryKey} from "@/tcg/ability-inventory";
+import {rollAbilityCard,abilityKey,type AbilityCard} from "@/tcg/car-abilities";
 import { randomInt, randomUUID } from "crypto";
 import { redis } from "@/lib/redis";
 import type { StoredMemberCard } from "@/lib/card-roll";
@@ -116,6 +118,7 @@ function carCardFrom(found: MiniPackCar, userId: string, ownerName: string, crea
           customStatValueColor: source.customStatValueColor,
           customBottomBarBgColor: source.customBottomBarBgColor,
           customBottomBarBorderColor: source.customBottomBarBorderColor,
+          customMotion: source.customMotion,
           customFrameEffect: source.customFrameEffect,
           customFrameShine: source.customFrameShine,
           customFlameColor: source.customFlameColor,
@@ -155,6 +158,7 @@ export interface DailyGiftGrant {
   /** The member's P-Credits after the gift (only when it gave P-Credits). */
   pCredits: number | null;
   newCardIds: string[];
+  abilityDrop?: AbilityCard;
 }
 
 /**
@@ -185,6 +189,8 @@ export async function grantDailyGift(user: { id: string; name: string }): Promis
   }
 
   const tx = redis.multi();
+  const abilityDrop = option === "mini_pack" ? rollAbilityCard(rng) : undefined;
+  if (abilityDrop) tx.hincrby(inventoryKey(user.id), abilityKey(abilityDrop), 1);
   for (const stored of cards) {
     tx.set(memberCardKey(stored.id), JSON.stringify(stored));
     tx.zadd(memberCardsIndexKey(user.id), { score: stored.createdAt, member: stored.id });
@@ -195,5 +201,5 @@ export async function grantDailyGift(user: { id: string; name: string }): Promis
   // The set cards they did not own before are marked new in the reveal, and their line on the Hall of Fame is updated.
   const newCardIds = await findNewCards(user.id, cards).catch(() => [] as string[]);
   await markLeaderboardDirty(user.id);
-  return { option, cards, pCredits: null, newCardIds };
+  return { option, cards, pCredits: null, newCardIds, abilityDrop };
 }

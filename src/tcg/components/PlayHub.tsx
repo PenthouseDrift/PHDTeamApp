@@ -1,8 +1,10 @@
 "use client";
+import { divisionFor } from "../clash-season";
+import type { ClashPlayerStats } from "../types";
 
 import { DAILY_CLASH_WIN_REWARD_PCREDITS } from "@/tcg/progression";
 
-export type PlayMode = "quick" | "challenges" | "campaign" | "duel" | "rush" | "drift";
+export type PlayMode = "tandem" | "practice" | "weekly" | "quick" | "challenges" | "campaign" | "duel" | "rush" | "drift" | "drift-pro";
 
 interface ModeCard {
   mode: PlayMode;
@@ -22,13 +24,16 @@ interface ModeCard {
  * has a way back here. The modes themselves (arena, challenges, Campaign) are rendered by TcgApp.
  */
 export function PlayHub({
+  showKnockout = false,
   onSelect,
   wins,
   losses,
   streak,
   dailyWinAvailable,
   liveChallenges,
+  weeklyMake, season,
 }: {
+  showKnockout?: boolean;
   onSelect: (mode: PlayMode) => void;
   wins: number;
   losses: number;
@@ -36,13 +41,28 @@ export function PlayHub({
   dailyWinAvailable: boolean;
   /** Challenge cups the member has not won yet. */
   liveChallenges: number;
+  weeklyMake?: string;
+  season?: ClashPlayerStats["season"];
 }) {
+  const division = divisionFor(season?.points ?? 0);
   const modes: ModeCard[] = [
+    {
+      mode: "tandem",
+      icon: "🏎️",
+      title: showKnockout ? "Drift Knockout" : "Tandem Clash",
+      blurb: showKnockout
+        ? "Pick your target, shield a teammate and knock out all three rival cars."
+        : "Buff your cars, weaken your rival and take two rounds to win. Timed Arcade is here too.",
+      tag: showKnockout ? "Private · 3v3" : "Card battles",
+      cta: "Play cards",
+      surface: "border-cyan-400/60 from-cyan-950 via-slate-950 to-black",
+      ctaCls: "bg-cyan-300 text-black",
+    },
     {
       mode: "quick",
       icon: "⚔️",
-      title: "Tandem Clash",
-      blurb: "Pick 3 cars and take on a rival over three corners. Play debuffs, call your crew, win the final showdown.",
+      title: "Quick Clash",
+      blurb: "Ranked · Match abilities with your Crew and win two of three corners. Cars wear as you race.",
       tag: dailyWinAvailable ? `Daily win +${DAILY_CLASH_WIN_REWARD_PCREDITS}P` : undefined,
       cta: "Play now",
       surface: "border-amber-500/50 from-amber-950/70 via-zinc-950 to-black shadow-[0_0_30px_rgba(245,158,11,0.15)]",
@@ -71,6 +91,16 @@ export function PlayHub({
     ctaCls: "bg-emerald-500 text-black",
   });
 
+  if (weeklyMake) modes.push({
+    mode: "practice", icon: "🛠️", title: "Test Session",
+    blurb: "Try a new lineup against a gentler rival. No wear, rewards or streak changes.",
+    cta: "Practice", surface: "border-sky-400/40 from-sky-950 via-zinc-950 to-black", ctaCls: "bg-sky-300 text-black",
+  }, {
+    mode: "weekly", icon: "🏁", title: weeklyMake + " Week",
+    blurb: "Challenge the boss with three healthy " + weeklyMake + " cars. No wear or rewards. Changes Monday UTC.",
+    cta: "Enter event", surface: "border-orange-400/40 from-orange-950 via-zinc-950 to-black", ctaCls: "bg-orange-300 text-black",
+  });
+
   const [primary, ...others] = modes;
 
   // Short games that are over in a minute. Kept apart from the main modes so the layout above is unchanged.
@@ -96,11 +126,21 @@ export function PlayHub({
       ctaCls: "bg-rose-500 text-black",
     },
     {
+      mode: "drift-pro",
+      icon: "🏎️",
+      title: "Drift Run Pro",
+      blurb: "Choose a project car, restore it and chase the perfect slide in 3D. Nine cars and a separate garage saved on this device.",
+      tag: "New",
+      cta: "Choose your car",
+      surface: "border-teal-400/60 from-teal-950 via-zinc-950 to-black",
+      ctaCls: "bg-teal-300 text-zinc-950",
+    },
+    {
       mode: "drift",
       icon: "💨",
       title: "Drift Run",
       blurb: "Drive your car card in 3D. Hold the angle, clip the wall, beat the clock, and build your car in the garage.",
-      tag: "New",
+      tag: "Card garage",
       cta: "Start drifting",
       surface: "border-amber-500/40 from-amber-950/60 via-zinc-950 to-black",
       ctaCls: "bg-amber-500 text-black",
@@ -120,11 +160,22 @@ export function PlayHub({
         </p>
       </div>
 
+      {season && <details className="rounded-2xl border border-amber-400/20 bg-gradient-to-r from-zinc-950 to-slate-900 px-4 py-3 text-white">
+        <summary className="cursor-pointer text-sm font-bold">
+          <span className="uppercase tracking-wider text-amber-300">{division.title} · {season.points} RP</span>
+          <span className="ml-3 text-xs text-zinc-300">{division.next ? (division.next-season.points) + " to promotion" : "Top division"} · {season.month}</span>
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/10">
+            <span className="block h-full rounded-full bg-gradient-to-r from-orange-500 to-amber-200"
+              style={{ width: (division.next ? 100*(season.points-division.start)/(division.next-division.start) : 100) + "%" }} />
+          </span>
+        </summary>
+        <p className="mt-3 text-xs text-zinc-300">Best badge this season · {divisionFor(season.peak).title}. Ranked matches and challenge cups give 10 rating points for a win, 13 for a sweep. Losses cost 3. Resets each month on UK time.</p>
+      </details>}
       {/* A phone stacks the modes. From a desktop the main mode is a large panel with the other two stacked beside it. */}
       <div className="space-y-3 sm:space-y-4 lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-stretch lg:gap-5 lg:space-y-0">
         <ModeButton card={primary} onSelect={onSelect} featured />
 
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 lg:gap-5">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:grid-cols-2 lg:gap-4">
           {others.map((card) => (
             <li key={card.mode} className="flex">
               <ModeButton card={card} onSelect={onSelect} />
@@ -137,7 +188,7 @@ export function PlayHub({
         <h3 className="text-sm font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
           Quick games <span className="text-[11px] font-bold normal-case tracking-normal text-zinc-500 dark:text-zinc-400">· over in a minute</span>
         </h3>
-        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-2">
           {quickGames.map((card) => (
             <li key={card.mode} className="flex">
               <ModeButton card={card} onSelect={onSelect} />

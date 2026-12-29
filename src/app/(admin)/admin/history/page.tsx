@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
 import { getCheckInsByDate } from "@/actions/admin/checkins";
 import { CheckInHistory } from "@/components/admin/CheckInHistory";
 import { excludeAdminCheckIns } from "@/lib/checkin-stats";
@@ -10,6 +12,8 @@ export default async function CheckInHistoryPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
+  const session = await auth();
+  if (session?.user?.role !== "admin") redirect("/admin");
   const params = await searchParams;
   const selectedDate = params.date || new Date().toISOString().split("T")[0];
   const checkIns = await getCheckInsByDate(selectedDate);

@@ -25,8 +25,8 @@ export function DriftClashShell({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const navLinks = [
-    { href: "/cards?tab=clash", label: "Play Clash", icon: "⚔️", exact: false },
-    { href: "/cards", label: "Deck Hub", icon: "🃏", exact: true },
+    { href: "/cards?tab=play", label: "Play games", icon: "⚔️", exact: false },
+    { href: "/cards?tab=collection", label: "My cards", icon: "🃏", exact: true },
     { href: "/cards?tab=store", label: "Pack Store", icon: "🎁", exact: false },
     { href: "/cards?tab=garage", label: "My Garage", icon: "🏎️", exact: false },
   ];
@@ -38,6 +38,7 @@ export function DriftClashShell({
         <div className="mx-auto flex h-13 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6 2xl:max-w-7xl">
           {/* Brand Logo */}
           <Link href="/cards" className="flex items-center gap-2 shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icons/icon-192.png"
               alt="DriftClash"
@@ -53,41 +54,17 @@ export function DriftClashShell({
             </div>
           </Link>
 
-          {/* Tablet & Desktop Navigation Links */}
-          <nav className="hidden sm:flex items-center gap-1">
-            {navLinks.map((item) => {
-              const active = item.exact
-                ? pathname === item.href
-                : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-colors ${
-                    active
-                      ? "bg-amber-500 text-black shadow-sm"
-                      : item.href.includes("clash")
-                        ? "border border-amber-500/50 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 dark:text-amber-300"
-                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
-                  }`}
-                >
-                  <span aria-hidden>{item.icon}</span>
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
+          {/* On /cards the game owns navigation, including its live badges. */}
           {/* Right Quick Actions + Compact Drawer Menu */}
           <div className="relative flex items-center gap-1.5 sm:gap-2">
-            <Link
-              href="/cards?tab=clash"
+            {pathname !== "/cards" && <Link
+              href="/cards?tab=play"
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-black shadow-md shadow-amber-500/25 transition-all hover:scale-[1.03] active:scale-[0.98]"
             >
               <span className="text-sm">🎮</span>
-              <span className="hidden sm:inline">Play Clash</span>
+              <span className="hidden sm:inline">Play games</span>
               <span className="sm:hidden">Play</span>
-            </Link>
+            </Link>}
 
             <button
               type="button"
@@ -106,6 +83,7 @@ export function DriftClashShell({
               className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 p-1 pr-2 text-xs font-bold hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800"
             >
               {user.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={user.image}
                   alt=""
@@ -141,13 +119,13 @@ export function DriftClashShell({
                   </div>
 
                   <div className="py-1 space-y-0.5">
-                    {navLinks.map((item) => (
+                    {pathname !== "/cards" && navLinks.map((item) => (
                       <Link
                         key={item.href}
                         href={item.href}
                         onClick={() => setMenuOpen(false)}
                         className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold ${
-                          item.href.includes("clash")
+                          item.href.includes("play")
                             ? "bg-amber-500/15 text-amber-500 dark:text-amber-300 font-black border border-amber-500/30"
                             : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
                         }`}

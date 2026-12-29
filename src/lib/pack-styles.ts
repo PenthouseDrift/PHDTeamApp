@@ -7,6 +7,7 @@
  * only changes how the card is drawn and framed.
  */
 
+import { cleanMotion, isStyleSample, type CardMotion } from "./card-motion";
 import { ART_PROMPT_MAX } from "@/lib/card-maker";
 import {
   FRAME_EFFECTS,
@@ -50,6 +51,7 @@ export const STYLE_FRAME_EFFECTS: StyleFrameEffect[] = ["tier", ...FRAME_EFFECTS
 
 /** How the card's frame looks: colours, the effect around the border, and the glint and sparkles. */
 export interface StyleFrame {
+  motion?: CardMotion;
   colours: PackStyleColours;
   effect: StyleFrameEffect;
   /** Glint and sparkles over the picture. Only used when `effect` is not "tier". */
@@ -109,6 +111,7 @@ export function cleanFrame(v: unknown): StyleFrame {
   const overlaySrc = (src.overlay && typeof src.overlay === "object" ? src.overlay : {}) as Record<string, unknown>;
   const overlay = cleanOverlay(overlaySrc.colour, overlaySrc.opacity);
   return {
+    motion: cleanMotion(src.motion),
     colours: cleanColours(src.colours),
     effect,
     shine: src.shine === true,
@@ -124,6 +127,7 @@ function cleanPrompt(v: unknown): string {
 
 function cleanSampleUrl(v: unknown): string | undefined {
   const url = typeof v === "string" ? v.trim() : "";
+  if (isStyleSample(url)) return url;
   return /^https:\/\/\S+$/i.test(url) && url.length <= 600 ? url : undefined;
 }
 
@@ -158,12 +162,12 @@ export function sanitizePackStyle(input: unknown): PackStyle | null {
 
 /** True when the style would actually change how a card looks. */
 export function styleChangesCard(style: Pick<PackStyle, "prompt" | "frame">): boolean {
-  return style.prompt.trim().length > 0 || Object.keys(style.frame.colours).length > 0 || style.frame.effect !== "tier" || !!style.frame.overlay;
+  return style.prompt.trim().length > 0 || Object.keys(style.frame.colours).length > 0 || style.frame.effect !== "tier" || !!style.frame.overlay || !!style.frame.motion;
 }
 
 type FrameCardFields = Pick<
   FullArtCardData,
-  PackStyleColourField | "customFrameEffect" | "customFrameShine" | "customFlameColor" | "customOverlayColor" | "customOverlayOpacity"
+  PackStyleColourField | "customMotion" | "customFrameEffect" | "customFrameShine" | "customFlameColor" | "customOverlayColor" | "customOverlayOpacity"
 >;
 
 /** The card fields a style sets. Every key is present, so spreading them also clears an older style's look. */
@@ -176,6 +180,7 @@ export function frameFieldsFor(frame: StyleFrame | undefined): FrameCardFields {
     customStatValueColor: colours?.customStatValueColor,
     customBottomBarBgColor: colours?.customBottomBarBgColor,
     customBottomBarBorderColor: colours?.customBottomBarBorderColor,
+    customMotion: frame?.motion,
     customFrameEffect: custom ? (frame.effect as FrameEffect) : undefined,
     customFrameShine: custom ? frame.shine : undefined,
     customFlameColor: custom && frame.effect === "flames" ? frame.flameColour : undefined,

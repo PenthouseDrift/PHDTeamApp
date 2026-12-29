@@ -5,7 +5,7 @@ import { FullArtCard } from "@/components/cards/FullArtCard";
 import { MemberPhotoPicker } from "@/components/admin/driftclash/MemberPhotoPicker";
 import ImageUploader from "@/components/ui/ImageUploader";
 import type { FullArtTier } from "@/lib/full-art-card";
-import { FRAME_EFFECTS } from "@/lib/full-art-card";
+import { FRAME_EFFECTS, frameLabel, type FrameEffect } from "@/lib/full-art-card";
 import { applyVariant, type CardEdits, type EntryVariant } from "@/lib/pack-config";
 import type { PackStyle } from "@/lib/pack-styles";
 import { statFieldsOf, statsChoiceError, statsChoiceOf, type StatsChoice } from "@/lib/stats-choice";
@@ -38,7 +38,7 @@ const HEX_OK = /^#[0-9a-f]{6}$/i;
 
 type Frame = {
   colours: Record<ColourKey, string>;
-  effect: "" | "none" | "flames" | "prismatic";
+  effect: "" | FrameEffect;
   shine: "" | "on" | "off";
   flame: string;
 };
@@ -398,7 +398,7 @@ export function EntryEditorDialog({
                     <option value="">Default for the card</option>
                     {FRAME_EFFECTS.map((effect) => (
                       <option key={effect} value={effect}>
-                        {effect === "none" ? "No effect" : effect === "flames" ? "Flames" : "Prismatic"}
+                        {frameLabel(effect)}
                       </option>
                     ))}
                   </select>

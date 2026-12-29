@@ -316,7 +316,7 @@ export function ClashChallengesView({
           <div className="space-y-1.5 max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-amber-300">
-                <span>🏆</span> Tandem Clash Series
+                <span>🏆</span> Quick Clash Series
               </span>
               <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-400">
                 {completedIds.length} / {challenges.length} Won Today
@@ -326,7 +326,7 @@ export function ClashChallengesView({
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Tandem Clash Challenges &amp; Tournaments
+              Quick Clash Challenges &amp; Tournaments
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
               Compete under strict rarity specs and power caps. Face off against championship cup builds to win daily P-Credit rewards!

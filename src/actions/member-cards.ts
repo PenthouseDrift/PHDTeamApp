@@ -1,4 +1,6 @@
 "use server";
+import {inventoryKey} from "@/tcg/ability-inventory";
+import {rollAbilityCard,abilityKey,type AbilityCard} from "@/tcg/car-abilities";
 
 import { randomInt, randomUUID } from "crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
@@ -240,6 +242,7 @@ export async function openCardPack(
     pCredits: number;
     /** Ids of the cards in this pack that are new to the member's album (the first copy of a set card they did not own before the pack). */
     newCardIds: string[];
+    abilityDrop: AbilityCard;
   }>
 > {
   const user = await currentUser();
@@ -292,6 +295,7 @@ export async function openCardPack(
       refund = () => refundCardCredit(user.id);
     }
 
+    const abilityDrop = rollAbilityCard(rng);
     let stored: StoredMemberCard;
     let bonus: StoredMemberCard | null = null;
 
@@ -576,6 +580,9 @@ export async function openCardPack(
     revalidateTag("admin-members", "max");
     // New cards (and a pack opened) change this member's line on the Hall of Fame; it is added up again the next time the board is built.
     await markLeaderboardDirty(user.id);
+    const [credits, pCredits] = await Promise.all([getCardCredits(user.id), getPCredits(user.id)]);
+    // Grant only once all standard pack draws and balance reads have succeeded.
+    await redis.hincrby(inventoryKey(user.id), abilityKey(abilityDrop), 1);
     return {
       success: true,
       data: {
@@ -584,9 +591,10 @@ export async function openCardPack(
         crew: crew ? publicCard(crew) : null,
         featured: featured ? publicCard(featured) : null,
         maintenance: maintenance ? publicCard(maintenance) : null,
-        credits: await getCardCredits(user.id),
-        pCredits: await getPCredits(user.id),
+        credits,
+        pCredits,
         newCardIds,
+        abilityDrop,
       },
     };
   } catch (error) {

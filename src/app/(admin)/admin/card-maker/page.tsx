@@ -21,15 +21,14 @@ export default async function CardMakerPage({ searchParams }: CardMakerPageProps
   const [params, originalSaved, fullArtSaved, featured, clashCardsConfig] = await Promise.all([
     searchParams,
     listSavedCards(),
-    listFullArtCards(),
+    listFullArtCards(300),
     listFeaturedCards(),
     getClashGameCardsConfig(),
   ]);
 
+  if (params.tab === "packs") redirect("/admin/driftclash/packs");
   const initialTab: CardMakerTabKind =
-    params.tab === "packs"
-      ? "packs"
-      : params.tab === "clash-cards"
+    params.tab === "clash-cards"
       ? "clash-cards"
       : params.tab === "challenges"
       ? "challenges"
@@ -48,14 +47,15 @@ export default async function CardMakerPage({ searchParams }: CardMakerPageProps
           ← Back to DriftClash
         </Link>
         <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100">
-          Card maker &amp; TCG Pack Store
+          Card studio
         </h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Build custom Full-Art PHD trading cards, manage Crew / Debuff / UK Track Clash cards, or configure Set Packs &amp; Standard Pack pricing.
+          Choose a car, design a card and add the saved print to a pack.
         </p>
       </div>
       <CardMakerTabs
         initialTab={initialTab}
+        openLibrary={params.tab === "library"}
         initialFullArtSaved={fullArtSaved}
         initialOriginalSaved={originalSaved}
         initialFeatured={featured}

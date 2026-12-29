@@ -1,4 +1,10 @@
 "use client";
+import { DrivingStylePicker } from "./DrivingStylePicker";
+import { AbilityBadge } from "./AbilityBadge";
+import { ClashLineups } from "./ClashLineups";
+import { ClashBurst, enableClashAudio, clashHit } from "./ClashBurst";
+import { cornerHighlight, shuffleFinales } from "../clash-flow";
+import { abilityScore, driveSettings, carAbility, abilityTier, type DrivingStyle } from "../car-abilities";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -98,7 +104,7 @@ import {
   defaultPlayerChoice,
   resolveFinale,
   rollAllocationWeights,
-  rollFinaleMode,
+
   type FinaleChoice,
   type FinaleMode,
   type FinaleOutcome,
@@ -740,6 +746,7 @@ type PendingBattleSave = {
   playerTotalScore: number;
   opponentTotalScore: number;
   playedCarCardIds: string[];
+  drivingStyles: Record<string, DrivingStyle>;
   challenge: TandemClashChallenge | null;
 };
 
@@ -945,7 +952,7 @@ export function DriftClashArena({
   onLobbyTabChange?: (tab: "quick" | "challenges") => void;
   /**
    * Start a normal game as soon as the arena opens, skipping this lobby. Pass a number that changes each time a game should
-   * start (the Play page's Tandem Clash button does). Ignored for challenges and the campaign.
+   * start (the Play page's Quick Clash button does). Ignored for challenges and the campaign.
    */
   autoStart?: number;
   /** Where "Back to Lobby" and leaving a normal game go. The Play page passes this, since it is the real lobby. */
@@ -978,9 +985,11 @@ export function DriftClashArena({
     challengeCompleted: boolean;
   } | null>(null);
   const [internalPCredits, setInternalPCredits] = useState(pCredits ?? 0);
-  useEffect(() => {
+  const [previousCredits, setPreviousCredits] = useState(pCredits);
+  if (previousCredits !== pCredits) {
+    setPreviousCredits(pCredits);
     if (typeof pCredits === "number") setInternalPCredits(pCredits);
-  }, [pCredits]);
+  }
 
   // Early Access Beta Admin modal state
   const [showEarlyAccessModal, setShowEarlyAccessModal] = useState(false);
@@ -1064,9 +1073,11 @@ export function DriftClashArena({
   }, [refreshHazardSamples]);
 
   const [localCards, setLocalCards] = useState<MemberCard[]>(cards);
-  useEffect(() => {
+  const [previousCards, setPreviousCards] = useState(cards);
+  if (previousCards !== cards) {
+    setPreviousCards(cards);
     setLocalCards(cards);
-  }, [cards]);
+  }
 
   const [pitReport, setPitReport] = useState<
     Array<{
@@ -1115,7 +1126,7 @@ export function DriftClashArena({
 
   // Split player's collection into Car Cards, Maintenance Consumables, and Crew Advantage Cards
   const carCards = useMemo(
-    () => localCards.filter((c) => !isCrewCard(c) && c.cardType !== "maintenance"),
+    () => localCards.filter((c) => !isCrewCard(c) && !!carAbility(c) && !c.archived),
     [localCards]
   );
 
@@ -1280,6 +1291,20 @@ export function DriftClashArena({
   // The funny track incident (one of DEBUFF_SCENARIOS) shown when the corner's debuffs hit.
   const [hazardScenario, setHazardScenario] = useState<DebuffScenario | null>(null);
   // How much of the rival's car the reveal has shown so far: 1 to 4 stats, then 5 for the totals.
+  const [drivingStyles, setDrivingStyles] = useState<Record<string, DrivingStyle>>({});
+  const [sound, setSound] = useState(false);
+  const dragOrigin = useRef<{x:number; y:number; id:number} | null>(null);
+  useEffect(() => () => { enableClashAudio(false); }, []);
+  const finales = useRef<FinaleMode[]>([]);
+  const [pace, setPace] = useState(() => {
+    try {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return "Quick";
+      const value = localStorage.getItem("tcg:pace");
+      if (value && ["Cinematic", "Standard", "Quick"].includes(value)) return value;
+    } catch { /* Storage is optional. */ }
+    return "Standard";
+  });
+  const paced = (ms: number) => Math.round(ms * (pace === "Quick" ? 0.2 : pace === "Standard" ? 0.55 : 1));
   const [rivalReveal, setRivalReveal] = useState(0);
   const [pendingFinale, setPendingFinale] = useState<{
     cornerIdx: 0 | 1 | 2;
@@ -1549,7 +1574,7 @@ export function DriftClashArena({
     setPickerModalTarget(null);
   }
 
-  // Opened from the Play page's Tandem Clash button: go straight to picking cars instead of showing this lobby first.
+  // Opened from the Play page's Quick Clash button: go straight to picking cars instead of showing this lobby first.
   const autoStartedRef = useRef(0);
   useEffect(() => {
     if (!autoStart || autoStart === autoStartedRef.current) return;
@@ -1597,7 +1622,7 @@ export function DriftClashArena({
   // Launch Step 1 via Challenge Cup (Track Selection first)
   async function handleLaunchChallenge(challenge: TandemClashChallenge) {
     if (!hasEarlyAccess) {
-      toast("Tandem Clash is in private preview. Closed beta access is required.", "error");
+      toast("Quick Clash is in private preview. Closed beta access is required.", "error");
       return;
     }
     // A second tap while the first is still going through would charge the entry fee twice.
@@ -1764,6 +1789,16 @@ export function DriftClashArena({
         ? usableCarCards.filter((c) => isCarEligibleForChallenge(c, effectiveChallenge).eligible)
         : usableCarCards;
       const bestCarIds = pickBestCarIds(carPool, matchContext);
+      if (bestCarIds && !campaign && !effectiveChallenge) {
+        try {
+          const requested = localStorage.getItem("tcg:tryCar");
+          if (requested && carPool.some(c => c.id === requested)) {
+            if (!bestCarIds.includes(requested)) bestCarIds[2] = requested;
+            setLineupCarFocus(bestCarIds.indexOf(requested) as 0 | 1 | 2);
+            localStorage.removeItem("tcg:tryCar");
+          }
+        } catch { /* Play without a pack preference. */ }
+      }
       if (bestCarIds) {
         setSelectedCarIds(bestCarIds);
         const bestCars = bestCarIds.map((id) => carPool.find((c) => c.id === id)).filter((c): c is MemberCard => Boolean(c));
@@ -1806,6 +1841,8 @@ export function DriftClashArena({
       });
       setOpponent((prev) => ({ ...prev, cards: arranged.cars, crewCards: arranged.crew, crewCard: arranged.crew[0] }));
     }
+    finales.current = shuffleFinales();
+    setDrivingStyles({});
     startCornerBattle(0);
   }
 
@@ -1838,13 +1875,7 @@ export function DriftClashArena({
       (idx) => !alreadyDeployed.includes(idx)
     );
 
-    // When only 1 car is left (Corner 3) -> AUTO-SELECT!
-    if (availableCars.length === 1) {
-      handleDeployCar(availableCars[0], cornerIdx);
-      return;
-    }
-
-    // For Corner 1 (3 cars available) or Corner 2 (2 cars available) -> prompt car selection!
+    // Even the final car gets a choice of driving style.
     setPreviewCarSlot(availableCars[0]);
     setPhase("car_select");
   }
@@ -1852,6 +1883,8 @@ export function DriftClashArena({
   function handleDeployCar(chosenCarSlot: 0 | 1 | 2, targetCornerIdx: 0 | 1 | 2 = activeCornerIdx) {
     clearTimers();
     const cornerIdx = targetCornerIdx;
+    if (sound) clashHit("pick");
+    buzz(10);
 
     // 1. Assign player car for this corner
     const nextPlayerCars = [...playerCarAssignments];
@@ -1887,11 +1920,11 @@ export function DriftClashArena({
 
     if (isReplay) {
       setBattleAnimStep("cards_entrance");
-      const t0 = setTimeout(() => setBattleAnimStep("head_to_head"), 1000);
-      const t1 = setTimeout(() => setBattleAnimStep("battle_initial"), 2000);
-      const t2 = setTimeout(() => setBattleAnimStep("debuff_overlay"), 4500);
-      const t3 = setTimeout(() => setBattleAnimStep("battle_shake_1"), 5900);
-      const t4 = setTimeout(() => setBattleAnimStep("crew_overlay"), 7500);
+      const t0 = setTimeout(() => setBattleAnimStep("head_to_head"), paced(1000));
+      const t1 = setTimeout(() => setBattleAnimStep("battle_initial"), paced(2000));
+      const t2 = setTimeout(() => setBattleAnimStep("debuff_overlay"), paced(4500));
+      const t3 = setTimeout(() => setBattleAnimStep("battle_shake_1"), paced(5900));
+      const t4 = setTimeout(() => setBattleAnimStep("crew_overlay"), paced(7500));
       // The finale is not replayed; the clash and the reveal are.
       scheduleClashReveal(7500 + CREW_DEPLOYED_MS);
       timersRef.current.push(t0, t1, t2, t3, t4);
@@ -1904,12 +1937,12 @@ export function DriftClashArena({
     // 2. Head-to-Head: 1000ms (Both cards slide in head-to-head)
     const t0 = setTimeout(() => {
       setBattleAnimStep("head_to_head");
-    }, 1000);
+    }, paced(1000));
 
     // 3. Initial Tandem Battle: 2000ms (Cars engage, trade door paint, clash shake for a few seconds!)
     const t1 = setTimeout(() => {
       setBattleAnimStep("battle_initial");
-    }, 2000);
+    }, paced(2000));
 
     // 4. After the cars have clashed for a few seconds (4800ms) a random track hazard pops up and the battle pauses.
     // Each side is dealt 3 debuff cards; once the player clicks continue they pick the one to play on the rival's car,
@@ -1918,7 +1951,7 @@ export function DriftClashArena({
       dealDebuffHands();
       setHazardScenario(pickHazardScenario());
       setBattleAnimStep("hazard_incident");
-    }, 4800);
+    }, paced(4800));
 
     timersRef.current.push(t0, t1, t2);
   }
@@ -1940,27 +1973,6 @@ export function DriftClashArena({
     const playerCar = selectedCarCards[playerCarAssignments[cornerIdx] ?? playerCarOrder[cornerIdx] ?? 0];
     const rivalCar = opponent.cards[rivalCarAssignments[cornerIdx] ?? rivalCarOrder[cornerIdx] ?? 0] ?? opponent.cards[0];
     return { playerCar, rivalCar };
-  }
-  /** Which card in a hand hurts the rival's car most on this corner (used when the player skips the pick). */
-  function bestDebuffIndex(hand: DebuffCardDefinition[], cornerIdx: 0 | 1 | 2): number {
-    if (hand.length <= 1) return 0;
-    const { playerCar, rivalCar } = carsForCorner(cornerIdx);
-    const margin = hand.map((debuff) => {
-      const r = evaluateCornerMatchup({
-        cornerIdx,
-        sector: activeSectors[cornerIdx],
-        playerCard: playerCar,
-        rivalCard: rivalCar,
-        playerCrewCard: null,
-        rivalCrewCard: null,
-        playerDebuffCard: NEUTRAL_DEBUFF,
-        rivalDebuffCard: debuff,
-        trackCard: activeTrackDef,
-        crewPool: crewCatalogDefs,
-      });
-      return r.playerScore - r.rivalScore;
-    });
-    return margin.indexOf(Math.max(...margin));
   }
   /**
    * Lock in a corner's debuffs: the player's pick goes on the rival's car and the AI's pick (made at the same time,
@@ -2058,7 +2070,7 @@ export function DriftClashArena({
     // 2. Hazard impact battle clash shake
     const t1 = setTimeout(() => {
       setBattleAnimStep("battle_shake_1");
-    }, 1400);
+    }, paced(1400));
 
     // 3. Pit Crew response: Now prompt crew cards so player can strategically counter the hazard!
     const t2 = setTimeout(() => {
@@ -2070,7 +2082,7 @@ export function DriftClashArena({
       );
       setPreviewCrewIdx(available[0] ?? 0);
       setBattleAnimStep("prompt_crew");
-    }, 3200);
+    }, paced(3200));
 
     timersRef.current.push(t1, t2);
   }
@@ -2131,6 +2143,7 @@ export function DriftClashArena({
     const result = evaluateCornerMatchup({
       cornerIdx,
       sector: activeSectors[cornerIdx],
+      playerStyle: drivingStyles[playerCar.id],
       playerCard: playerCar,
       rivalCard: rivalCar,
       playerCrewCard: playerCrew,
@@ -2144,7 +2157,7 @@ export function DriftClashArena({
     setPlayedCrewIndices((prev) => [...prev, chosenCrewIdx as 0 | 1 | 2]);
 
     // 4. The FINALE: a random last game that can still swing the corner. The corner is only judged once it is done.
-    const mode = rollFinaleMode();
+    const mode = finales.current[cornerIdx];
     const weights = rollAllocationWeights();
     if (autoFinale) {
       completeFinale(cornerIdx, result, mode, null, true, weights);
@@ -2153,7 +2166,7 @@ export function DriftClashArena({
     setPendingFinale({ cornerIdx, mode, base: result, weights });
     // The crew is deployed and the cars slam together in the middle. Only then is the game for the finale drawn.
     setBattleAnimStep("finale_clash");
-    const toRoulette = setTimeout(() => setBattleAnimStep("finale_roulette"), FINALE_CLASH_MS);
+    const toRoulette = setTimeout(() => setBattleAnimStep(pace === "Quick" ? "prompt_finale" : "finale_roulette"), paced(FINALE_CLASH_MS));
     timersRef.current.push(toRoulette);
   }
 
@@ -2162,7 +2175,7 @@ export function DriftClashArena({
    * appear one by one, then both corner totals, then the winner. `offset` delays the whole thing (used by the replay).
    */
   function scheduleClashReveal(offset = 0) {
-    const at = (ms: number, fn: () => void) => timersRef.current.push(setTimeout(fn, offset + ms));
+    const at = (ms: number, fn: () => void) => timersRef.current.push(setTimeout(fn, paced(offset + ms)));
     at(0, () => {
       setRivalReveal(0);
       setBattleAnimStep("battle_shake_2");
@@ -2232,55 +2245,24 @@ export function DriftClashArena({
     }
   }
 
-  function handleSkipBattleAnimation() {
+  const canAdvance = ["cards_entrance", "head_to_head", "battle_initial", "debuff_overlay", "battle_shake_1", "finale_clash", "finale_roulette", "battle_shake_2", "reveal_stats", "knockout_and_winner"].includes(battleAnimStep);
+
+  function advancePresentation() {
+    if (!canAdvance) return;
     clearTimers();
-    // Skipping an attack or defend game gives it an average result (and skips the other one too), then carries on to the crew.
-    if (battleAnimStep === "prompt_impact" && impactGame) {
-      const attack = impactGame.stage === "attack" ? DEFAULT_IMPACT_ACCURACY : impactGame.attackAccuracy;
-      settleImpact(impactGame.cornerIdx, impactGame.onRival, impactGame.onPlayer, attack, DEFAULT_IMPACT_ACCURACY);
-      setImpactGame(null);
-      handleContinueFromDebuff();
-      return;
-    }
-    // Skipping the debuff pick plays the debuff that hurts the rival's car most, with average mini-game results, then carries on
-    // to the crew.
-    if (battleAnimStep === "prompt_debuff" || battleAnimStep === "hazard_incident") {
-      const played = playDebuffs(activeCornerIdx, debuffHand, rivalDebuffHand, debuffPickIdx ?? bestDebuffIndex(debuffHand, activeCornerIdx));
-      settleImpact(activeCornerIdx, played.onRival, played.onPlayer, DEFAULT_IMPACT_ACCURACY, DEFAULT_IMPACT_ACCURACY);
-      handleContinueFromDebuff();
-      return;
-    }
-    // Skipping the finale settles it with default picks (your best stat, an even setup, a middling run).
-    if (
-      pendingFinale &&
-      (battleAnimStep === "crew_overlay" ||
-        battleAnimStep === "finale_clash" ||
-        battleAnimStep === "finale_roulette" ||
-        battleAnimStep === "prompt_finale")
-    ) {
-      completeFinale(pendingFinale.cornerIdx, pendingFinale.base, pendingFinale.mode, null, true, pendingFinale.weights);
+    if (cornerResults[activeCornerIdx]) {
+      setRivalReveal(5);
       setBattleAnimStep("corner_finished");
-      return;
+    } else if (pendingFinale) {
+      setBattleAnimStep("prompt_finale");
+    } else if (battleAnimStep === "debuff_overlay" || battleAnimStep === "battle_shake_1") {
+      setPreviewCrewIdx(remainingCrewSlotIndices[0] ?? 0);
+      setBattleAnimStep("prompt_crew");
+    } else {
+      dealDebuffHands();
+      setHazardScenario(pickHazardScenario());
+      setBattleAnimStep("hazard_incident");
     }
-    const cornerIdx = activeCornerIdx;
-    if (!cornerResults[cornerIdx]) {
-      const alreadyPlayedCrew = playerCrewAssignments
-        .slice(0, cornerIdx)
-        .filter((x): x is number => x !== null);
-      const available = ([0, 1, 2] as Array<0 | 1 | 2>).filter(
-        (idx) => !alreadyPlayedCrew.includes(idx) && !playedCrewIndices.includes(idx)
-      );
-      const chosenCrew = previewCrewIdx ?? available[0] ?? 0;
-      // Skipped before any debuff was played: deal and play them now so the corner still has its debuffs.
-      let playedNow: { onPlayer: DebuffCardDefinition; onRival: DebuffCardDefinition } | undefined;
-      if (isNoDebuff(debuffsOnRival[cornerIdx]) && isNoDebuff(debuffsOnPlayer[cornerIdx])) {
-        const { mine, theirs } = dealDebuffHands();
-        const played = playDebuffs(cornerIdx, mine, theirs, bestDebuffIndex(mine, cornerIdx));
-        playedNow = settleImpact(cornerIdx, played.onRival, played.onPlayer, DEFAULT_IMPACT_ACCURACY, DEFAULT_IMPACT_ACCURACY);
-      }
-      handleApplyCrewAndResumeBattle(chosenCrew, cornerIdx, playedNow, true);
-    }
-    setBattleAnimStep("corner_finished");
   }
 
   function handleNextCornerOrVerdict() {
@@ -2315,6 +2297,7 @@ export function DriftClashArena({
       return evaluateCornerMatchup({
         cornerIdx,
         sector: activeSectors[cornerIdx],
+        playerStyle: drivingStyles[pCar.id],
         playerCard: pCar,
         rivalCard: rCar,
         playerCrewCard: pCrew,
@@ -2373,6 +2356,7 @@ export function DriftClashArena({
       playerTotalScore,
       opponentTotalScore,
       playedCarCardIds: [...selectedCarIds],
+      drivingStyles,
       challenge: activeChallenge,
       battleId: crypto.randomUUID(),
     });
@@ -2405,7 +2389,7 @@ export function DriftClashArena({
           const next = prev.map((c) => {
             if (!playedSet.has(c.id)) return c;
             const cur = c.battlesRemaining ?? c.maxBattles ?? 6;
-            return { ...c, battlesRemaining: Math.max(0, cur - 1) };
+            return { ...c, battlesRemaining: Math.max(0, cur - driveSettings(save.drivingStyles[c.id]).wear) };
           });
           onCardsChange?.(next);
           return next;
@@ -2419,6 +2403,7 @@ export function DriftClashArena({
           challengeId: challenge.id,
           won,
           playedCarCardIds,
+          drivingStyles: save.drivingStyles,
           playerTotalScore,
           opponentTotalScore,
           playerCorners,
@@ -2462,6 +2447,7 @@ export function DriftClashArena({
         const res = await completeClashBattleAction({
           won,
           playedCarCardIds,
+          drivingStyles: save.drivingStyles,
           playerTotalScore,
           opponentTotalScore,
           playerCorners,
@@ -2806,13 +2792,13 @@ export function DriftClashArena({
         </div>
       ) : (
         <section
-          aria-label="Play Tandem Clash"
+          aria-label="Play Quick Clash"
           className="relative overflow-hidden rounded-2xl border border-amber-500/40 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-3 text-white shadow-xl sm:rounded-3xl sm:p-4 lg:p-8"
         >
           <div className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-amber-500/15 blur-3xl" aria-hidden />
           <div className="relative z-10 space-y-2.5 lg:space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-black tracking-tight sm:text-lg lg:text-3xl">Tandem Clash</h2>
+              <h2 className="text-base font-black tracking-tight sm:text-lg lg:text-3xl">Quick Clash</h2>
               <div className="flex items-center gap-2 text-xs font-black tabular-nums">
                 <span className="rounded-lg bg-zinc-900 px-2.5 py-1">
                   <span className="text-emerald-400">{clashStats.wins}W</span>
@@ -3361,7 +3347,7 @@ export function DriftClashArena({
                     Track Admin Control Panel
                   </span>
                   <h3 className="text-base font-black sm:text-lg">
-                    🔒 Tandem Clash Early Access Roster
+                    🔒 Quick Clash Early Access Roster
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -3480,7 +3466,7 @@ export function DriftClashArena({
             className="fixed inset-0 z-[9998] flex h-[100dvh] w-screen flex-col overflow-hidden bg-zinc-950 text-white"
             role="dialog"
             aria-modal="true"
-            aria-label="Penthouse Tandem Clash Game Stage"
+            aria-label="Penthouse Quick Clash Game Stage"
           >
             {/* Top Game Stage Bar: one compact row on phones (step, score, Rules, Exit) */}
             <header className="gx-safe-t flex shrink-0 items-center gap-2 border-b border-zinc-800/90 bg-black/75 px-3 pb-2 backdrop-blur-md sm:gap-3 sm:px-6 sm:pb-2.5">
@@ -3504,7 +3490,7 @@ export function DriftClashArena({
                             : "Final Judge Verdict"}
                   </span>
                   <h2 className="truncate text-xs font-black text-white sm:text-sm">
-                    {campaign ? `Drift Tournaments · ${campaign.roundLabel}` : "Penthouse Tandem Clash"}
+                    {campaign ? `${campaign.heading ?? "Drift Tournaments"} · ${campaign.roundLabel}` : "Penthouse Quick Clash"}
                   </h2>
                 </div>
               </div>
@@ -3553,6 +3539,19 @@ export function DriftClashArena({
                 {/* ── STEP 2: SELECT 3 CAR CARDS & 3 CREW CARDS ────────────── */}
                 {phase === "lineup" && (
                   <div className="space-y-4">
+                    <div className="flex gap-1 rounded-xl bg-zinc-950 p-1" aria-label="Battle animation speed">
+                      <button type="button" aria-label="Battle sound effects" aria-pressed={sound} className="min-h-11 px-2" onClick={() => {
+                        const active = enableClashAudio(!sound);
+                        setSound(active);
+                        if (active) clashHit("pick");
+                      }}>{sound ? "🔊" : "🔇"}</button>
+                      {["Cinematic","Standard","Quick"].map(option => <button key={option} type="button"
+                        aria-pressed={pace === option} className="min-h-11 flex-1 rounded-lg text-xs font-black text-zinc-300 aria-pressed:bg-cyan-300 aria-pressed:text-black"
+                        onClick={() => { setPace(option); try { localStorage.setItem("tcg:pace", option); } catch { /* optional */ } }}>{option}</button>)}
+                    </div>
+                    {!campaign && !activeChallenge && <ClashLineups owner={userId ?? cards[0]?.userId ?? "local"} cars={selectedCarIds} crew={selectedCrewIds}
+                      availableCars={usableCarCards} availableCrew={usableCrewCards}
+                      apply={(cars,crew) => { setSelectedCarIds(cars); setSelectedCrewIds(crew); }} />}
                     {/* Active Challenge Header Banner */}
                     {activeChallenge && (
                       <div
@@ -3812,7 +3811,8 @@ export function DriftClashArena({
                                   )}
                                 </div>
                                 {!fElig.eligible && <p className="text-xs font-bold leading-tight text-rose-400">{fElig.reason}</p>}
-                                {fInsight && <CarTrackEffects carName={fCar.name} insight={fInsight} track={activeTrackDef} />}
+                                <AbilityBadge card={fCar} />
+                          {fInsight && <CarTrackEffects carName={fCar.name} insight={fInsight} track={activeTrackDef} />}
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
                                     type="button"
@@ -4091,10 +4091,14 @@ export function DriftClashArena({
                         steer: Math.min(BATTLE_STAT_CEILING, base.steer + buffs.steer),
                       };
                       const statGain = computeSectorStatScore(sector.id, buffed).score - computeSectorStatScore(sector.id, base).score;
-                      const trackPts = computeTrackBreakdown({ card: car, trackCard: activeTrackDef }).totalNetPoints;
+                      const style = drivingStyles[car.id];
+                      const shield = style === "conservative" ? 0.25 : 0;
+                      const trackPts = computeTrackBreakdown({ card: car, trackCard: activeTrackDef, shield }).totalNetPoints;
+                      // Against hidden stats Giant Hunter remains conditional until the reveal.
+                      const bonus = abilityScore(car, activeCornerIdx, false, trackPts, shield, "").abilityPts + driveSettings(style).pts;
                       const plain = scoreCardForSector(car, sector.id);
                       const trackEdge = Math.round((statGain + trackPts) * 10) / 10;
-                      return { total: Math.max(5, Math.round((plain.statScore + plain.tierBonus + statGain + trackPts) * 10) / 10), trackEdge };
+                      return { total: Math.max(5, Math.round((plain.statScore + plain.tierBonus + statGain + trackPts + bonus) * 10) / 10), trackEdge };
                     };
                     const activeSectorScore = cornerPreview(activeCar);
 
@@ -4124,7 +4128,7 @@ export function DriftClashArena({
                           </div>
 
                           <p className="text-xs text-zinc-400 max-w-md mx-auto">
-                            Tap a car card to select it, then press Deploy below.
+                            Tap to inspect a car and set its driving style. Swipe the selected card up or tap Deploy.
                           </p>
                         </div>
 
@@ -4152,7 +4156,25 @@ export function DriftClashArena({
                                 <button
                                   key={car.id || slotIdx}
                                   type="button"
-                                  onClick={() => setPreviewCarSlot(slotIdx)}
+                                  style={{ touchAction: isSelected ? "pan-x" : "auto" }}
+                                  onPointerDown={e => {
+                                    if (!isSelected || !e.isPrimary || e.button !== 0) return;
+                                    dragOrigin.current = {x:e.clientX,y:e.clientY,id:e.pointerId};
+                                    e.currentTarget.setPointerCapture(e.pointerId);
+                                  }}
+                                  onPointerMove={e => {
+                                    const start = dragOrigin.current;
+                                    if (!start || start.id !== e.pointerId) return;
+                                    e.currentTarget.style.translate = "0 " + Math.max(-96, Math.min(0, e.clientY-start.y)) + "px";
+                                  }}
+                                  onPointerCancel={e => { dragOrigin.current = null; e.currentTarget.style.translate = ""; }}
+                                  onPointerUp={e => {
+                                    const start = dragOrigin.current;
+                                    e.currentTarget.style.translate = "";
+                                    dragOrigin.current = null;
+                                    if (start && start.id === e.pointerId && start.y-e.clientY > 78 && Math.abs(e.clientX-start.x)<64) handleDeployCar(slotIdx);
+                                  }}
+                                  onClick={() => { setPreviewCarSlot(slotIdx); if (sound) clashHit("pick"); }}
                                   aria-pressed={isSelected}
                                   aria-label={`Select slot ${slotIdx + 1}, ${car.name}, ${sectorScore.total} points on this corner`}
                                   className={`gx-tap group relative flex min-w-0 flex-1 flex-col items-center rounded-2xl transition-all duration-300 select-none text-left sm:flex-none sm:rounded-3xl ${fanRotation} ${
@@ -4185,6 +4207,7 @@ export function DriftClashArena({
                                     <FullArtCard card={car} />
                                   </div>
 
+                                  <span className="mt-1 block w-full truncate px-1 text-center text-[10px] font-black text-cyan-300">T{abilityTier(car)} · {carAbility(car)?.name}</span>
                                   {/* Phones: slot and score sit under the card, so nothing covers the artwork */}
                                   <div className="mt-2 flex w-full items-center justify-between gap-1 px-0.5 sm:hidden">
                                     <span
@@ -4274,6 +4297,9 @@ export function DriftClashArena({
                             </div>
                           </div>
 
+                          <AbilityBadge card={activeCar} />
+                          {!campaign && activeCar.userId !== "loaner" && <DrivingStylePicker remaining={activeCar.battlesRemaining ?? activeCar.maxBattles} value={drivingStyles[activeCar.id] ?? "balanced"}
+                            onChange={value => setDrivingStyles(prev => ({...prev, [activeCar.id]:value}))} />}
                           {/* What the track does to this car, with the track's rules a tap away */}
                           {carInsights[activeSlot] && (
                             <CarTrackEffects carName={activeCar.name} insight={carInsights[activeSlot]} track={activeTrackDef} />
@@ -4333,7 +4359,8 @@ export function DriftClashArena({
                       battleAnimStep === "reveal_stats" ||
                       battleAnimStep === "knockout_and_winner" ||
                       battleAnimStep === "corner_finished";
-                    const pShield = crewIsDown ? Math.min(1, Math.max(0, pCrewMods?.debuffShield ?? 0)) : 0;
+                    const styleShield = drivingStyles[playerCar.id] === "conservative" ? 0.25 : 0;
+                    const pShield = Math.min(1, styleShield + (crewIsDown ? Math.max(0, pCrewMods?.debuffShield ?? 0) : 0));
                     const rShield = crewIsDown ? Math.min(1, Math.max(0, rCrewMods?.debuffShield ?? 0)) : 0;
 
                     // Stats from the track go only to cars that meet its buff condition.
@@ -4476,7 +4503,7 @@ export function DriftClashArena({
                     const activePreviewCrewCard = selectedCrewCards[previewCrewIdx ?? remainingCrewSlotIndices[0] ?? 0];
                     const activePreviewCrewDef = resolveCrewDef(activePreviewCrewCard);
                     const previewMods = activePreviewCrewDef?.modifiers ?? {};
-                    const previewShield = Math.min(1, Math.max(0, previewMods.debuffShield ?? 0));
+                    const previewShield = Math.min(1, Math.max(0, previewMods.debuffShield ?? 0) + (drivingStyles[playerCar.id] === "conservative" ? 0.25 : 0));
                     const pPreviewDebuff = computeDebuffBreakdown({
                       card: playerCar,
                       debuffCard: playerDebuffDef,
@@ -4515,7 +4542,7 @@ export function DriftClashArena({
                     const pTrackNow = computeTrackBreakdown({
                       card: playerCar,
                       trackCard: activeTrackDef,
-                      shield: isCrewOrLater ? pShield : isPromptCrew ? previewShield : 0,
+                      shield: isCrewOrLater ? pShield : isPromptCrew ? previewShield : styleShield,
                     });
                     const rTrackNow = computeTrackBreakdown({
                       card: rivalCar,
@@ -4579,6 +4606,7 @@ export function DriftClashArena({
                       evaluateCornerMatchup({
                         cornerIdx: activeCornerIdx,
                         sector,
+                        playerStyle: drivingStyles[playerCar.id],
                         playerCard: playerCar,
                         rivalCard: rivalCar,
                         playerCrewCard,
@@ -4812,13 +4840,13 @@ export function DriftClashArena({
                               <span className="hidden rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1 text-xs font-black text-zinc-200 sm:inline-flex">
                                 SCORE:&nbsp;<strong className="text-amber-400">{runningScore.you}</strong>&nbsp;–&nbsp;<strong className="text-rose-400">{runningScore.rival}</strong>
                               </span>
-                              {battleAnimStep !== "corner_finished" && (
+                              {canAdvance && (
                                 <button
                                   type="button"
-                                  onClick={handleSkipBattleAnimation}
+                                  onClick={advancePresentation}
                                   className="gx-tap inline-flex min-h-11 items-center rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 text-xs font-bold text-zinc-200 hover:bg-zinc-700"
                                 >
-                                  ⚡ Skip<span className="hidden sm:inline">&nbsp;Animation</span>
+                                  ⚡ Next
                                 </button>
                               )}
                             </div>
@@ -4927,7 +4955,7 @@ export function DriftClashArena({
                                       {/* Debuff Shield Indicator */}
                                       {(isCrewStage || isPromptCrew) && (() => {
                                         const activeMods = isPromptCrew ? previewMods : isCrewStage ? pCrewMods : null;
-                                        const shield = activeMods?.debuffShield ?? 0;
+                                        const shield = Math.min(1, (activeMods?.debuffShield ?? 0) + styleShield);
                                         if (shield <= 0) return null;
                                         return (
                                           <div className="animate-bounce flex items-center gap-1 rounded-xl bg-zinc-950/95 border-2 border-cyan-400 px-1.5 py-0.5 shadow-lg text-cyan-300">
@@ -5156,7 +5184,7 @@ export function DriftClashArena({
                               {/* Micro instruction pill */}
                               <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-zinc-950/95 border border-amber-500/50 px-3 py-0.5 shadow-lg backdrop-blur-md">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                                  ⚡ DEPLOY PIT CREW COUNTER ({remainingCrewSlotIndices.length} Available)
+                                  ⚡ Choose Crew · {carAbility(playerCar)?.crew} gives +2
                                 </span>
                               </div>
 
@@ -5203,7 +5231,7 @@ export function DriftClashArena({
                                           {def.category || "Tactical"}
                                         </span>
                                         <h5 className="text-[11px] sm:text-xs font-black text-white line-clamp-2 leading-tight">
-                                          {crewCard.name}
+                                          {crewCard.name}{def.category === carAbility(playerCar)?.crew && <span className="block text-xs text-cyan-300">✦ +2 chemistry</span>}
                                         </h5>
                                       </div>
 
@@ -5283,6 +5311,7 @@ export function DriftClashArena({
                             currentResult?.playerFinalStats &&
                             currentResult.rivalFinalStats && (
                               <ClashFinaleResult
+                                pace={pace}
                                 key={`finale-result-${activeCornerIdx}`}
                                 outcome={finaleOutcome.outcome}
                                 cornerNumber={sector.number}
@@ -5321,7 +5350,7 @@ export function DriftClashArena({
                                   pendingFinale.weights
                                 )
                               }
-                              onSkip={handleSkipBattleAnimation}
+                              onSkip={() => completeFinale(pendingFinale.cornerIdx, pendingFinale.base, pendingFinale.mode, null, false, pendingFinale.weights)}
                             />
                           )}
 
@@ -5472,7 +5501,7 @@ export function DriftClashArena({
                               debuff={impactGame.onRival}
                               subject={`${opponent.driverName}'s ${rivalCar.name}`}
                               onSubmit={handleImpactSubmit}
-                              onSkip={handleSkipBattleAnimation}
+                              onSkip={() => handleImpactSubmit(DEFAULT_IMPACT_ACCURACY)}
                             />
                           )}
                           {battleAnimStep === "prompt_impact" && impactGame && impactGame.cornerIdx === activeCornerIdx && impactGame.stage === "defend" && (
@@ -5482,9 +5511,12 @@ export function DriftClashArena({
                               debuff={impactGame.onPlayer}
                               subject={`your ${playerCar.name}`}
                               onSubmit={handleImpactSubmit}
-                              onSkip={handleSkipBattleAnimation}
+                              onSkip={() => handleImpactSubmit(DEFAULT_IMPACT_ACCURACY)}
                             />
                           )}
+                          {battleAnimStep === "battle_shake_1" && <ClashBurst kind="impact" sound={sound} label={playerDebuffDef.name} />}
+                          {battleAnimStep === "finale_clash" && <ClashBurst kind="crew" sound={sound} label={pendingBase?.playerScoreParts?.chemistryPts ? "Crew chemistry +2" : "Crew deployed"} />}
+                          {battleAnimStep === "battle_shake_2" && currentResult && <ClashBurst kind="finish" sound={sound} label={currentResult.playerScoreParts?.abilityPts ? carAbility(playerCar)?.name + " +" + currentResult.playerScoreParts.abilityPts : "Finish line"} />}
                           {/* The cars slam together in the middle before the final showdown is drawn */}
                           {battleAnimStep === "finale_clash" && (
                             <>
@@ -5773,6 +5805,14 @@ export function DriftClashArena({
                       )}
                     </div>
 
+                    <div className="space-y-2 rounded-2xl border border-cyan-400/20 bg-zinc-950 p-3">
+                      <h4 className="text-xs font-black uppercase tracking-widest text-cyan-300">Race debrief</h4>
+                      {cornerResults.map((r,i) => r && <div className="border-t border-white/10 py-2 text-xs text-zinc-300" key={i}>
+                        <p className="font-bold text-white">{i+1} · {r.playerCard.name} · {cornerHighlight(r) || "Level finish"}</p>
+                        <p className="mt-1">{carAbility(r.playerCard)?.name} +{r.playerScoreParts?.abilityPts ?? 0} · Chemistry +{r.playerScoreParts?.chemistryPts ?? 0} · {driveSettings(drivingStyles[r.playerCard.id]).label}</p>
+                        {!r.won && !r.playerScoreParts?.chemistryPts && <p className="mt-1 text-amber-300">Try {carAbility(r.playerCard)?.crew} Crew for 2 extra points.</p>}
+                      </div>)}
+                    </div>
                     {/* 3-Corner Complete Breakdown with full Buffs & Debuffs Telemetry */}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       {cornerResults.map((s, idx) => {
@@ -5781,7 +5821,7 @@ export function DriftClashArena({
                         const rCrewDef = resolveCrewDef(s.rivalCrewCard);
                         const pMods = pCrewDef.modifiers ?? {};
                         const rMods = rCrewDef.modifiers ?? {};
-                        const pShield = Math.min(1, Math.max(0, pMods.debuffShield ?? 0));
+                        const pShield = Math.min(1, Math.max(0, pMods.debuffShield ?? 0) + (drivingStyles[s.playerCard.id] === "conservative" ? 0.25 : 0));
                         const rShield = Math.min(1, Math.max(0, rMods.debuffShield ?? 0));
 
                         const pDebuff = s.playerDebuffBreakdown ?? computeDebuffBreakdown({

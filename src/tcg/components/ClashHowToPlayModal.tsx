@@ -73,11 +73,13 @@ export function ClashHowToPlayModal({
 }: ClashHowToPlayModalProps) {
   const [activeTab, setActiveTab] = useState<HowToPlayTab>(initialTab);
 
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab);
-    }
-  }, [isOpen, initialTab]);
+  const [lastOpen, setLastOpen] = useState(isOpen);
+  const [lastTab, setLastTab] = useState(initialTab);
+  if (lastOpen !== isOpen || lastTab !== initialTab) {
+    setLastOpen(isOpen);
+    setLastTab(initialTab);
+    if (isOpen) setActiveTab(initialTab);
+  }
 
   // Handle ESC key to dismiss
   useEffect(() => {
@@ -96,7 +98,7 @@ export function ClashHowToPlayModal({
       className="fixed inset-0 z-[10000] flex h-[100dvh] w-screen items-stretch justify-center bg-black/85 p-0 backdrop-blur-md sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Tandem Clash Driver Manual & How to Play"
+      aria-label="Quick Clash Driver Manual & How to Play"
     >
       <div className="flex h-full w-full flex-col overflow-hidden bg-zinc-950 text-white sm:h-auto sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-3xl sm:border sm:border-amber-500/40 sm:shadow-[0_0_50px_rgba(245,158,11,0.25)]">
         {/* Header Bar */}
@@ -107,10 +109,10 @@ export function ClashHowToPlayModal({
             </span>
             <div>
               <span className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-                Official Driver Manual · Penthouse Tandem Clash
+                Official Driver Manual · Penthouse Quick Clash
               </span>
               <h2 className="text-base font-black text-white sm:text-lg">
-                How Tandem Clash Works
+                How Quick Clash Works
               </h2>
             </div>
           </div>
@@ -183,7 +185,7 @@ export function ClashHowToPlayModal({
                   Head-to-Head RC Drift Battles
                 </span>
                 <h3 className="mt-0.5 text-base font-black text-white sm:text-lg">
-                  Welcome to Tandem Clash!
+                  Welcome to Quick Clash!
                 </h3>
                 <p className="mt-1 text-sm leading-relaxed text-zinc-300 sm:text-sm">
                   Drift Clash is a competitive, arcade-style 3-corner drift battle engine. You build a lineup of <strong>3 Car Cards</strong> and <strong>3 Crew Advantage Cards</strong>, match against rival community drivers or track legends, and battle across 3 iconic corners to claim victory!
@@ -212,7 +214,7 @@ export function ClashHowToPlayModal({
                     <h4 className="font-black text-white">Lineup &amp; Loaner Support</h4>
                   </div>
                   <p className="text-sm text-zinc-400 leading-relaxed">
-                    Knowing the venue conditions, select 3 Car Cards and 3 Crew Cards tailored for this track. If you’re low on cards or your cars are broken, <strong>Academy Loaner Cars &amp; Crew</strong> automatically backfill slots so you can always race.
+                    Every car starts with a T1 ability. Apply pack ability cards in Collection to replace it or raise its tier. Match its Crew category to add 2 points, even when its ability is inactive. After checking the venue, select 3 Car Cards and 3 Crew Cards tailored for this track. If you’re low on cards or your cars are broken, <strong>Academy Loaner Cars &amp; Crew</strong> automatically backfill slots so you can always race.
                   </p>
                 </div>
 
@@ -224,7 +226,7 @@ export function ClashHowToPlayModal({
                     <h4 className="font-black text-white">Tactical Car &amp; Crew Play</h4>
                   </div>
                   <p className="text-sm text-zinc-400 leading-relaxed">
-                    On each of the 3 corners, you decide which of your remaining cars takes the track, then play 1 remaining Crew Card to gain powerful stat boosts, flat point bonuses, or debuff shielding.
+                    In normal battles, Protect trades 3 points for 25% shielding. Push costs 2 durability for 3 extra points. All in costs 3 durability for 6 points. Balanced costs 1. On each of the 3 corners, you decide which of your remaining cars takes the track, then play 1 remaining Crew Card to gain powerful stat boosts, flat point bonuses, or debuff shielding.
                   </p>
                 </div>
 
@@ -236,7 +238,7 @@ export function ClashHowToPlayModal({
                     <h4 className="font-black text-white">Debuffs &amp; Verdict</h4>
                   </div>
                   <p className="text-sm text-zinc-400 leading-relaxed">
-                    On each corner you are dealt 3 debuff cards and play one on the rival&apos;s car, while the rival plays one on yours. Every debuff hits every car with a base cut set by its rarity. A <strong>Lock On</strong> game adds a bonus cut with yours, and a <strong>Brace</strong> game blocks up to half of theirs. Corner scores calculate automatically. The driver who wins <strong>2 out of 3 corners</strong> takes the match victory and rewards!
+                    On each corner you are dealt 3 debuff cards and play one on the rival&apos;s car, while the rival plays one on yours. Every debuff hits every car with a base cut set by its rarity. A <strong>Lock On</strong> game adds a bonus cut with yours, and a <strong>Brace</strong> game blocks up to half of theirs. Each finale appears once per match. On a tie in corners, total points decide. An exact tie favours you. The driver who wins <strong>2 out of 3 corners</strong> takes the match victory and rewards!
                   </p>
                 </div>
               </div>
@@ -291,7 +293,7 @@ export function ClashHowToPlayModal({
                   <div className="text-xl mb-1">🔋</div>
                   <h4 className="font-black text-white text-sm">2–10 Battles Lifespan</h4>
                   <p className="mt-1 text-sm text-zinc-400 leading-relaxed">
-                    Fresh car cards pulled from packs roll with an initial durability of <strong>2 to 10 battles</strong>. Every played match consumes 1 battle of durability.
+                    Fresh car cards pulled from packs roll with an initial durability of <strong>2 to 10 durability</strong>. Protect and Balanced use 1, Push uses 2, and All in uses 3. Exhibition matches are free.
                   </p>
                 </div>
 
@@ -657,7 +659,7 @@ export function ClashHowToPlayModal({
                     <h4 className="font-black text-white text-sm">+25 P-Credits Daily Win</h4>
                   </div>
                   <p className="text-sm text-zinc-400 leading-relaxed">
-                    Win your first Tandem Clash of the day to instantly claim <strong>25 P-Credits</strong> to spend in the Pack Store or Marketplace!
+                    Win your first Quick Clash of the day to instantly claim <strong>25 P-Credits</strong> to spend in the Pack Store or Marketplace!
                   </p>
                 </div>
 

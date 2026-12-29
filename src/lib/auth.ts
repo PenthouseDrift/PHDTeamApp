@@ -3,6 +3,7 @@ import NextAuth from "next-auth";
 import { cookies } from "next/headers";
 import Google from "next-auth/providers/google";
 import { redis } from "./redis";
+import { shouldRefreshRole, storedRole } from "./session-role";
 
 // Parse ADMIN_EMAILS defensively. It's expected to be a JSON array of emails
 // (e.g. ["a@b.com"]), but a malformed value (missing quotes, env mangling)
@@ -81,7 +82,7 @@ const nextAuth = NextAuth({
             }
           } else {
             // Existing user — use the role and theme from Redis
-            token.role = (existing.role as "admin" | "moderator" | "member" | "asbo-rc") || "member";
+            token.role = storedRole(existing.role);
             token.theme = (existing.theme as "light" | "dark") || "light";
             if (existing.customAvatar) {
               token.customAvatar = existing.customAvatar;
@@ -94,20 +95,22 @@ const nextAuth = NextAuth({
             });
           }
         } else if (token.sub) {
-          // Always keep elevated roles (admin / moderator) synced with Redis so demotions take effect immediately
-          if (token.role === "admin" || token.role === "moderator" || token.avatarChecked === undefined) {
+          // Recheck restricted roles and profile updates against the member record.
+          if (shouldRefreshRole(token.role, token.avatarChecked, trigger)) {
             try {
               const fields = await redis.hmget<Record<string, unknown>>(
                 `member:${token.sub}`,
                 "role",
                 "customAvatar"
               );
-              if (typeof fields?.role === "string" && fields.role) token.role = fields.role;
+              token.role = storedRole(fields?.role);
               if (typeof fields?.customAvatar === "string" && fields.customAvatar) {
                 token.customAvatar = fields.customAvatar;
               }
               token.avatarChecked = true;
             } catch (err) {
+              token.role = "member";
+              token.avatarChecked = false; // Retry on the next request.
               console.error("[Auth] Role/avatar sync error:", err);
             }
           }
@@ -115,7 +118,6 @@ const nextAuth = NextAuth({
           // Handle manual session updates
           if (trigger === "update" && session) {
             if (session.theme) token.theme = session.theme;
-            if (session.role) token.role = session.role;
             if (session.name) token.name = session.name;
             if (session.image) token.picture = session.image;
             if (session.customAvatar !== undefined) token.customAvatar = session.customAvatar;
@@ -129,10 +131,10 @@ const nextAuth = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         if (token.sub) session.user.id = token.sub;
-        session.user.role = token.role as "admin" | "moderator" | "member" | "asbo-rc";
+        session.user.role = storedRole(token.role);
         session.user.theme = token.theme as "light" | "dark";
         if (token.customAvatar) {
-          (session.user as any).customAvatar = token.customAvatar;
+          Object.assign(session.user, { customAvatar: token.customAvatar });
         }
         
         // Developer Mode Impersonation. "member" = plain member; "member_active"
@@ -142,10 +144,10 @@ const nextAuth = NextAuth({
           const impersonate = cookieStore.get("dev_impersonate_role")?.value;
           if (impersonate === "member" || impersonate === "member_active") {
             // Add a flag so the UI knows we are impersonating
-            (session.user as any).realRole = session.user.role;
+            Object.assign(session.user, { realRole: session.user.role });
             session.user.role = "member";
             if (impersonate === "member_active") {
-              (session.user as any).devFakeMembership = true;
+              Object.assign(session.user, { devFakeMembership: true });
             }
           }
         }

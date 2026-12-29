@@ -1,4 +1,6 @@
 "use client";
+import { AbilityBadge, AbilityFilter } from "@/tcg/components/AbilityBadge";
+import { abilitySearch } from "@/tcg/car-abilities";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
@@ -206,7 +208,7 @@ export function TcgMarketplace({
         if (affordable && !mine && l.price > pCredits) return false;
         if (tierFilter !== "all" && l.card.tier !== tierFilter) return false;
         if (q) {
-          const hay = `${l.card.name} ${l.card.driver} ${l.card.team} ${l.sellerName}`.toLowerCase();
+          const hay = `${l.card.name} ${l.card.driver} ${l.card.team} ${l.sellerName} ${abilitySearch(l.card)}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -358,6 +360,7 @@ export function TcgMarketplace({
         </p>
       </section>
 
+      <AbilityFilter search={filters.search} pick={search => patchFilters({search})} />
       {/* One sticky bar: search, filters, balance and tier chips */}
       <section
         aria-label="Marketplace controls"
@@ -371,7 +374,7 @@ export function TcgMarketplace({
             enterKeyHint="search"
             value={filters.search}
             onChange={(e) => patchFilters({ search: e.target.value })}
-            placeholder="Search car, driver, team, seller…"
+            placeholder="Search car, ability, seller…"
             aria-label="Search marketplace listings"
             className="h-11 min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 text-base text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none lg:order-1 lg:w-72 lg:flex-none"
           />
@@ -530,6 +533,7 @@ export function TcgMarketplace({
                       </span>
                     </div>
                     <p className="truncate text-sm font-black text-zinc-900 dark:text-zinc-100">{item.card.name}</p>
+                    <AbilityBadge card={item.card} compact />
                   </div>
                 </div>
 
@@ -800,6 +804,7 @@ export function TcgMarketplace({
           <div className="grid gap-4 md:grid-cols-[minmax(0,15rem)_1fr]">
             <div className="mx-auto w-full max-w-[12rem] md:max-w-none">
               <FullArtCard card={selectedListing.card} className="drop-shadow-2xl" />
+              <AbilityBadge card={selectedListing.card} />
             </div>
             <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-2 text-sm">
               <dt className="font-bold text-zinc-400">Driver</dt>

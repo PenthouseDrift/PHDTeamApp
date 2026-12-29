@@ -93,9 +93,22 @@ export function ClashImpactPanel({ cornerNumber, debuff, subject, onSubmit, onSk
   useEffect(() => {
     if (state !== "running") return;
     let frame = 0;
-    const startedAt = performance.now();
+    let startedAt = performance.now();
+    let hiddenAt = document.hidden ? startedAt : null;
+    const visibility = () => {
+      if (document.hidden) hiddenAt = performance.now();
+      else if (hiddenAt !== null) {
+        startedAt += performance.now() - hiddenAt;
+        hiddenAt = null;
+      }
+    };
+    document.addEventListener("visibilitychange", visibility);
     const tick = (now: number) => {
-      const elapsed = (now - startedAt) / 1000;
+      if (hiddenAt !== null) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      const elapsed = Math.max(0, now - startedAt) / 1000;
       const next = ringRadiusAt(elapsed, total);
       radiusRef.current = next;
       setRadius(next);
@@ -106,7 +119,10 @@ export function ClashImpactPanel({ cornerNumber, debuff, subject, onSubmit, onSk
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      cancelAnimationFrame(frame);
+    };
   }, [state, total]);
 
   // If the panel goes away first (the player skipped), the pending hand-back must not fire.

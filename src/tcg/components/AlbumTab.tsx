@@ -1,4 +1,6 @@
 "use client";
+import { manufacturer } from "../manufacturer";
+import { ABILITIES, carAbility } from "../car-abilities";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
@@ -257,10 +259,30 @@ export function AlbumTab({ initialPackId = null, cards = [] }: { initialPackId?:
     if (!data || !initialPackId) return;
     document.getElementById(`album-pack-section-${initialPackId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [data, initialPackId]);
+  const makes = useMemo(() => {
+    const found = new Map<string, Set<string>>();
+    for (const card of cards) {
+      const make = manufacturer(card);
+      const ability = carAbility(card);
+      if (!card.archived && make && ability) {
+        if (!found.has(make)) found.set(make, new Set());
+        found.get(make)!.add(ability.name);
+      }
+    }
+    return [...found].sort((a,b) => b[1].size - a[1].size);
+  }, [cards]);
   const closeZoom = useCallback(() => setZoomed(null), []);
 
   return (
     <div className="space-y-4">
+      {makes.length > 0 && <details className={panel}>
+        <summary className="cursor-pointer font-bold">Manufacturer mastery · {makes.filter(([, rolls]) => rolls.size === ABILITIES.length).length} complete</summary>
+        <p className="my-2 text-sm">Collect all eight abilities for each make.</p>
+        {makes.map(([make,rolls]) => <details className="border-t border-zinc-500/25 py-2" key={make}>
+          <summary className="cursor-pointer text-sm font-bold">{make} · {rolls.size}/{ABILITIES.length} {rolls.size === ABILITIES.length && "🏆"}</summary>
+          <div className="mt-2 grid grid-cols-2 gap-1 text-xs">{ABILITIES.map(a => <span key={a.id} className={rolls.has(a.name) ? "font-bold text-emerald-600 dark:text-emerald-300" : "opacity-60"}>{rolls.has(a.name) ? "✓ " : "○ "}{a.name}</span>)}</div>
+        </details>)}
+      </details>}
       <section className={panel} aria-label="My Collection progress">
         <div className="flex items-start justify-between gap-3">
           <div>

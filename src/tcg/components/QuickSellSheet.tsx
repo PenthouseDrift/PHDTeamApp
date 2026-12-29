@@ -1,4 +1,5 @@
 "use client";
+import { carAbility } from "../car-abilities";
 
 import { useMemo, useState } from "react";
 import { FullArtCard } from "@/components/cards/FullArtCard";
@@ -8,6 +9,7 @@ import { getQuickSellPrice } from "@/tcg/config";
 import { quickSellCards, type QuickSellBatchResult } from "@/tcg/sell-actions";
 import { BottomSheet, sheetDanger, sheetSecondary } from "@/tcg/ui/BottomSheet";
 import { Spinner } from "@/tcg/ui/Shimmer";
+import { saleSelection } from "@/tcg/sale-selection";
 import { buzz } from "@/tcg/ui/feedback";
 
 /** Cards at or above this rarity are shown with a star, and (when asked) start out ticked to KEEP. */
@@ -22,21 +24,40 @@ export function QuickSellSheet({
   title,
   subtitle,
   keepRareByDefault = false,
+  collection,
+  userId,
   onClose,
   onSold,
 }: {
   cards: MemberCard[];
   title: string;
   subtitle?: string;
-  /** Start with Legend and Mythic cards unticked (kept), so a whole pack can't sell them by accident. */
+  collection?: MemberCard[];
+  userId?: string;
+  /** For a fresh pack, preselect only matching spare prints. */
   keepRareByDefault?: boolean;
   onClose: () => void;
   /** The cards that were sold. Called once, after the server has paid. */
   onSold: (result: QuickSellBatchResult) => void;
 }) {
-  const [selling, setSelling] = useState<Set<string>>(
-    () => new Set(cards.filter((c) => !(keepRareByDefault && RARITY_RANK[c.tier] >= RARE)).map((c) => c.id))
+  const [pins] = useState(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem(`tcg:pins:${userId}`) ?? "[]");
+      return new Set<string>(Array.isArray(ids) ? ids : []);
+    } catch { return new Set<string>(); }
+  });
+  const { spares, protectedIds } = useMemo(
+    () => saleSelection(cards, collection ?? cards, pins), [cards, collection, pins]
   );
+  const [selling, setSelling] = useState(() =>
+    keepRareByDefault ? spares : new Set(cards.filter(c => !protectedIds.has(c.id)).map(c => c.id))
+  );
+  const [confirming, setConfirming] = useState(false);
+  function select(ids: Set<string>) {
+    setConfirming(false);
+    setSelling(ids);
+    setError(null);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +67,10 @@ export function QuickSellSheet({
   const rareChosen = chosen.filter((c) => RARITY_RANK[c.tier] >= RARE);
   const listedChosen = chosen.filter((c) => c.listedPrice);
 
+  const risky = chosen.some(c => !spares.has(c.id));
+
   function toggle(id: string) {
+    setConfirming(false);
     setError(null);
     setSelling((prev) => {
       const next = new Set(prev);
@@ -58,6 +82,10 @@ export function QuickSellSheet({
 
   async function sell() {
     if (busy || chosen.length === 0) return;
+    if (risky && !confirming) {
+      setConfirming(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -86,6 +114,11 @@ export function QuickSellSheet({
       onClose={onClose}
       footer={
         <div className="space-y-2 pb-2">
+          {confirming && (
+            <p role="alert" className="rounded-xl bg-rose-950 p-3 text-sm text-rose-100">
+              This sale includes more than spare prints. It is permanent and can reduce your album progress and collector rank.
+            </p>
+          )}
           {error && (
             <div role="alert" className="rounded-xl border border-rose-500/50 bg-rose-950/80 px-3 py-2 text-sm font-bold text-rose-100">
               {error}
@@ -103,7 +136,7 @@ export function QuickSellSheet({
               ) : chosen.length === 0 ? (
                 "Tick cards to sell"
               ) : (
-                `Sell ${chosen.length} card${chosen.length === 1 ? "" : "s"} · +${total.toLocaleString()} P`
+                `${confirming ? "Confirm sale of" : risky ? "Review" : "Sell"} ${chosen.length} card${chosen.length === 1 ? "" : "s"} · +${total.toLocaleString()} P`
               )}
             </button>
           </div>
@@ -121,16 +154,23 @@ export function QuickSellSheet({
               <strong className="text-zinc-100">{chosen.length}</strong> of {cards.length} selling
             </p>
             <div className="mt-1 flex justify-end gap-3">
-              <button type="button" onClick={() => setSelling(new Set(cards.map((c) => c.id)))} className="font-bold text-amber-400 hover:underline">
+              <button type="button" disabled={busy} onClick={() => select(spares)} className="font-bold text-emerald-400 hover:underline">
+                Spares ({spares.size})
+              </button>
+              <button type="button" disabled={busy} onClick={() => select(new Set(cards.filter(c => !pins.has(c.id)).map(c => c.id)))} className="font-bold text-amber-400 hover:underline">
                 All
               </button>
-              <button type="button" onClick={() => setSelling(new Set())} className="font-bold text-amber-400 hover:underline">
+              <button type="button" disabled={busy} onClick={() => select(new Set())} className="font-bold text-amber-400 hover:underline">
                 None
               </button>
             </div>
           </div>
         </div>
 
+        <p className="text-xs leading-relaxed text-zinc-300">
+          Spares keeps one copy of each matching ability and print. It skips Legend, Mythic, raced, listed and pinned cards.
+          {pins.size > 0 && " Unpin a card in My Cards before selling it."}
+        </p>
         {rareChosen.length > 0 && (
           <p className="rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/10 p-3 text-xs font-semibold text-fuchsia-200">
             ★ This includes {rareChosen.length === 1 ? "a rare card" : `${rareChosen.length} rare cards`} ({rareChosen.map((c) => c.name).join(", ")}). Quick selling
@@ -155,7 +195,7 @@ export function QuickSellSheet({
                     on ? "border-rose-500/50 bg-rose-500/10" : "border-zinc-700 bg-zinc-900 opacity-80"
                   }`}
                 >
-                  <input type="checkbox" checked={on} onChange={() => toggle(c.id)} disabled={busy} className="h-5 w-5 shrink-0 accent-rose-500" />
+                  <input type="checkbox" checked={on} onChange={() => toggle(c.id)} disabled={busy || pins.has(c.id)} className="h-5 w-5 shrink-0 accent-rose-500" />
                   <span className="w-11 shrink-0">
                     <FullArtCard card={c} className="drop-shadow-md" />
                   </span>
@@ -167,6 +207,8 @@ export function QuickSellSheet({
                     <span className="block text-xs text-zinc-400">
                       {rarityLabel(c.tier)}
                       {c.cardType === "crew" ? " · Crew" : c.cardType === "maintenance" ? " · Repair kit" : ""}
+                      {carAbility(c) && " · " + carAbility(c)?.name}
+                      {pins.has(c.id) ? " · pinned" : spares.has(c.id) ? " · spare" : ""}
                       {broken ? " · broken car" : ""}
                       {c.listedPrice ? " · listed" : ""}
                     </span>

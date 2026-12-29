@@ -1,4 +1,6 @@
 "use client";
+import { cornerHighlight } from "../clash-flow";
+import { carAbility } from "../car-abilities";
 
 import { useState } from "react";
 import { FINALE_STATS, FINALE_STAT_LABEL, type FinaleStat } from "../finale";
@@ -7,6 +9,7 @@ import type { CornerScoreParts, CornerStatStages, EvaluatedCornerResult } from "
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0");
 
 interface Names {
+  ability?: string;
   crew: string;
   track: string;
   debuff: string;
@@ -45,6 +48,9 @@ function scoreLines(parts: CornerScoreParts, names: Names): ScoreLine[] {
     { key: "track", icon: names.trackIcon, title: `Track · ${names.track}`, value: parts.trackPts },
     { key: "debuff", icon: "⚠️", title: `Debuff · ${names.debuff}`, value: parts.debuffPts },
     { key: "floor", icon: "🛟", title: "Minimum score", value: parts.floorAdjust },
+    { key: "ability", icon: "✦", title: names.ability ?? "Ability", value: parts.abilityPts ?? 0 },
+    { key: "chemistry", icon: "⚡", title: "Crew chemistry", value: parts.chemistryPts ?? 0 },
+    { key: "style", icon: "🏁", title: "Driving style", value: parts.stylePts ?? 0 },
     { key: "finale", icon: "🎯", title: "Finale", value: parts.finalePts },
   ];
   return lines.filter((l) => l.value !== 0);
@@ -93,8 +99,8 @@ export function ClashRevealPanel({ result, cornerNumber, level, winnerStage }: C
   };
 
   const trackIcon = result.trackCard.icon;
-  const pNames: Names = { crew: result.playerCrewCard.name, track: result.trackCard.name, debuff: result.playerDebuffCard.name, trackIcon };
-  const rNames: Names = { crew: result.rivalCrewCard.name, track: result.trackCard.name, debuff: result.rivalDebuffCard.name, trackIcon };
+  const pNames: Names = { ability: carAbility(result.playerCard)?.name, crew: result.playerCrewCard.name, track: result.trackCard.name, debuff: result.playerDebuffCard.name, trackIcon };
+  const rNames: Names = { ability: carAbility(result.rivalCard)?.name, crew: result.rivalCrewCard.name, track: result.trackCard.name, debuff: result.rivalDebuffCard.name, trackIcon };
   const totalsShown = level >= 5;
   const bodyId = `reveal-body-${cornerNumber}`;
 
@@ -121,7 +127,7 @@ export function ClashRevealPanel({ result, cornerNumber, level, winnerStage }: C
           className="gx-tap flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left [touch-action:manipulation] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
         >
           <span className="text-[11px] font-black uppercase tracking-wider text-cyan-300">
-            🔍 Corner {cornerNumber} · Every buff &amp; debuff
+            {totalsShown && cornerHighlight(result) || `Corner ${cornerNumber} · Score breakdown`}
           </span>
           <span className="flex items-center gap-2">
             {totalsShown && (
