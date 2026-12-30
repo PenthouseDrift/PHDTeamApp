@@ -70,6 +70,10 @@ export const order: Key[] = [
   "rearToeGain",
   "frontCamberGain",
   "rearCamberGain",
+  "rearUpperHeight",
+  "rearUpperOffset",
+  "rearToeHeight",
+  "rearToePickup",
 ];
 export const names: Record<Key, string> = {
   frontToe: "Front toe",
@@ -87,10 +91,19 @@ export const names: Record<Key, string> = {
   frontToeGain: "Front toe gain",
   rearToeGain: "Rear toe gain",
   frontCamberGain: "Front camber gain",
+  rearUpperHeight: "Upper arm · height",
+  rearUpperOffset: "Upper arm · outward",
+  rearToeHeight: "Toe link · height",
+  rearToePickup: "Toe pickup · above pivot",
   rearCamberGain: "Rear camber gain",
 };
+export const rearLinks = order.slice(16);
 export const unit = (k: Key) =>
-  k === "ackermann" || k.endsWith("Lower") ? "%" : "°";
+  rearLinks.includes(k)
+    ? " mm"
+    : k === "ackermann" || k.endsWith("Lower")
+      ? "%"
+      : "°";
 export function valid(k: Key, value: string) {
   const [lo, hi] = limits[k];
   return (
@@ -131,6 +144,14 @@ export const tips: Record<Key, string> = {
     "Try a little more toe-in gain for stability under power. Compare rear toe at rest and on exit.",
   frontCamberGain:
     "If front camber changes too much in roll, try moving gain towards zero. Recheck at lock.",
+  rearUpperHeight:
+    "Raise or lower the inner mount. Watch the change in camber as the rear compresses.",
+  rearUpperOffset:
+    "Move the chassis mount outwards to shorten the upper link span. Compare camber in compression and droop.",
+  rearToeHeight:
+    "Raise the inner toe link to change bump steer. Check both rear wheels through the transition.",
+  rearToePickup:
+    "Height of the toe ball above the lower hub pivot. At zero, camber changes no longer steer the rear through this lever.",
   rearCamberGain:
     "Check how much negative camber builds as the rear squats. Reduce gain if the tyres lean too far in.",
 };

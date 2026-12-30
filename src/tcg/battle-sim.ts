@@ -41,14 +41,15 @@ import {
 import {
   applyFinaleToResult,
   chooseRivalFinale,
-  defaultPlayerChoice,
   resolveFinale,
   rollAllocationWeights,
   type FinaleChoice,
+  simulatedPlayerChoice,
 } from "./finale";
 import {
   STARTER_LOANER_CREW_CARDS,
   evaluateCornerMatchup,
+  boostInto,
   getCardPower,
   rollThreeClashSectors,
   rollThreeDebuffCards,
@@ -310,7 +311,7 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
   let rivalCorners = 0;
   let playerTotal = 0;
   let rivalTotal = 0;
-
+  let previous: ReturnType<typeof evaluateCornerMatchup> | null = null;
   for (const k of CORNERS) {
     const rivalCar = rivalCars[k];
 
@@ -411,6 +412,7 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
             playerCars: player.cars,
             skill: rivalSkill,
             rng,
+            rivalBoostIn: boostInto(previous).rivalBoostIn,
           });
     rivalCrewUsed.push(rivalCrewIdx);
 
@@ -424,16 +426,15 @@ export function simulateBattle(cfg: SimConfig, rng: Rng): SimResult {
       playerDebuffCard: debuffsOnPlayer[k],
       rivalDebuffCard: debuffsOnRival[k],
       trackCard: track,
+      ...boostInto(previous),
     });
+    previous = result;
     // Each finale appears once per three-corner match.
     let judged = result;
     if (cfg.finale && result.playerFinalStats && result.rivalFinalStats) {
       const mode = finales[k];
       const weights = rollAllocationWeights(rng);
-      const playerChoice: FinaleChoice =
-        mode === "timing"
-          ? { mode, accuracy: cfg.player === "good" ? 0.8 : 0.5, passes: cfg.player === "good" ? 0 : 1 }
-          : defaultPlayerChoice(mode, result.playerFinalStats, weights);
+      const playerChoice: FinaleChoice = simulatedPlayerChoice(mode, result.playerFinalStats, cfg.player === "good", weights, rng);
       const rivalChoice = chooseRivalFinale({
         mode,
         rivalStats: result.rivalFinalStats,

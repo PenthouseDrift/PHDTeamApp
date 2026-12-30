@@ -308,3 +308,70 @@ export function rivalAttackAccuracy(skill: number, rng: Rng): number {
 export function rivalDefendAccuracy(skill: number, rng: Rng): number {
   return clamp(0.4 + 0.35 * clamp(skill, 0, 1) + noise(rng), 0, 1);
 }
+// ── More attack and defend games, drawn at random each corner ──────────────
+//
+// Every game, old or new, ends in the same 0 to 1 accuracy, so how a debuff lands is worked out the same way whichever game
+// was drawn. Rarer debuffs make every game faster.
+export type AttackGame = "lock_on" | "target_rush" | "pit_board";
+export type DefendGame = "brace" | "dodge" | "catch_slide";
+export const ATTACK_GAMES: AttackGame[] = ["lock_on", "target_rush", "pit_board"];
+export const DEFEND_GAMES: DefendGame[] = ["brace", "dodge", "catch_slide"];
+export const IMPACT_GAME_INFO: Record<AttackGame | DefendGame, { icon: string; title: string }> = {
+  lock_on: { icon: "🎯", title: "Lock On" },
+  target_rush: { icon: "💥", title: "Target Rush" },
+  pit_board: { icon: "🪧", title: "Pit Board" },
+  brace: { icon: "🛡", title: "Brace" },
+  dodge: { icon: "🚧", title: "Debris Dodge" },
+  catch_slide: { icon: "↔️", title: "Catch the Slide" },
+};
+/** Draw this corner's attack and defend games, never the same game as the corner before. */
+export function drawImpactGames(
+  rng: Rng = Math.random,
+  previous?: { attack: AttackGame; defend: DefendGame } | null
+): { attack: AttackGame; defend: DefendGame } {
+  const pick = <T,>(all: T[], last?: T) => {
+    const options = all.filter((g) => g !== last);
+    return options[Math.min(options.length - 1, Math.floor(rng() * options.length))];
+  };
+  return { attack: pick(ATTACK_GAMES, previous?.attack), defend: pick(DEFEND_GAMES, previous?.defend) };
+}
+/** Target Rush: how many targets pop up, and how long each stays (ms) before it counts as missed. */
+export const TARGET_RUSH_COUNT = 5;
+export function targetWindowMs(tier: FullArtTier): number {
+  return [950, 850, 750, 650][tierIndex(tier)];
+}
+/** Pit Board: how many calls the crew holds up, and how long the board shows (ms) before you repeat it. */
+export function pitBoardLength(tier: FullArtTier): number {
+  return [3, 4, 4, 5][tierIndex(tier)];
+}
+export function pitBoardShowMs(tier: FullArtTier): number {
+  return [1700, 1600, 1400, 1250][tierIndex(tier)];
+}
+/** Pit Board accuracy: the share of calls repeated in the right place. */
+export function pitBoardAccuracy(shown: readonly string[], entered: readonly string[]): number {
+  if (shown.length === 0) return 0;
+  let right = 0;
+  shown.forEach((call, i) => {
+    if (entered[i] === call) right++;
+  });
+  return right / shown.length;
+}
+/** Debris Dodge: how many pieces fall, and how long each takes to reach your car (seconds). */
+export const DODGE_COUNT = 6;
+export function dodgeFallSeconds(tier: FullArtTier): number {
+  return [1.25, 1.1, 0.95, 0.85][tierIndex(tier)];
+}
+/** Catch the Slide: how many slides, and the window (ms) to counter-steer the right way. */
+export const SLIDE_PROMPTS = 5;
+export function slideWindowMs(tier: FullArtTier): number {
+  return [900, 800, 720, 640][tierIndex(tier)];
+}
+/** One slide's score: 0 for the wrong way, a false start or too late; full marks within 180 ms, falling to 0 at the window. */
+export function slideScore(correct: boolean, reactionMs: number, windowMs: number): number {
+  if (!correct || reactionMs < 0 || reactionMs > windowMs) return 0;
+  return clamp(1 - Math.max(0, reactionMs - 180) / Math.max(1, windowMs - 180), 0, 1);
+}
+/** Share of hits: Target Rush targets tapped, or Debris Dodge pieces avoided. */
+export function hitShare(hits: number, total: number): number {
+  return total > 0 ? clamp(hits / total, 0, 1) : 0;
+}

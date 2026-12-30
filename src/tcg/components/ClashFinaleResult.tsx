@@ -6,6 +6,7 @@ import {
   DEFAULT_ALLOCATION_WEIGHTS,
   FINALE_MODE_INFO,
   FINALE_STATS,
+  FINALE_LINE_LABEL,
   FINALE_STAT_LABEL,
   sanitizeAllocation,
   timingMaxPoints,
@@ -91,6 +92,42 @@ function buildRows(outcome: FinaleOutcome, playerStats: CornerFinalStats, rivalS
         rival: `${Math.round(rc.accuracy * 100)}%`,
         rivalSub: `after ${rc.passes} ${rc.passes === 1 ? "pass" : "passes"}`,
         youPts: 0,
+        rivalPts: outcome.rivalPoints,
+      },
+    ];
+  }
+  if (pc.mode === "line_call" && rc.mode === "line_call") {
+    return [
+      {
+        label: "The calls",
+        you: FINALE_LINE_LABEL[pc.line],
+        rival: FINALE_LINE_LABEL[rc.line],
+        youPts: outcome.playerPoints,
+        rivalPts: outcome.rivalPoints,
+      },
+    ];
+  }
+  if (pc.mode === "smoke_push" && rc.mode === "smoke_push") {
+    const said = (c: { pushes: number; spun: boolean }) => (c.spun ? "spun out" : "banked");
+    return [
+      {
+        label: "Pushes",
+        you: String(pc.pushes),
+        youSub: said(pc),
+        rival: String(rc.pushes),
+        rivalSub: said(rc),
+        youPts: outcome.playerPoints,
+        rivalPts: outcome.rivalPoints,
+      },
+    ];
+  }
+  if (pc.mode === "rev_match" && rc.mode === "rev_match") {
+    return [
+      {
+        label: "Shift",
+        you: `${Math.round(pc.accuracy * 100)}%`,
+        rival: `${Math.round(rc.accuracy * 100)}%`,
+        youPts: outcome.playerPoints,
         rivalPts: outcome.rivalPoints,
       },
     ];

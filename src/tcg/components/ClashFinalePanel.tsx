@@ -9,8 +9,20 @@ import {
   FINALE_MODE_INFO,
   FINALE_STATS,
   FINALE_STAT_LABEL,
+  FINALE_LINES,
+  FINALE_LINE_LABEL,
+  LINE_BEATS,
+  LINE_CALL_TIE_POINTS,
+  SMOKE_MAX_PUSHES,
+  SMOKE_POINTS_PER_PUSH,
   allocationTotal,
   emptyAllocation,
+  lineCallPoints,
+  revAccuracy,
+  revMaxPoints,
+  revZoneHalf,
+  smokeRisk,
+  type FinaleLine,
   timingAccuracy,
   timingMaxPoints,
   timingPassSeconds,
@@ -93,6 +105,9 @@ export function ClashFinalePanel({ mode, cornerNumber, carName, playerStats, wei
             {mode === "stat_duel" && <StatDuel playerStats={playerStats} onSubmit={onSubmit} footerEl={footerEl} />}
             {mode === "allocation" && <Allocation weights={weights} onSubmit={onSubmit} footerEl={footerEl} />}
             {mode === "timing" && <Timing playerStats={playerStats} onSubmit={onSubmit} footerEl={footerEl} />}
+            {mode === "line_call" && <LineCall playerStats={playerStats} onSubmit={onSubmit} footerEl={footerEl} />}
+            {mode === "smoke_push" && <SmokePush playerStats={playerStats} onSubmit={onSubmit} footerEl={footerEl} />}
+            {mode === "rev_match" && <RevMatch playerStats={playerStats} onSubmit={onSubmit} footerEl={footerEl} />}
           </div>
         </div>
 
@@ -435,6 +450,241 @@ function Timing({ playerStats, onSubmit, footerEl }: { playerStats: CornerFinalS
             Locked in
           </button>
         )}
+      </Pinned>
+    </div>
+  );
+}
+
+type GameProps = { playerStats: CornerFinalStats; onSubmit: (c: FinaleChoice) => void; footerEl: HTMLDivElement | null };
+// ── 4. Line Call ────────────────────────────────────────────────────────────
+function LineCall({ playerStats, onSubmit, footerEl }: GameProps) {
+  const [picked, setPicked] = useState<FinaleLine | null>(null);
+  const win = lineCallPoints(playerStats);
+  return (
+    <div>
+      <div role="radiogroup" aria-label="Call your line" className="grid grid-cols-3 gap-2">
+        {FINALE_LINES.map((line) => {
+          const selected = picked === line;
+          return (
+            <button
+              key={line}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => setPicked(line)}
+              className={`gx-tap flex min-h-[96px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 px-2 py-3 transition-all [touch-action:manipulation] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                selected ? "-translate-y-0.5 border-amber-400 bg-amber-500/15 shadow-[0_0_25px_rgba(245,158,11,0.5)]" : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-600"
+              }`}
+            >
+              <span className="text-sm font-black uppercase text-white">{FINALE_LINE_LABEL[line]}</span>
+              <span className="text-[11px] font-bold text-zinc-400">beats {FINALE_LINE_LABEL[LINE_BEATS[line]]}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-[11px] font-bold text-zinc-400">
+        Win the call: +{win} (steer {playerStats.steer}). Same call: +{LINE_CALL_TIE_POINTS} each. Lose: 0.
+      </p>
+      <Pinned footerEl={footerEl}>
+        <button
+          type="button"
+          disabled={picked === null}
+          onClick={() => {
+            if (!picked) return;
+            buzz(15);
+            onSubmit({ mode: "line_call", line: picked });
+          }}
+          className={confirmClass}
+        >
+          {picked ? `Call ${FINALE_LINE_LABEL[picked]}` : "Call a line"}
+          <span aria-hidden>→</span>
+        </button>
+      </Pinned>
+    </div>
+  );
+}
+// ── 5. Smoke Push ───────────────────────────────────────────────────────────
+function SmokePush({ playerStats, onSubmit, footerEl }: GameProps) {
+  const [pushes, setPushes] = useState(0);
+  const [spun, setSpun] = useState(false);
+  const [done, setDone] = useState(false);
+  const submitTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (submitTimerRef.current !== null) window.clearTimeout(submitTimerRef.current);
+    },
+    []
+  );
+  const finish = (n: number, didSpin: boolean) => {
+    setDone(true);
+    submitTimerRef.current = window.setTimeout(() => onSubmit({ mode: "smoke_push", pushes: n, spun: didSpin }), TIMING_RESULT_MS);
+  };
+  const next = pushes + 1;
+  const risk = Math.round(smokeRisk(next, playerStats) * 100);
+  const push = () => {
+    if (done) return;
+    buzz(15);
+    if (Math.random() < smokeRisk(next, playerStats)) {
+      setPushes(next);
+      setSpun(true);
+      finish(next, true);
+      return;
+    }
+    setPushes(next);
+    if (next >= SMOKE_MAX_PUSHES) finish(next, false);
+  };
+  const points = spun ? 0 : pushes * SMOKE_POINTS_PER_PUSH;
+  return (
+    <div>
+      <div className="flex justify-center gap-1.5" aria-hidden>
+        {Array.from({ length: SMOKE_MAX_PUSHES }, (_, i) => (
+          <span
+            key={i}
+            className={`h-10 flex-1 rounded-xl border-2 transition-all ${
+              i < pushes ? (spun && i === pushes - 1 ? "border-rose-500 bg-rose-500/40" : "border-amber-400 bg-amber-400/30") : "border-zinc-800 bg-zinc-900/60"
+            }`}
+          />
+        ))}
+      </div>
+      <p className="mt-3 text-lg font-black text-amber-300" aria-live="assertive">
+        {spun ? `Spun out on push ${pushes} · +0 pts` : done ? `Banked · +${points} pts` : `${points} pts banked if you stop now`}
+      </p>
+      {!done && (
+        <p className="mt-1 text-[11px] font-bold text-zinc-400">
+          Next push: +{SMOKE_POINTS_PER_PUSH} pts · {risk}% chance to spin (grip {playerStats.grip} lowers it)
+        </p>
+      )}
+      <Pinned footerEl={footerEl}>
+        {done ? (
+          <button type="button" disabled className={confirmClass}>
+            Locked in
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={push} className={confirmClass} autoFocus>
+              Push · {risk}%
+            </button>
+            <button
+              type="button"
+              disabled={pushes === 0}
+              onClick={() => {
+                buzz(15);
+                finish(pushes, false);
+              }}
+              className={`${confirmClass} from-emerald-600 via-emerald-500 to-teal-500 shadow-none`}
+            >
+              Bank {points}
+            </button>
+          </div>
+        )}
+      </Pinned>
+    </div>
+  );
+}
+// ── 6. Rev Match ────────────────────────────────────────────────────────────
+/** Seconds the revs take to climb from idle to the redline while held. */
+const REV_FILL_SECONDS = 1.6;
+function RevMatch({ playerStats, onSubmit, footerEl }: GameProps) {
+  const reducedMotion = usePrefersReducedMotion();
+  // The shift zone sits somewhere new every time.
+  const [zone] = useState(() => 0.5 + Math.random() * 0.35);
+  const half = revZoneHalf(playerStats);
+  const max = revMaxPoints(playerStats);
+  const [revs, setRevs] = useState(0);
+  const [result, setResult] = useState<number | null>(null);
+  const revsRef = useRef(0);
+  const holdingRef = useRef(false);
+  const doneRef = useRef(false);
+  const frameRef = useRef(0);
+  const submitTimerRef = useRef<number | null>(null);
+  const seconds = REV_FILL_SECONDS * (reducedMotion ? REDUCED_MOTION_SLOWDOWN : 1);
+  const finish = useCallback(
+    (released: number) => {
+      if (doneRef.current) return;
+      doneRef.current = true;
+      holdingRef.current = false;
+      cancelAnimationFrame(frameRef.current);
+      const accuracy = revAccuracy(released, zone, half);
+      setResult(accuracy);
+      submitTimerRef.current = window.setTimeout(() => onSubmit({ mode: "rev_match", accuracy }), TIMING_RESULT_MS);
+    },
+    [zone, half, onSubmit]
+  );
+  const start = useCallback(() => {
+    if (doneRef.current || holdingRef.current) return;
+    holdingRef.current = true;
+    const began = performance.now();
+    const tick = (now: number) => {
+      if (!holdingRef.current) return;
+      const v = Math.min(1, (now - began) / 1000 / seconds);
+      revsRef.current = v;
+      setRevs(v);
+      if (v >= 1) {
+        finish(1);
+        return;
+      }
+      frameRef.current = requestAnimationFrame(tick);
+    };
+    frameRef.current = requestAnimationFrame(tick);
+  }, [seconds, finish]);
+  const release = useCallback(() => {
+    if (holdingRef.current) finish(revsRef.current);
+  }, [finish]);
+  // Space held down works like holding the button.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === " " && !e.repeat) {
+        e.preventDefault();
+        start();
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === " ") {
+        e.preventDefault();
+        release();
+      }
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      cancelAnimationFrame(frameRef.current);
+      if (submitTimerRef.current !== null) window.clearTimeout(submitTimerRef.current);
+    };
+  }, [start, release]);
+  return (
+    <div>
+      <div className="relative mx-auto h-12 w-full overflow-hidden rounded-full border-2 border-zinc-700 bg-zinc-900" aria-hidden>
+        <div className="absolute inset-y-0 right-0 w-[4%] bg-rose-600/70" />
+        <div className="absolute inset-y-0 bg-emerald-400/60" style={{ left: `${(zone - half) * 100}%`, width: `${half * 200}%` }} />
+        <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500/50 to-amber-400/70" style={{ width: `${revs * 100}%` }} />
+      </div>
+      <p className="mt-3 min-h-5 text-sm font-black text-amber-300" aria-live="assertive">
+        {result === null
+          ? `Perfect shift: +${max} pts (accel ${playerStats.accel} widens the zone)`
+          : revs >= 1
+            ? "Over-rev! · +0 pts"
+            : `${Math.round(result * 100)}% · +${Math.round(result * max)} pts`}
+      </p>
+      <Pinned footerEl={footerEl}>
+        <button
+          type="button"
+          disabled={result !== null}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            buzz(10);
+            start();
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`${confirmClass} min-h-16 select-none text-base [-webkit-touch-callout:none]`}
+        >
+          {result !== null ? "Locked in" : "Hold to rev · release in green"}
+          <span className="hidden text-xs font-bold opacity-80 sm:inline">(hold Space)</span>
+        </button>
       </Pinned>
     </div>
   );

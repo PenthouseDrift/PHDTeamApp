@@ -1,7 +1,7 @@
 /**
  * The FINALE: one last decision on every corner, after both Crew cards are down and before the corner is judged.
  *
- * One of three games is picked at random each corner:
+ * One game is drawn at random each corner from the pool below (never the same one twice in a row):
  *  - Stat Duel:   both sides pick a stat. Your points are your car's value in that stat minus the rival car's value in
  *                 the same stat (it can be negative). The rival does the same against you.
  *  - Timing:      a skill game. Your timing becomes points, scaled by how well the car handles (grip + steer). Every
@@ -13,6 +13,12 @@
  *                 before anyone spends. Win a judge (higher stat after allocation) and you score its award. Ties score
  *                 for nobody. The awards add up to an odd number (15), so two sides that each win every judge they
  *                 can never finish level: which judges you win matters, not just how many.
+ *  - Line Call:   a mind game. Both sides secretly call a line: Inside beats Switchback, Switchback beats Outside,
+ *                 Outside beats Inside. The winner scores 8 to 14 by steer; a matching call scores 4 each.
+ *  - Smoke Push:  push your luck. Every push adds 3 points, but each push is riskier than the last (grip lowers the
+ *                 risk). Bank whenever you like; spin out and the run scores 0.
+ *  - Rev Match:   hold to build revs and release in the shift zone. The zone moves every time and accel widens it;
+ *                 a perfect shift scores 5 to 12 by accel. Hold too long and you over-rev for 0.
  *
  * The rival's stats are hidden from the player, so the player has to guess. Everything in here is pure (no React, no
  * Math.random unless the caller passes it as `rng`) so it can be tested on its own.
@@ -21,10 +27,15 @@
 import { BATTLE_STAT_CEILING, type CornerFinalStats, type CornerScoreParts, type EvaluatedCornerResult } from "./progression";
 import { pickIndex, type Rng } from "./rival-ai";
 
-export type FinaleMode = "stat_duel" | "timing" | "allocation";
+export type FinaleMode = "stat_duel" | "timing" | "allocation" | "line_call" | "smoke_push" | "rev_match";
+export type FinaleLine = "inside" | "outside" | "switch";
+export const FINALE_LINES: FinaleLine[] = ["inside", "switch", "outside"];
+export const FINALE_LINE_LABEL: Record<FinaleLine, string> = { inside: "Inside", outside: "Outside", switch: "Switchback" };
+/** Each line beats one other: Inside beats Switchback, Switchback beats Outside, Outside beats Inside. */
+export const LINE_BEATS: Record<FinaleLine, FinaleLine> = { inside: "switch", switch: "outside", outside: "inside" };
 export type FinaleStat = keyof CornerFinalStats;
 
-export const FINALE_MODES: FinaleMode[] = ["stat_duel", "timing", "allocation"];
+export const FINALE_MODES: FinaleMode[] = ["stat_duel", "timing", "allocation", "line_call", "smoke_push", "rev_match"];
 export const FINALE_STATS: FinaleStat[] = ["drift", "accel", "grip", "steer"];
 
 export const FINALE_STAT_LABEL: Record<FinaleStat, string> = {
@@ -36,6 +47,10 @@ export const FINALE_STAT_LABEL: Record<FinaleStat, string> = {
 
 /** No side can gain or lose more than this many points in a finale (a Legend Crew flat bonus is 15). */
 export const FINALE_POINT_CAP = 15;
+/** Points each Smoke Push adds. */
+export const SMOKE_POINTS_PER_PUSH = 3;
+/** The most pushes in one Smoke Push run (15 points). */
+export const SMOKE_MAX_PUSHES = 5;
 /** Points each side gets to spend in the Allocation game. */
 export const ALLOCATION_POOL = 15;
 /** Every stat starts here in the Allocation game, for both sides. The cars' own stats are not used. */
@@ -78,12 +93,70 @@ export const FINALE_MODE_INFO: Record<FinaleMode, { icon: string; title: string;
     blurb:
       "Stop the marker in the green zone. The closer you land, the more points you score, and better grip and steer are worth more. The marker starts very fast and slows down, but every full pass takes 1 point off, and at 0 the run ends by itself with nothing.",
   },
+  line_call: {
+    icon: "🔀",
+    title: "Line Call",
+    blurb:
+      "Call your line in secret. Inside beats Switchback, Switchback beats Outside, Outside beats Inside. Win the call to score 8 to 14 (more with steer). Call the same line as the rival and you both score 4.",
+  },
+  smoke_push: {
+    icon: "💨",
+    title: "Smoke Push",
+    blurb: `Every push adds ${SMOKE_POINTS_PER_PUSH} points, up to ${SMOKE_MAX_PUSHES} pushes, but each push is riskier than the last. Grip lowers the risk. Bank whenever you like. Spin out and the run scores 0.`,
+  },
+  rev_match: {
+    icon: "🏎️",
+    title: "Rev Match",
+    blurb:
+      "Hold to build the revs and release inside the shift zone. The zone moves every time, and more accel makes it wider and the shift worth more (5 to 12). Hold to the redline and you over-rev for 0.",
+  },
   allocation: {
     icon: "🎛️",
     title: "Setup Allocation",
     blurb: `Both cars start from ${ALLOCATION_BASE} in every stat, whatever car you are driving. Spend ${ALLOCATION_POOL} setup points across the four stats. Each stat is a judge, and they are not worth the same: the awards (${ALLOCATION_AWARDS.join(", ")}) are dealt to the stats at random and shown to both of you. Beat the rival's stat to win its award. Allocations are secret until the reveal.`,
   },
 };
+
+// ── Line Call, Smoke Push and Rev Match ─────────────────────────────────────
+
+/** What winning a Line Call is worth: 8 at steer 0 up to 14 at the stat ceiling. A matching call scores 4 each. */
+export function lineCallPoints(stats: CornerFinalStats): number {
+  return 8 + Math.round((clamp(stats.steer, 0, BATTLE_STAT_CEILING) / BATTLE_STAT_CEILING) * 6);
+}
+export const LINE_CALL_TIE_POINTS = 4;
+
+/** Chance (0 to 1) that push number `n` (1 is the first) spins out. Each push is riskier; grip takes some off. */
+export function smokeRisk(n: number, stats: CornerFinalStats): number {
+  const gripCut = (clamp(stats.grip, 0, BATTLE_STAT_CEILING) / BATTLE_STAT_CEILING) * 0.25;
+  return clamp(n * 0.1 - gripCut, 0.02, 0.95);
+}
+/** The number of pushes with the best expected points for this car. */
+export function bestSmokePushes(stats: CornerFinalStats): number {
+  let best = 1,
+    bestValue = 0,
+    survive = 1;
+  for (let n = 1; n <= SMOKE_MAX_PUSHES; n++) {
+    survive *= 1 - smokeRisk(n, stats);
+    const value = survive * n * SMOKE_POINTS_PER_PUSH;
+    if (value > bestValue) [best, bestValue] = [n, value];
+  }
+  return best;
+}
+
+/** Half the width of Rev Match's shift zone on the 0 to 1 bar: wider with more accel. */
+export function revZoneHalf(stats: CornerFinalStats): number {
+  return 0.04 + (clamp(stats.accel, 0, BATTLE_STAT_CEILING) / BATTLE_STAT_CEILING) * 0.08;
+}
+/** What a perfect Rev Match shift is worth: 5 up to 12 with accel. */
+export function revMaxPoints(stats: CornerFinalStats): number {
+  return 5 + Math.round((clamp(stats.accel, 0, BATTLE_STAT_CEILING) / BATTLE_STAT_CEILING) * 7);
+}
+/** 0 to 1 from where the revs were released. Full marks inside the zone, falling to 0 a third of the bar away. */
+export function revAccuracy(released: number, zoneCentre: number, half: number): number {
+  if (released >= 1) return 0;
+  const off = Math.max(0, Math.abs(released - zoneCentre) - half);
+  return clamp(1 - off / 0.33, 0, 1);
+}
 
 export type FinaleAllocation = Record<FinaleStat, number>;
 
@@ -92,7 +165,11 @@ export type FinaleChoice =
   /** `passes` = full passes the marker made before it was stopped. Each one took 1 point off what was available. */
   | { mode: "timing"; accuracy: number; passes: number }
   /** `weights` = what each stat's judge is worth this time (the same for both sides). */
-  | { mode: "allocation"; allocation: FinaleAllocation; weights: FinaleWeights };
+  | { mode: "allocation"; allocation: FinaleAllocation; weights: FinaleWeights }
+  | { mode: "line_call"; line: FinaleLine }
+  /** `pushes` made before banking or spinning; `spun` = the last push spun out and the run scored 0. */
+  | { mode: "smoke_push"; pushes: number; spun: boolean }
+  | { mode: "rev_match"; accuracy: number };
 
 export interface FinaleOutcome {
   mode: FinaleMode;
@@ -212,7 +289,32 @@ export function defaultPlayerChoice(
     return { mode, stat: best };
   }
   if (mode === "allocation") return { mode, allocation: proportionalAllocation(weights), weights };
+  if (mode === "line_call") return { mode, line: "inside" };
+  if (mode === "smoke_push") return { mode, pushes: 1, spun: false };
+  if (mode === "rev_match") return { mode, accuracy: 0.5 };
   return { mode, accuracy: 0.5, passes: 0 };
+}
+
+/**
+ * A simulated player's pick, for balance testing: `good` players time well and judge risk; casual ones less so.
+ * Line Call is a guess for everyone.
+ */
+export function simulatedPlayerChoice(
+  mode: FinaleMode,
+  stats: CornerFinalStats,
+  good: boolean,
+  weights: FinaleWeights,
+  rng: Rng
+): FinaleChoice {
+  if (mode === "timing") return { mode, accuracy: good ? 0.8 : 0.5, passes: good ? 0 : 1 };
+  if (mode === "rev_match") return { mode, accuracy: good ? 0.8 : 0.5 };
+  if (mode === "line_call") return { mode, line: FINALE_LINES[Math.min(2, Math.floor(rng() * 3))] };
+  if (mode === "smoke_push") {
+    const target = good ? bestSmokePushes(stats) : 1 + Math.floor(rng() * SMOKE_MAX_PUSHES);
+    for (let n = 1; n <= target; n++) if (rng() < smokeRisk(n, stats)) return { mode, pushes: n, spun: true };
+    return { mode, pushes: target, spun: false };
+  }
+  return defaultPlayerChoice(mode, stats, weights);
 }
 
 // ── The rival's side ──────────────────────────────────────────────────────
@@ -297,6 +399,22 @@ export function chooseRivalFinale(input: {
   if (mode === "timing") return { mode, accuracy: rivalTimingAccuracy(skill, rng), passes: rivalTimingPasses(skill, rng) };
   // The setup game ignores the cars' stats: everyone starts from the same base.
   if (mode === "allocation") return { mode, allocation: rivalAllocation(skill, weights, rng), weights };
+  // Line Call is a pure guess; every rival has its own favourite line, so a pattern can be spotted over a season.
+  if (mode === "line_call") {
+    const lean = Math.floor(rng() * 3);
+    const roll = rng();
+    const line = FINALE_LINES[(lean + (roll < 0.45 ? 0 : roll < 0.75 ? 1 : 2)) % 3];
+    return { mode, line };
+  }
+  // Smoke Push: a strong rival aims for the best number of pushes; a weaker one misjudges it. Its pushes are rolled here.
+  if (mode === "smoke_push") {
+    const aim = bestSmokePushes(rivalStats);
+    const off = Math.round(gaussian(rng) * (1 - clamp(skill, 0, 1)) * 1.5);
+    const target = clamp(aim + off, 1, SMOKE_MAX_PUSHES);
+    for (let n = 1; n <= target; n++) if (rng() < smokeRisk(n, rivalStats)) return { mode, pushes: n, spun: true };
+    return { mode, pushes: target, spun: false };
+  }
+  if (mode === "rev_match") return { mode, accuracy: rivalTimingAccuracy(skill, rng) };
   const estimate = estimateStats(playerStats, skill, rng);
   const values = FINALE_STATS.map((s) => rivalStats[s] - estimate[s]);
   return { mode, stat: FINALE_STATS[pickIndex(values, skill, rng)] };
@@ -382,6 +500,55 @@ export function resolveFinale(input: {
       summary: `Perfect Drift: you landed ${Math.round(pAcc * 100)}% after ${pPasses} ${
         pPasses === 1 ? "pass" : "passes"
       } (${signed(playerPoints)}), the rival landed ${Math.round(rAcc * 100)}% after ${rPasses} (${signed(rivalPoints)})`,
+    };
+  }
+
+  if (playerChoice.mode === "line_call" && rivalChoice.mode === "line_call") {
+    const p = playerChoice.line;
+    const rl = rivalChoice.line;
+    const playerPoints = p === rl ? LINE_CALL_TIE_POINTS : LINE_BEATS[p] === rl ? lineCallPoints(playerStats) : 0;
+    const rivalPoints = p === rl ? LINE_CALL_TIE_POINTS : LINE_BEATS[rl] === p ? lineCallPoints(rivalStats) : 0;
+    return {
+      mode: "line_call",
+      playerPoints,
+      rivalPoints,
+      playerChoice,
+      rivalChoice,
+      summary: `Line Call: you called ${FINALE_LINE_LABEL[p]}, the rival called ${FINALE_LINE_LABEL[rl]} (${signed(
+        playerPoints
+      )} v ${signed(rivalPoints)})`,
+    };
+  }
+
+  if (playerChoice.mode === "smoke_push" && rivalChoice.mode === "smoke_push") {
+    const score = (c: { pushes: number; spun: boolean }) =>
+      c.spun ? 0 : capPoints(clamp(Math.floor(c.pushes), 0, SMOKE_MAX_PUSHES) * SMOKE_POINTS_PER_PUSH);
+    const playerPoints = score(playerChoice);
+    const rivalPoints = score(rivalChoice);
+    const said = (c: { pushes: number; spun: boolean }) =>
+      c.spun ? `spun on push ${c.pushes}` : `banked after ${c.pushes} ${c.pushes === 1 ? "push" : "pushes"}`;
+    return {
+      mode: "smoke_push",
+      playerPoints,
+      rivalPoints,
+      playerChoice,
+      rivalChoice,
+      summary: `Smoke Push: you ${said(playerChoice)} (${signed(playerPoints)}), the rival ${said(rivalChoice)} (${signed(rivalPoints)})`,
+    };
+  }
+
+  if (playerChoice.mode === "rev_match" && rivalChoice.mode === "rev_match") {
+    const pAcc = clamp(playerChoice.accuracy, 0, 1);
+    const rAcc = clamp(rivalChoice.accuracy, 0, 1);
+    const playerPoints = capPoints(pAcc * revMaxPoints(playerStats));
+    const rivalPoints = capPoints(rAcc * revMaxPoints(rivalStats));
+    return {
+      mode: "rev_match",
+      playerPoints,
+      rivalPoints,
+      playerChoice: { mode: "rev_match", accuracy: pAcc },
+      rivalChoice: { mode: "rev_match", accuracy: rAcc },
+      summary: `Rev Match: you shifted ${Math.round(pAcc * 100)}% (${signed(playerPoints)}), the rival ${Math.round(rAcc * 100)}% (${signed(rivalPoints)})`,
     };
   }
 

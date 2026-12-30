@@ -1473,11 +1473,18 @@ export interface CornerStatStages {
 }
 
 /**
- * What the corner score is made of. Always: score = statScore + tierBonus + crewPts + trackPts + debuffPts
+ * What the corner score is made of. Always: score = statScore + tierBonus + crewPts + trackPts + debuffPts + abilityPts
+ * + boostPts + chemistryPts + stylePts
  * + finalePts + floorAdjust.
  */
 export interface CornerScoreParts {
   abilityPts?: number;
+  /** Points a Boost ability on the previous corner charged into this one. */
+  boostPts?: number;
+  /** Debuff and track losses a Guard ability cancelled (already counted inside `abilityPts`). */
+  blockedPts?: number;
+  /** Points this corner's Boost ability charges into the next corner (not part of this score). */
+  boostOut?: number;
   chemistryPts?: number;
   stylePts?: number;
   /** Points from the corner's formula applied to the final stats. */
@@ -1587,6 +1594,7 @@ function evaluateDriverOnCorner(params: {
   sideLabel: "You" | "Rival";
   crewPool: CrewCardDefinition[];
   effectsTriggered: string[];
+  boostIn?: number;
 }): {
   score: number;
   breakdown: string;
@@ -1705,21 +1713,29 @@ function evaluateDriverOnCorner(params: {
     );
   }
 
-  const { ability, abilityPts, chemistryPts } = abilityScore(
-    myCard, params.cornerIdx, myRawTotal < oppRawTotal, trackPts, shield, crewDef.category
+  // Guard abilities cancel what the debuff and the track take off this corner before scoring any leftover:
+  // the debuff's flat penalty, the stat points its penalties cost on this corner's formula, and any net track loss.
+  const debuffStatLoss = Math.max(0, computeSectorStatScore(sector.id, afterTrack).score - statScore);
+  const loss = -debuffPts + debuffStatLoss + Math.max(0, -trackPts);
+  const { ability, abilityPts, blocked, boostOut, chemistryPts } = abilityScore(
+    myCard, params.cornerIdx, myRawTotal < oppRawTotal, trackPts, shield, crewDef.category, loss,
+    driveSettings(params.style).power
   );
+  const boostPts = Math.max(0, Math.round(params.boostIn ?? 0));
   const stylePts = driveSettings(params.style).pts;
   const bonusText = [
-    abilityPts && ability ? ` + ${abilityPts} ${ability.name}` : "",
+    boostPts ? ` + ${boostPts} Boost` : "",
+    abilityPts && ability ? ` + ${abilityPts} ${ability.name}${blocked ? ` (blocked ${blocked})` : ""}` : "",
     chemistryPts ? ` + ${chemistryPts} Chemistry` : "",
     stylePts ? ` ${stylePts > 0 ? "+" : "-"} ${Math.abs(stylePts)} Style` : "",
   ].join("");
   if (bonusText) effectsTriggered.push(`${sideLabel} ·${bonusText}`);
-  const totalExtra = crewPts + trackPts + debuffPts + abilityPts + chemistryPts + stylePts;
+  if (boostOut && ability) effectsTriggered.push(`⚡ ${sideLabel}: ${ability.name} charges +${boostOut} for the next corner`);
+  const totalExtra = crewPts + trackPts + debuffPts + abilityPts + boostPts + chemistryPts + stylePts;
   const unfloored = statScore + tierBonus + totalExtra;
   const score = Math.max(5, unfloored);
   const scoreParts: CornerScoreParts = {
-    abilityPts, chemistryPts, stylePts,
+    abilityPts, boostPts, blockedPts: blocked, boostOut, chemistryPts, stylePts,
     statScore,
     statFormula: formulaStr,
     tierBonus,
@@ -1763,6 +1779,14 @@ function evaluateDriverOnCorner(params: {
   };
 }
 
+/** The Boost each side carries into the corner after `prev` (nothing before the first corner). */
+export function boostInto(prev?: EvaluatedCornerResult | null) {
+  return {
+    playerBoostIn: prev?.playerScoreParts?.boostOut ?? 0,
+    rivalBoostIn: prev?.rivalScoreParts?.boostOut ?? 0,
+  };
+}
+
 export function evaluateCornerMatchup(params: {
   playerStyle?: DrivingStyle;
   rivalStyle?: DrivingStyle;
@@ -1776,6 +1800,9 @@ export function evaluateCornerMatchup(params: {
   rivalDebuffCard: DebuffCardDefinition;
   trackCard: TrackCardDefinition;
   crewPool?: CrewCardDefinition[];
+  /** Points each side's Boost ability charged on the previous corner (`scoreParts.boostOut` of that result). */
+  playerBoostIn?: number;
+  rivalBoostIn?: number;
 }): EvaluatedCornerResult {
   const {
     cornerIdx,
@@ -1811,6 +1838,7 @@ export function evaluateCornerMatchup(params: {
     sideLabel: "You",
     crewPool,
     effectsTriggered,
+    boostIn: params.playerBoostIn,
   });
 
   const rRes = evaluateDriverOnCorner({
@@ -1825,6 +1853,7 @@ export function evaluateCornerMatchup(params: {
     sideLabel: "Rival",
     crewPool,
     effectsTriggered,
+    boostIn: params.rivalBoostIn,
   });
 
   if (pRes.debuffBreakdown.hasAnyDebuff) {

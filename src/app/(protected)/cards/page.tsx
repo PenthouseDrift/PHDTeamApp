@@ -1,3 +1,5 @@
+import { DriftRush } from "@/tcg/tandem/DriftRush";
+import { SmokeShow } from "@/tcg/tandem/SmokeShow";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -64,6 +66,15 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
 
   const userId = session.user.id;
   const params = await searchParams;
+  const allowRush = session.user.email?.trim().toLowerCase() === "ashleysmth791@gmail.com";
+  if (params.tab === "drift-rush") {
+    if (!allowRush) redirect("/cards?tab=play");
+    return <DriftRush key={userId} userId={userId} cards={await listMyCards()} />;
+  }
+  if (params.tab === "smoke-show") {
+    if (!allowRush) redirect("/cards?tab=play");
+    return <SmokeShow key={userId} userId={userId} cards={await listMyCards()} />;
+  }
   // On the game-only Drift Clash host the page has no track app around it, so the game trims duplicated chrome.
   const requestHeaders = await headers();
   const gameOnly = isDriftClashHost(requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host"));
@@ -172,6 +183,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
       <div className="mx-auto max-w-6xl 2xl:max-w-7xl">
         <TcgApp
           userId={userId}
+          allowRush={allowRush}
           knockoutSlot={session.user.email?.trim().toLowerCase() === "ashleysmth791@gmail.com" ? <PrivateKnockout /> : null}
           isAdmin={session.user.role === "admin"}
           initialTab={initialTab}

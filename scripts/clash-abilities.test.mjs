@@ -27,16 +27,131 @@ test("Rolls follow the copy after a transfer, independent of name, condition and
   assert.equal(carAbility({ ...copies[0], crewCardId: "crew" }), null);
 });
 test("Every ability activates and chemistry applies only with matching crew", () => {
-  const expected = [5, 5, 5, 5, 5, 4, 4, 2];
+  // Power when triggered: Hit scores it, Guard blocks losses with it, Boost charges it for the next corner.
+  const power = [5, 5, 5, 5, 5, 4, 4, 2];
   ABILITIES.forEach((a, i) => {
     const car = copies.find((c) => carAbility(c) === a);
     const result = abilityScore(car, i % 3, true, i === 4 ? -1 : 1, 0.5, a.crew);
-    assert.equal(result.abilityPts, expected[i]);
+    assert.equal(result.power, power[i]);
     assert.equal(result.chemistryPts, 2);
+    if (result.suit === "Boost") {
+      assert.equal(result.abilityPts, 0);
+      assert.equal(result.boostOut, power[i]);
+    } else {
+      assert.equal(result.abilityPts, power[i]);
+      assert.equal(result.boostOut, 0);
+    }
     const off = abilityScore(car, (i + 1) % 3, false, 0, 0, "");
-    assert.equal(off.abilityPts, i === 7 ? 2 : 0);
+    assert.equal(off.abilityPts, i === 7 ? 2 : 0, a.id);
     assert.equal(off.chemistryPts, 0);
   });
+});
+test("Guard blocks two points of loss per protection and scores the rest", () => {
+  const car = copies.find((c) => carAbility(c).id === "guard");
+  const t5 = { ...car, installedAbility: { id: "guard", tier: 5 } };
+  // T5 Countersteer: 8 protection, never worth less than its 8 points.
+  assert.deepEqual(
+    [0, 3, 8, 16, 30].map((loss) => {
+      const r = abilityScore(t5, 0, false, 0, 0.5, "", loss);
+      return [r.blocked, r.abilityPts];
+    }),
+    [
+      [0, 8],
+      [3, 9],
+      [8, 12],
+      [16, 16],
+      [16, 16],
+    ],
+  );
+});
+test("Boost charges the next corner and scores half on the last", () => {
+  const home = copies.find((c) => carAbility(c).id === "home");
+  assert.equal(abilityScore(home, 0, false, 2, 0, "").boostOut, 4);
+  const last = abilityScore(home, 2, false, 2, 0, "");
+  assert.equal(last.boostOut, 0);
+  assert.equal(last.abilityPts, 2);
+  const sw = copies.find((c) => carAbility(c).id === "switch");
+  assert.equal(abilityScore(sw, 1, false, 0, 0, "").boostOut, 5);
+  assert.equal(abilityScore(sw, 0, false, 0, 0, "").boostOut, 0);
+});
+test("A Boost reaches the next corner's score and shows in its parts", () => {
+  const { boostInto } = load("../src/tcg/progression.ts");
+  const sw = copies.find((c) => carAbility(c).id === "switch");
+  const other = copies.find((c) => carAbility(c).id === "launch");
+  const args = {
+    playerCard: sw,
+    rivalCard: sw,
+    playerCrewCard: null,
+    rivalCrewCard: null,
+    playerDebuffCard: DEBUFF_CARD_SET[0],
+    rivalDebuffCard: DEBUFF_CARD_SET[0],
+    trackCard: UK_TRACK_CARD_SET[0],
+  };
+  const second = evaluateCornerMatchup({ ...args, cornerIdx: 1 });
+  assert.equal(second.playerScoreParts.boostOut, 5);
+  assert.equal(second.playerScoreParts.abilityPts, 0);
+  const third = { ...args, cornerIdx: 2, playerCard: other, rivalCard: other };
+  const plain = evaluateCornerMatchup(third);
+  const charged = evaluateCornerMatchup({ ...third, playerBoostIn: boostInto(second).playerBoostIn });
+  assert.equal(charged.playerScoreParts.boostPts, 5);
+  assert.equal(charged.playerScore - plain.playerScore, 5);
+  assert.equal(charged.rivalScore, plain.rivalScore);
+  // The rival's abilities follow the same rules.
+  const rival = evaluateCornerMatchup({ ...third, rivalBoostIn: boostInto(second).rivalBoostIn });
+  assert.equal(second.rivalScoreParts.boostOut, 5);
+  assert.equal(rival.rivalScoreParts.boostPts, 5);
+  assert.equal(rival.rivalScore - plain.rivalScore, 5);
+  assert.equal(rival.playerScore, plain.playerScore);
+});
+test("Stances feed the car's own ability and only pay off when it fires", () => {
+  const { stanceFor, abilityCanFire } = load("../src/tcg/car-abilities.ts");
+  const launch = copies.find((c) => carAbility(c).id === "launch");
+  const args = {
+    playerCard: launch,
+    rivalCard: launch,
+    playerCrewCard: null,
+    rivalCrewCard: null,
+    playerDebuffCard: DEBUFF_CARD_SET[0],
+    rivalDebuffCard: DEBUFF_CARD_SET[0],
+    trackCard: UK_TRACK_CARD_SET[0],
+  };
+  for (const [style, extra] of [["balanced", 0], ["aggressive", 3], ["maximum", 6]]) {
+    const fires = evaluateCornerMatchup({ ...args, cornerIdx: 0, playerStyle: style });
+    assert.equal(fires.playerScoreParts.abilityPts, 5 + extra, style);
+    const idle = evaluateCornerMatchup({ ...args, cornerIdx: 1, playerStyle: style });
+    assert.equal(idle.playerScoreParts.abilityPts, 0, style);
+  }
+  assert.equal(abilityCanFire(launch, 0, 0).can, "yes");
+  assert.equal(abilityCanFire(launch, 1, 0).can, "no");
+  assert.equal(stanceFor(launch, "aggressive").label, "Attack");
+  const guard = copies.find((c) => carAbility(c).id === "guard");
+  const sw = copies.find((c) => carAbility(c).id === "switch");
+  assert.equal(stanceFor(guard, "maximum").label, "Fortress");
+  assert.equal(stanceFor(sw, "aggressive").label, "Charge");
+  assert.equal(abilityCanFire(guard, 0, 0).can, "maybe");
+  // Protect's shield is what Countersteer needs to fire.
+  const g = { ...args, playerCard: guard, rivalCard: guard, cornerIdx: 0 };
+  assert.equal(evaluateCornerMatchup(g).playerScoreParts.abilityPts, 0);
+  assert.ok(evaluateCornerMatchup({ ...g, playerStyle: "conservative" }).playerScoreParts.abilityPts >= 4);
+  // A charged stance makes a bigger Boost.
+  const charge = evaluateCornerMatchup({ ...args, playerCard: sw, rivalCard: sw, cornerIdx: 1, playerStyle: "maximum" });
+  assert.equal(charge.playerScoreParts.boostOut, 11);
+});
+test("The rival AI arranges its cars with its Boost in mind", () => {
+  const { arrangeRival } = load("../src/tcg/rival-ai.ts");
+  const { CLASH_SECTORS } = load("../src/tcg/progression.ts");
+  const sw = copies.find((c) => carAbility(c).id === "switch");
+  const last = copies.find((c) => carAbility(c).id === "closer");
+  const first = copies.find((c) => carAbility(c).id === "launch");
+  const crew = CREW_CARD_SET.slice(0, 3).map((d, i) => ({ ...crewDefinitionToCardData(d), id: "crew" + i }));
+  const ctx = {
+    sectors: [CLASH_SECTORS[0], CLASH_SECTORS[1], CLASH_SECTORS[2]],
+    track: UK_TRACK_CARD_SET[0],
+    rivalDebuffs: [],
+    crewDefs: CREW_CARD_SET,
+  };
+  const plan = arrangeRival({ cars: [last, sw, first], crew, ctx, playerCars: [first, first, first], skill: 1, rng: () => 0 });
+  assert.deepEqual(plan.cars.map((c) => carAbility(c).id), ["launch", "switch", "closer"]);
 });
 test("End-to-end corner totals, symmetry and wear", () => {
   const car = copies.find((c) => carAbility(c).id === "launch");
@@ -65,6 +180,7 @@ test("End-to-end corner totals, symmetry and wear", () => {
         p.crewPts +
         p.chemistryPts +
         p.abilityPts +
+        p.boostPts +
         p.stylePts +
         p.trackPts +
         p.debuffPts +
@@ -84,9 +200,68 @@ test("Automatic spare selection keeps each variant and protects pins and career 
   assert.equal(spares.has(owned[1].id), false);
   assert.equal(new Set(owned.filter((c) => !spares.has(c.id)).map((c) => carAbility(c).id)).size, 8);
 });
-test("One finale per type, reproducible AI results", () => {
-  for (let i = 0; i < 100; i++) assert.equal(new Set(shuffleFinales(random)).size, 3);
+test("Finales are drawn from the whole pool, never twice in a row, with reproducible AI results", () => {
+  const { FINALE_MODES } = load("../src/tcg/finale.ts");
+  const seen = new Set();
+  const lastCorner = new Set();
+  for (let i = 0; i < 400; i++) {
+    const draw = shuffleFinales(random);
+    assert.equal(draw.length, 3);
+    for (let k = 1; k < 3; k++) assert.notEqual(draw[k], draw[k - 1]);
+    draw.forEach((m) => seen.add(m));
+    lastCorner.add(draw[2]);
+  }
+  assert.equal(seen.size, FINALE_MODES.length);
+  assert.equal(lastCorner.size, FINALE_MODES.length);
   assert.equal(winRate(DEFAULT_SIM, 100, 10), winRate(DEFAULT_SIM, 100, 10));
+});
+test("New finale games score by their rules and stay within the cap", () => {
+  const F = load("../src/tcg/finale.ts");
+  const strong = { drift: 40, accel: 50, grip: 50, steer: 50 };
+  const weak = { drift: 5, accel: 0, grip: 0, steer: 0 };
+  const call = (p, r) =>
+    F.resolveFinale({
+      playerStats: strong,
+      rivalStats: weak,
+      playerChoice: { mode: "line_call", line: p },
+      rivalChoice: { mode: "line_call", line: r },
+    });
+  assert.deepEqual([call("inside", "switch").playerPoints, call("inside", "switch").rivalPoints], [14, 0]);
+  assert.deepEqual([call("inside", "outside").playerPoints, call("inside", "outside").rivalPoints], [0, 8]);
+  assert.deepEqual([call("switch", "switch").playerPoints, call("switch", "switch").rivalPoints], [4, 4]);
+  const smoke = F.resolveFinale({
+    playerStats: strong,
+    rivalStats: weak,
+    playerChoice: { mode: "smoke_push", pushes: 4, spun: false },
+    rivalChoice: { mode: "smoke_push", pushes: 5, spun: true },
+  });
+  assert.deepEqual([smoke.playerPoints, smoke.rivalPoints], [12, 0]);
+  assert.ok(F.smokeRisk(1, strong) < F.smokeRisk(1, weak));
+  for (let n = 2; n <= F.SMOKE_MAX_PUSHES; n++) assert.ok(F.smokeRisk(n, weak) > F.smokeRisk(n - 1, weak));
+  const rev = F.resolveFinale({
+    playerStats: strong,
+    rivalStats: weak,
+    playerChoice: { mode: "rev_match", accuracy: 1 },
+    rivalChoice: { mode: "rev_match", accuracy: 1 },
+  });
+  assert.deepEqual([rev.playerPoints, rev.rivalPoints], [12, 5]);
+  assert.equal(F.revAccuracy(0.7, 0.7, 0.05), 1);
+  assert.equal(F.revAccuracy(1, 0.9, 0.12), 0);
+  assert.ok(F.revZoneHalf(strong) > F.revZoneHalf(weak));
+  // The rival can play every game, and every result stays inside the finale cap.
+  const rng = mulberry32(3);
+  for (const mode of F.FINALE_MODES)
+    for (let i = 0; i < 50; i++) {
+      const weights = F.rollAllocationWeights(rng);
+      const out = F.resolveFinale({
+        playerStats: strong,
+        rivalStats: weak,
+        playerChoice: F.simulatedPlayerChoice(mode, strong, i % 2 === 0, weights, rng),
+        rivalChoice: F.chooseRivalFinale({ mode, rivalStats: weak, playerStats: strong, skill: i / 50, weights, rng }),
+      });
+      assert.equal(out.mode, mode);
+      assert.ok(Math.abs(out.playerPoints) <= F.FINALE_POINT_CAP && Math.abs(out.rivalPoints) <= F.FINALE_POINT_CAP);
+    }
 });
 test("Finish unlocks require a matching second copy or career milestone", () => {
   const { canFinish } = load("../src/tcg/card-finish.ts");
@@ -214,9 +389,48 @@ test("all eight abilities scale their actual Knockout effect and triggered Quick
       assert.equal(after.suit, abilitySuit(ability.id));
       const field = { Hit: "damage", Guard: "block", Boost: "charge" }[after.suit];
       assert.equal(after[field] - before[field], 2 * (tier - 1));
-      assert.equal(score(changed).abilityPts, score(base).abilityPts + tier - 1);
+      assert.equal(score(changed).power, score(base).power + tier - 1);
       assert.equal(score(changed).chemistryPts, 2);
       assert.deepEqual(after.car.stats, before.car.stats);
     }
   }
+});
+test("Attack and defend games are drawn at random each corner and never repeat back to back", () => {
+  const D = load("../src/tcg/debuff-impact.ts");
+  const rng = mulberry32(21);
+  const attacks = new Set();
+  const defends = new Set();
+  let prev = null;
+  for (let i = 0; i < 300; i++) {
+    const g = D.drawImpactGames(rng, prev);
+    assert.ok(D.ATTACK_GAMES.includes(g.attack) && D.DEFEND_GAMES.includes(g.defend));
+    if (prev) {
+      assert.notEqual(g.attack, prev.attack);
+      assert.notEqual(g.defend, prev.defend);
+    }
+    attacks.add(g.attack);
+    defends.add(g.defend);
+    prev = i % 3 === 2 ? null : g;
+  }
+  assert.equal(attacks.size, D.ATTACK_GAMES.length);
+  assert.equal(defends.size, D.DEFEND_GAMES.length);
+});
+test("Every new attack and defend game turns play into a 0 to 1 accuracy", () => {
+  const D = load("../src/tcg/debuff-impact.ts");
+  assert.equal(D.pitBoardAccuracy(["←", "↑", "→"], ["←", "↑", "→"]), 1);
+  assert.equal(D.pitBoardAccuracy(["←", "↑", "→", "↓"], ["←", "→", "→", "←"]), 0.5);
+  assert.equal(D.hitShare(3, 5), 0.6);
+  assert.equal(D.hitShare(9, 5), 1);
+  assert.equal(D.slideScore(true, 150, 800), 1);
+  assert.equal(D.slideScore(false, 150, 800), 0);
+  assert.equal(D.slideScore(true, 900, 800), 0);
+  assert.ok(D.slideScore(true, 500, 800) > 0 && D.slideScore(true, 500, 800) < 1);
+  // Rarer debuffs make every game harder.
+  assert.ok(D.targetWindowMs("legend") < D.targetWindowMs("bronze"));
+  assert.ok(D.pitBoardLength("legend") > D.pitBoardLength("bronze"));
+  assert.ok(D.dodgeFallSeconds("legend") < D.dodgeFallSeconds("bronze"));
+  assert.ok(D.slideWindowMs("legend") < D.slideWindowMs("bronze"));
+  // The accuracy feeds the same landing maths whichever game was drawn.
+  const card = D.toClashDebuff(DEBUFF_CARD_SET[0]);
+  assert.deepEqual(D.applyDebuffImpact(card, 0.6, 0.4), D.applyDebuffImpact(card, D.hitShare(3, 5), D.hitShare(2, 5)));
 });

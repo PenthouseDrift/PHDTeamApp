@@ -161,6 +161,7 @@ const TABS: Array<{
 
 export function TcgApp({
   userId,
+  allowRush,
   knockoutSlot,
   isAdmin = false,
   initialTab = "home",
@@ -193,6 +194,7 @@ export function TcgApp({
   initialGarageCars = [],
 }: {
   userId: string;
+  allowRush?: boolean;
   knockoutSlot?: ReactNode;
   isAdmin?: boolean;
   initialTab?: TcgTab;
@@ -628,6 +630,18 @@ export function TcgApp({
         </button>
       )}
 
+      {view === "play" && allowRush && (
+        <a href="/cards?tab=drift-rush" className="mb-3 flex items-center justify-between rounded-2xl border border-orange-400 bg-zinc-950 p-4 text-white">
+          <span><strong className="block text-xl font-black italic text-orange-400">DRIFT RUSH</strong>Three corners · Bank or link</span>
+          <span className="text-xs font-bold uppercase">Private test →</span>
+        </a>
+      )}
+      {view === "play" && allowRush && (
+        <a href="/cards?tab=smoke-show" className="mb-3 flex items-center justify-between rounded-2xl border border-red-400 bg-zinc-950 p-4 text-white">
+          <span><strong className="block text-xl font-black italic text-red-400">SMOKE SHOW</strong>Push your luck · Bank before you spin</span>
+          <span className="text-xs font-bold uppercase">Private test →</span>
+        </a>
+      )}
       {/* The Play page: every game mode in one place. */}
       {view === "play" && (
         <PlayHub

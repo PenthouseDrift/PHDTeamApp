@@ -4,7 +4,9 @@ import {
   chassis,
   chassisState,
   frontWheels,
-  shockSoftness,
+  benchWheels,
+  rearAlignment,
+  type Corners,
   shockMount,
   shockRatio,
   squat,
@@ -28,6 +30,48 @@ import {
 } from "./shared";
 
 type Lesson = { a: Alignment; set: SetValue };
+
+/** Draw above the opaque tyre. Pointer events stay on the draggable part. */
+function Centre({
+  x,
+  y,
+  top,
+  bottom = top,
+  angle = 0,
+  reference = 0,
+  colour = "#57eee0",
+}: {
+  x: number;
+  y: number;
+  top: number;
+  bottom?: number;
+  angle?: number;
+  reference?: number;
+  colour?: string;
+}) {
+  return (
+    <g
+      pointerEvents="none"
+      aria-hidden="true"
+      transform={`translate(${x} ${y})`}
+      strokeLinecap="round"
+    >
+      <path
+        d={`M0 ${-top} V${bottom}`}
+        transform={`rotate(${angle})`}
+        stroke={colour}
+        strokeWidth={4}
+      />
+      <path
+        d={`M0 ${-top} V${bottom}`}
+        transform={`rotate(${reference})`}
+        stroke="#fff"
+        strokeDasharray="0.2 5.5"
+        strokeWidth={2.8}
+      />
+    </g>
+  );
+}
 
 // ─── Steering & Ackermann ──────────────────────────────────────────────────
 
@@ -316,7 +360,6 @@ export function ToeLesson({
             color = front ? "#f59e0b" : "#0ea5e9";
           return (
             <g key={side}>
-              <path d={`M${x} 12V218`} stroke="#94a3b8" strokeDasharray="4 4" />
               <g
                 transform={`rotate(${angle} ${x} 161)`}
                 className={handle}
@@ -349,6 +392,17 @@ export function ToeLesson({
                 />
                 <circle cx={x} cy="128" r="9" fill={color} />
               </g>
+              <Centre
+                x={x}
+                y={161}
+                top={Math.min(
+                  145,
+                  78 / Math.max(0.01, Math.abs(Math.sin(rad(angle)))),
+                )}
+                bottom={56}
+                angle={angle}
+                colour={color}
+              />
               <text
                 x={x}
                 y="236"
@@ -374,25 +428,146 @@ export function ToeLesson({
   );
 }
 
+export function WheelEffects({
+  base,
+  loaded,
+  comparison = false,
+}: {
+  base: Corners;
+  loaded: Corners;
+  comparison?: boolean;
+}) {
+  const signed = (v: number) =>
+    Math.abs(v) < 0.005 ? "0" : (v > 0 ? "+" : "") + v.toFixed(2);
+  return (
+    <div className="grid gap-2">
+      <strong>
+        {comparison ? "Wheel changes under load" : "What happens at the wheels"}
+      </strong>
+      <svg
+        viewBox="0 0 320 228"
+        role="img"
+        aria-label="Front and rear wheel travel, toe seen from above and camber seen from behind"
+        style={{
+          width: "100%",
+          borderRadius: 10,
+          background: "#101720",
+          fontSize: 11,
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {["Wheel", "Travel · mm", "Toe · °", "Camber · °"].map((v, i) => (
+          <text
+            key={v}
+            x={[9, 100, 185, 270][i]}
+            y={16}
+            fill="#becde0"
+            textAnchor={i ? "middle" : "start"}
+          >
+            {v}
+          </text>
+        ))}
+        {(["fl", "fr", "rl", "rr"] as const).map((k, i) => {
+          const b = base[k],
+            c = loaded[k],
+            side = i % 2 ? -1 : 1;
+          return (
+            <g key={k} transform={`translate(0 ${48 + i * 50})`}>
+              <path d="M8 -25H312" stroke="#293747" />
+              <text x={9} y={4} fill="#fff">
+                {["Front L", "Front R", "Rear L", "Rear R"][i]}
+              </text>
+              {(["compression", "toe", "camber"] as const).map((m, j) => {
+                const transform = (v: number) =>
+                  j === 0
+                    ? `translate(0 ${-v * 1.5})`
+                    : `rotate(${side * v * (j === 1 ? 1 : -1)})`;
+                const colour = ["#ffbc55", "#5ae9d8", "#e2a6ff"][j];
+                return (
+                  <g key={m} transform={`translate(${73 + j * 85} 0)`}>
+                    <rect
+                      x="-5"
+                      y={j ? -12 : -6}
+                      width="10"
+                      height={j ? 24 : 12}
+                      rx="3"
+                      fill={colour}
+                      transform={transform(c[m])}
+                    />
+                    <rect
+                      x="-6"
+                      y={j ? -13 : -7}
+                      width="12"
+                      height={j ? 26 : 14}
+                      rx="3"
+                      fill="none"
+                      stroke="white"
+                      strokeDasharray="3 2"
+                      transform={transform(b[m])}
+                    />
+                    <g pointerEvents="none" strokeLinecap="round">
+                      <path
+                        d={j ? "M0 -22V22" : "M-12 0H12"}
+                        transform={transform(c[m])}
+                        stroke={colour}
+                        strokeWidth={4}
+                      />
+                      <path
+                        d={j ? "M0 -22V22" : "M-12 0H12"}
+                        transform={transform(c[m])}
+                        stroke="#101720"
+                        strokeWidth={2.4}
+                      />
+                      <path
+                        d={j ? "M0 -22V22" : "M-12 0H12"}
+                        transform={transform(b[m])}
+                        stroke="white"
+                        strokeWidth={2.2}
+                        strokeDasharray=".1 4"
+                      />
+                    </g>
+                    <text x="16" y="4" fill={colour}>
+                      {signed(c[m])}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+      <p className={hint}>
+        White dotted centres and outlines show{" "}
+        {comparison
+          ? "your original setup at the same load. Colours show the trial."
+          : "the unloaded wheels. Colours show the loaded wheels."}{" "}
+        Positive travel means compression, negative means droop. Positive toe
+        points in. Negative camber tips the tyre top inward.
+      </p>
+    </div>
+  );
+}
+
 export function ShockLesson({ a, set }: Lesson) {
   const [play, animate] = useState(false),
     [load, adjust] = useState(0.6),
     drag = useDrag(),
     t = useClock(play);
   const force = play ? (1 - Math.cos(t * 2)) / 2 : load;
+  const loaded = benchWheels(a, force);
   return (
     <>
       <Toggle on={play} set={animate}>
         {play ? "Pause" : "▶ Cycle load"}
       </Toggle>
       <svg
-        viewBox="0 0 400 235"
+        viewBox="0 0 400 253"
         className={svgBox}
         {...drag.bind}
         role="img"
         aria-label="Compare front and rear spring angles under equal load"
       >
-        <Grid w={400} h={235} />
+        <Grid w={400} h={253} />
         {(["frontShockAngle", "rearShockAngle"] as const).map((key, i) => {
           const lowerKey = i ? "rearShockLower" : "frontShockLower",
             lower = a[lowerKey],
@@ -405,7 +580,7 @@ export function ShockLesson({ a, set }: Lesson) {
             cx = origin + arm * geom.fraction,
             top = origin + (geom.top - pivot) * scale,
             rise = geom.height * scale,
-            dy = Math.min(56, force * shockSoftness(angle, lower) * 12),
+            dy = (i ? loaded.rr : loaded.fr).compression * 4,
             colour = "#f59e0b";
           const y = 170 - rise + dy,
             len = Math.hypot(cx - top, 170 - y);
@@ -426,12 +601,22 @@ export function ShockLesson({ a, set }: Lesson) {
                 strokeWidth="7"
               />
               <rect
+                transform={`rotate(${(i ? loaded.rr : loaded.fr).camber} ${origin + arm + 23} 167)`}
                 x={origin + arm + 10}
                 y="131"
                 width="26"
                 height="72"
                 rx="5"
                 className={tyre}
+              />
+              <Centre
+                x={origin + arm + 23}
+                y={167}
+                top={74}
+                bottom={58}
+                angle={(i ? loaded.rr : loaded.fr).camber}
+                reference={i ? a.rearCamber : a.frontCamber}
+                colour="#e6a3ff"
               />
               <path
                 d={`M${cx} 52V170`}
@@ -484,7 +669,7 @@ export function ShockLesson({ a, set }: Lesson) {
               />
               <text
                 x={origin + 50}
-                y="222"
+                y="243"
                 className="fill-zinc-600 dark:fill-zinc-300 text-xs font-bold"
                 textAnchor="middle"
               >
@@ -506,11 +691,14 @@ export function ShockLesson({ a, set }: Lesson) {
           }}
         />
       </label>
+      <WheelEffects base={benchWheels(a, 0)} loaded={loaded} />
       <p className={hint}>
-        Drag the blue lower eyes along the arms or move the upper eyes on the
-        towers. Wheel rate is shown as a percentage of spring rate. With equal
-        springs and leverage, leaning a shock reduces its effective vertical
-        rate. Compare travel under the same force. Motion is enlarged.
+        A softer wheel rate allows more compression. Gains and rear link
+        positions determine how the wheels lean and steer. Drag the blue lower
+        eyes along the arms or move the upper eyes on the towers. Wheel rate is
+        shown as a percentage of spring rate. With equal springs and leverage,
+        leaning a shock reduces its effective vertical rate. Compare travel
+        under the same force. Motion is enlarged.
       </p>
     </>
   );
@@ -550,7 +738,7 @@ export function CamberLesson({
           ? lock
             ? "At full lock, caster leans the outside (right) wheel further in and the inside wheel upright. The dashed outline is the static setting."
             : "Turn on full lock to see the camber that caster adds when the wheels turn."
-          : "The rear wheels don't steer, so camber only changes as the suspension moves (see Active camber & toe)."}
+          : "Rear camber changes with suspension travel. See Rear upper arm & toe link for passive steering."}
       </p>
     </>
   );
@@ -603,14 +791,6 @@ function CamberView({
       />
       {sides.map(({ name, x, lean, value }) => (
         <g key={name}>
-          <line
-            x1={x}
-            y1={ground - h - 18}
-            x2={x}
-            y2={ground}
-            className="stroke-zinc-400 dark:stroke-zinc-700"
-            strokeDasharray="3 4"
-          />
           <path
             d={`M${x + lean * -40} 81H${x}`}
             className="stroke-zinc-500"
@@ -653,6 +833,14 @@ function CamberView({
             />
             <circle cx={x} cy={ground - h} r="7" className="fill-amber-500" />
           </g>
+          <Centre
+            x={x}
+            y={ground}
+            top={h + 12}
+            bottom={0}
+            angle={lean * value}
+            colour="#e6a3ff"
+          />
           <text
             x={x}
             y={ground + 26}
@@ -711,20 +899,20 @@ export function CasterLesson({ a, set }: Lesson) {
         <circle cx={hubX} cy={hubY} r={r} className={tyre} strokeWidth="2" />
         <circle cx={hubX} cy={hubY} r="18" className="fill-zinc-500" />
         <line
-          x1={hubX}
-          y1={hubY - r - 14}
-          x2={hubX}
-          y2={ground}
-          className="stroke-zinc-400 dark:stroke-zinc-600"
-          strokeDasharray="3 4"
-        />
-        <line
           x1={top.x}
           y1={top.y}
           x2={hit}
           y2={ground}
           className="stroke-amber-500"
           strokeWidth="3"
+        />
+        <path
+          d={`M${hubX} ${hubY - r - 14}V${ground}`}
+          stroke="white"
+          strokeWidth="2.3"
+          strokeDasharray=".2 5"
+          strokeLinecap="round"
+          pointerEvents="none"
         />
         {caster > 0.5 && (
           <>
@@ -786,6 +974,199 @@ export function CasterLesson({ a, set }: Lesson) {
 
 // ─── Squat & shocks ───────────────────────────────────────────────────────
 
+function RearUnderLoad({
+  a,
+  set,
+  travel,
+}: {
+  a: Alignment;
+  set: SetValue;
+  travel: number;
+}) {
+  const drag = useDrag();
+  const live = rearAlignment(a, travel);
+  const [big, magnify] = useState(true);
+  const factor = big ? 4 : 1;
+  const lean = a.rearCamber + (live.camber - a.rearCamber) * factor;
+  const yaw = a.rearToe + (live.toe - a.rearToe) * factor;
+  const drop = travel * 2;
+  const num = (v: number) => v.toFixed(2) + "°";
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <strong>Rear under load</strong>
+        <Toggle on={big} set={magnify}>
+          Change ×4
+        </Toggle>
+      </div>
+      <svg
+        viewBox="0 0 400 246"
+        {...drag.bind}
+        className={svgBox}
+        role="img"
+        aria-label={`Rear camber ${num(live.camber)}, toe ${num(live.toe)} per wheel`}
+      >
+        <Grid w={400} h={246} />
+        <text
+          x={200}
+          y={20}
+          textAnchor="middle"
+          fontSize={13}
+          fontWeight="bold"
+        >
+          CAMBER · {num(a.rearCamber)} → {num(live.camber)}
+        </text>
+        <path d="M14 141H386" stroke="#52637a" strokeWidth={2} />
+        <g transform={`translate(0 ${drop})`}>
+          <rect x={138} y={66} width={124} height={46} rx={8} fill="#34465a" />
+          <rect x={118} y={106} width={164} height={9} rx={3} fill="#8393a8" />
+          <text
+            x={200}
+            y={94}
+            textAnchor="middle"
+            fontSize={15}
+            fontWeight="bold"
+          >
+            {travel.toFixed(1)} mm
+          </text>
+        </g>
+        {([-1, 1] as const).map((side) => {
+          const x = 200 + side * 148;
+          const upper = 200 + side * (51 + a.rearUpperOffset * 2);
+          const innerY = 58 + drop - a.rearUpperHeight * 2;
+          const toeY = 82 + drop - a.rearToeHeight * 2;
+          const target = x - side * 23;
+          const knob = (
+            key: "rearUpperHeight" | "rearToeHeight",
+            px: number,
+            py: number,
+            col: string,
+          ) => (
+            <circle
+              cx={px}
+              cy={py}
+              r={9}
+              fill={col}
+              stroke="#101720"
+              strokeWidth={2}
+              className={handle}
+              onPointerDown={(e) =>
+                drag.start(
+                  e,
+                  (from) => (pt) => set(key, a[key] + (from.y - pt.y) / 2),
+                )
+              }
+            />
+          );
+          return (
+            <g key={side}>
+              <path
+                d={`M${200 + side * 66} ${110 + drop} L${target} 111`}
+                stroke="#a0afc2"
+                strokeWidth={7}
+              />
+              <path
+                d={`M${upper} ${innerY} L${target + side * 52 * Math.sin(rad(lean))} 59 L${target} 111`}
+                stroke="#e6a3ff"
+                strokeWidth={4}
+                fill="none"
+              />
+              <path
+                d={`M${200 + side * 72} ${toeY} L${target + side * a.rearToePickup * 2 * Math.sin(rad(lean))} ${111 - a.rearToePickup * 2}`}
+                stroke="#57eee0"
+                strokeWidth={3}
+              />
+              <rect
+                x={x - 17}
+                y={40}
+                width={34}
+                height={100}
+                rx={8}
+                className={tyre}
+                transform={`rotate(${side * lean} ${x} 140)`}
+              />
+              <Centre
+                x={x}
+                y={140}
+                top={110}
+                bottom={2}
+                angle={side * lean}
+                reference={side * a.rearCamber}
+                colour="#e6a3ff"
+              />
+              {knob("rearUpperHeight", upper, innerY, "#e6a3ff")}
+              {knob("rearToeHeight", 200 + side * 72, toeY, "#57eee0")}
+              <rect
+                x={x - 14}
+                y={164}
+                width={28}
+                height={67}
+                rx={6}
+                transform={`rotate(${-side * yaw} ${x} 197)`}
+                className={tyre}
+              />
+              <Centre
+                x={x}
+                y={197}
+                top={41}
+                angle={-side * yaw}
+                reference={-side * a.rearToe}
+              />
+            </g>
+          );
+        })}
+        <text x={200} y={176} textAnchor="middle" fontSize={12}>
+          ↑ FRONT · TOP VIEW
+        </text>
+        <text
+          x={200}
+          y={201}
+          textAnchor="middle"
+          fontSize={14}
+          fontWeight="bold"
+        >
+          TOE PER WHEEL
+        </text>
+        <text x={200} y={222} textAnchor="middle" fontSize={15}>
+          {num(a.rearToe)} → {num(live.toe)}
+        </text>
+      </svg>
+      <p className={hint}>
+        White dots show ride height. Drag the violet upper arm or mint toe link
+        up and down. {big ? "Only the angle change is enlarged. " : ""}Readings
+        are actual model angles.
+      </p>
+    </>
+  );
+}
+
+export function RearLinkLesson({ a, set }: Lesson) {
+  const [travel, move] = useState(5);
+  return (
+    <>
+      <RearUnderLoad a={a} set={set} travel={travel} />
+      <label>
+        Travel · {travel} mm
+        <input
+          type="range"
+          min={-6}
+          max={8}
+          step={0.5}
+          value={travel}
+          onChange={(e) => move(+e.target.value)}
+        />
+      </label>
+      <p className={hint}>
+        Positive travel compresses the suspension. Raising the inner upper mount
+        changes camber gain. As the upright leans, the toe pickup also moves
+        sideways. Its height and the toe link angle determine how much the wheel
+        steers. This example assumes a trailing pickup and re-set static
+        alignment. Keep the offsets at zero and the pickup at 14 mm to use
+        measured gains alone.
+      </p>
+    </>
+  );
+}
 export function SquatLesson({ a, set }: Lesson) {
   const [manual, setManual] = useState(0.8);
   const [play, setPlay] = useState(false);
@@ -873,6 +1254,14 @@ export function SquatLesson({ a, set }: Lesson) {
           <g key={x}>
             <circle cx={x} cy={hubY} r={r} className={tyre} strokeWidth="2" />
             <circle cx={x} cy={hubY} r="12" className="fill-zinc-500" />
+            <path
+              d={`M${x} ${hubY - r}V${ground}`}
+              stroke="white"
+              strokeWidth="2"
+              strokeDasharray=".2 5"
+              strokeLinecap="round"
+              pointerEvents="none"
+            />
           </g>
         ))}
         {/* Rear arm from its pivot to the hub, and the pivot pin's angle */}
@@ -981,6 +1370,7 @@ export function SquatLesson({ a, set }: Lesson) {
           className="mt-1 w-full accent-amber-500"
         />
       </label>
+      <RearUnderLoad a={a} set={set} travel={state.corners.rl.compression} />
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
         <Stat label="Rear squat" value={(rearDrop / ex).toFixed(1) + " mm"} />
         <Stat label="Nose lift" value={(-frontDrop / ex).toFixed(1) + " mm"} />
@@ -997,6 +1387,15 @@ export function SquatLesson({ a, set }: Lesson) {
           }
         />
       </dl>
+      <WheelEffects
+        base={chassisState(a, still).corners}
+        loaded={state.corners}
+      />
+      <p className={hint}>
+        Anti-squat reduces rear compression under throttle. Pro-squat increases
+        it. With positive rear toe gain and negative camber gain, more squat
+        points the rear tyres further inward and leans their tops in.
+      </p>
       <p className={hint}>
         Drag the amber pin to angle the rear arm pivots. Adjust the blue shock
         sideways in Shock angles. The green arrow shows drive force. The amber
@@ -1021,12 +1420,14 @@ export function ActiveLesson({
   const travel = play ? 1 + Math.sin(t * 2) * 7 : manual;
   const drag = useDrag();
   const gainKey = axle === "front" ? "frontCamberGain" : "rearCamberGain";
-  const camber =
-    (axle === "front" ? a.frontCamber : a.rearCamber) +
-    (a[gainKey] * travel) / 5;
   const toeKey = axle === "front" ? "frontToeGain" : "rearToeGain";
-  const toe =
-    (axle === "front" ? a.frontToe : a.rearToe) + (a[toeKey] * travel) / 5;
+  const { camber, toe } =
+    axle === "rear"
+      ? rearAlignment(a, travel)
+      : {
+          camber: a.frontCamber + (a.frontCamberGain * travel) / 5,
+          toe: a.frontToe + (a.frontToeGain * travel) / 5,
+        };
   // Front view of the car's left corner: chassis on the left, wheel on the right.
   const ground = 205,
     wx = 285,
@@ -1154,6 +1555,15 @@ export function ActiveLesson({
             strokeWidth="2"
           />
         </g>
+        <Centre
+          x={wx}
+          y={ground}
+          top={h + 9}
+          bottom={0}
+          angle={lean}
+          reference={axle === "front" ? a.frontCamber : a.rearCamber}
+          colour="#e6a3ff"
+        />
         <text
           x={wx}
           y={ground + 24}
@@ -1192,14 +1602,6 @@ export function ActiveLesson({
           >
             TOP · TOE
           </text>
-          <line
-            x1="356"
-            y1="50"
-            x2="356"
-            y2="114"
-            className="stroke-zinc-400"
-            strokeDasharray="3 3"
-          />
           {/* Left wheel seen from above: toe-in turns its front to the right */}
           <g
             transform={`rotate(${toeAngle} 356 84)`}
@@ -1229,6 +1631,13 @@ export function ActiveLesson({
               strokeWidth="3"
             />
           </g>
+          <Centre
+            x={356}
+            y={84}
+            top={32}
+            angle={toeAngle}
+            reference={4 * (axle === "front" ? a.frontToe : a.rearToe)}
+          />
           <text
             x="356"
             y="134"
@@ -1347,28 +1756,32 @@ function Wheel({
   onPointerDown: (e: React.PointerEvent) => void;
 }) {
   return (
-    <g
-      transform={`rotate(${angle} ${x} ${y})`}
-      className={handle}
-      onPointerDown={onPointerDown}
-    >
-      <rect
-        x={x - 13}
-        y={y - 32}
-        width="26"
-        height="64"
-        rx="6"
-        className={tyre}
-        strokeWidth="2"
-      />
-      <line
-        x1={x}
-        y1={y - 40}
-        x2={x}
-        y2={y - 30}
-        className={mark}
-        strokeWidth="3"
-      />
-    </g>
+    <>
+      {" "}
+      <g
+        transform={`rotate(${angle} ${x} ${y})`}
+        className={handle}
+        onPointerDown={onPointerDown}
+      >
+        <rect
+          x={x - 13}
+          y={y - 32}
+          width="26"
+          height="64"
+          rx="6"
+          className={tyre}
+          strokeWidth="2"
+        />
+        <line
+          x1={x}
+          y1={y - 40}
+          x2={x}
+          y2={y - 30}
+          className={mark}
+          strokeWidth="3"
+        />
+      </g>
+      <Centre x={x} y={y} top={39} angle={angle} colour="#ffbd47" />
+    </>
   );
 }

@@ -11,6 +11,7 @@ export type Guides = { toe: boolean; camber: boolean; ackermann: boolean };
 export type EditOptions = {
   focus: Key;
   guides: Guides;
+  reference?: ChassisState;
   exaggerate: boolean;
   locked: boolean;
   edit: (key: Key, value?: number) => void;
@@ -19,6 +20,9 @@ type Part = {
   front: boolean;
   side: number;
   wheel: T.Group;
+  upperJoint: T.Vector3;
+  toeJoint: T.Vector3;
+  pickup: T.Vector3;
   eye: T.Mesh;
   foot: T.Mesh;
   coil: T.Mesh;
@@ -52,23 +56,6 @@ export function manipulator(
     const pt = v.clone().project(camera);
     return new T.Vector2(((1 + pt.x) * width) / 2, ((1 - pt.y) * height) / 2);
   };
-  function line(
-    a: T.Vector3,
-    b: T.Vector3,
-    color: string,
-    dash = false,
-    weight = 2,
-  ) {
-    const x = project(a),
-      y = project(b);
-    ctx.beginPath();
-    ctx.moveTo(x.x, x.y);
-    ctx.lineTo(y.x, y.y);
-    ctx.lineWidth = weight;
-    ctx.strokeStyle = color;
-    ctx.setLineDash(dash ? [4, 4] : []);
-    ctx.stroke();
-  }
   function target(part: Part, key: Key, point: T.Vector3, axis: T.Vector3) {
     return { part, key, point, axis };
   }
@@ -126,6 +113,18 @@ export function manipulator(
       p.front ? "frontShockAngle" : "rearShockAngle",
       p.eye.position,
       vec(-p.side, 0, 0).applyQuaternion(p.eye.quaternion),
+    );
+  }
+  function rearMount(p: Part, upper: boolean) {
+    if (upper && options.focus === "rearUpperOffset")
+      return target(p, "rearUpperOffset", p.upperJoint, vec(p.side, 0, 0));
+    if (!upper && options.focus === "rearToePickup")
+      return target(p, "rearToePickup", p.pickup, vec(0, 1, 0));
+    return target(
+      p,
+      upper ? "rearUpperHeight" : "rearToeHeight",
+      upper ? p.upperJoint : p.toeJoint,
+      vec(0, 1, 0),
     );
   }
   function pin(p: Part) {
@@ -210,74 +209,93 @@ export function manipulator(
       const yaw = rad(c.heading + side * c.toe);
       const ahead = vec(Math.sin(yaw), 0, Math.cos(yaw));
       const forward = vec(0, 0, 1).applyQuaternion(wheel.quaternion);
-      const axis = (dir: T.Vector3, len: number, col: string, dash = false) =>
-        line(
-          hub.clone().addScaledVector(dir, -len * 0.55),
-          hub.clone().addScaledVector(dir, len),
-          col,
-          dash,
+      const centre = project(hub);
+      const base =
+        options.reference?.corners[
+          front ? (side > 0 ? "fl" : "fr") : side > 0 ? "rl" : "rr"
+        ];
+      const renderedYaw = base
+        ? rad(base.heading - side * base.toe * (options.exaggerate ? 3 : 0))
+        : yaw;
+      const toeRef = base
+        ? vec(Math.sin(renderedYaw), 0, Math.cos(renderedYaw))
+        : ahead;
+      const camberRef = vec(0, 1, 0);
+      if (base)
+        camberRef.applyEuler(
+          new T.Euler(0, renderedYaw, rad(-side * base.camber), "YZX"),
         );
-      if (guides.toe) {
-        axis(ahead, 0.93, "#ffffffa8", true);
-        axis(forward, 0.93, "#57eee0");
-      }
-      if (guides.camber) {
-        axis(vec(0, 1, 0), 0.75, "#ffffffa8", true);
-        axis(vec(0, 1, 0).applyQuaternion(wheel.quaternion), 0.75, "#e6a3ff");
-      }
+      const guide = (heading: T.Vector3, colour?: string, arrow = false) => {
+        const dotted = !colour;
+        const delta = project(hub.clone().addScaledVector(heading, 0.32)).sub(
+          centre,
+        );
+        if (delta.length() < 1) return;
+        const span = arrow
+          ? Math.min(78, Math.max(42, delta.length() * 3.5))
+          : Math.min(55, Math.max(26, delta.length() * 2.35));
+        const dir = delta.normalize();
+        const edge = (pos: number, d: number, size: number) =>
+          Math.abs(d) < 1e-6 ? Infinity : ((d > 0 ? size - 9 : 9) - pos) / d;
+        const reach = (sign: number) =>
+          Math.min(
+            span,
+            edge(centre.x, sign * dir.x, width),
+            edge(centre.y, sign * dir.y, height),
+          );
+        const ahead = reach(1),
+          behind = reach(-1);
+        if (ahead <= 0 || behind <= 0) return;
+        ctx.save();
+        ctx.translate(centre.x, centre.y);
+        ctx.rotate(dir.angle());
+        ctx.lineCap = "round";
+        ctx.setLineDash(dotted ? [0.2, 5] : []);
+        ctx.strokeStyle = colour ?? "#fff";
+        ctx.lineWidth = dotted ? 2.3 : arrow ? 3.5 : 2.7;
+        ctx.shadowColor = "#101827";
+        ctx.shadowBlur = 2;
+        ctx.beginPath();
+        ctx.moveTo(-behind, 0);
+        ctx.lineTo(ahead, 0);
+        ctx.stroke();
+        if (arrow && !dotted && ahead > 12) {
+          ctx.beginPath();
+          ctx.moveTo(ahead - 7, -4);
+          ctx.lineTo(ahead, 0);
+          ctx.lineTo(ahead - 7, 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
       if (guides.ackermann && front) {
-        const centre = project(hub);
         const ref = rad(
           state.parallelSteer - side * c.toe * (options.exaggerate ? 4 : 1),
         );
-        const guide = (heading: T.Vector3, dotted: boolean) => {
-          const delta = project(hub.clone().addScaledVector(heading, 0.32)).sub(
-            centre,
-          );
-          if (delta.length() < 1) return;
-          const span = Math.min(78, Math.max(42, delta.length() * 3.5));
-          const dir = delta.normalize();
-          const edge = (pos: number, d: number, size: number) =>
-            Math.abs(d) < 1e-6 ? Infinity : ((d > 0 ? size - 9 : 9) - pos) / d;
-          const reach = (sign: number) =>
-            Math.min(
-              span,
-              edge(centre.x, sign * dir.x, width),
-              edge(centre.y, sign * dir.y, height),
-            );
-          const ahead = reach(1),
-            behind = reach(-1);
-          if (ahead <= 0 || behind <= 0) return;
-          ctx.save();
-          ctx.translate(centre.x, centre.y);
-          ctx.rotate(dir.angle());
-          ctx.lineCap = "round";
-          ctx.setLineDash(dotted ? [0.2, 5] : []);
-          ctx.strokeStyle = dotted ? "#ffffff" : "#ffbd47";
-          ctx.lineWidth = dotted ? 2.3 : 3.5;
-          ctx.shadowColor = "#101827";
-          ctx.shadowBlur = 2;
-          ctx.beginPath();
-          ctx.moveTo(-behind, 0);
-          ctx.lineTo(ahead, 0);
-          ctx.stroke();
-          if (!dotted && ahead > 12) {
-            ctx.beginPath();
-            ctx.moveTo(ahead - 7, -4);
-            ctx.lineTo(ahead, 0);
-            ctx.lineTo(ahead - 7, 4);
-            ctx.stroke();
-          }
-          ctx.restore();
-        };
-        guide(forward, false);
-        guide(vec(Math.sin(ref), 0, Math.cos(ref)), true);
+        guide(forward, "#ffbd47", true);
+        guide(vec(Math.sin(ref), 0, Math.cos(ref)), undefined, true);
+      }
+      if (guides.toe) {
+        guide(forward, "#57eee0");
+        guide(toeRef);
+      }
+      if (guides.camber) {
+        guide(vec(0, 1, 0).applyQuaternion(wheel.quaternion), "#e6a3ff");
+        guide(camberRef);
       }
     }
     if (!locked)
       for (const p of parts) {
         mark(tyre(p), "#60f0df");
-        if (focus === "frontCaster" || focus === "antiSquat")
+        if (
+          !p.front &&
+          (focus.startsWith("rearUpper") ||
+            focus === "rearToeHeight" ||
+            focus === "rearToePickup")
+        ) {
+          mark(rearMount(p, true), "#e6a3ff");
+          mark(rearMount(p, false), "#57eee0");
+        } else if (focus === "frontCaster" || focus === "antiSquat")
           mark(pin(p), "#ffa54b");
         else {
           mark(shock(p), "#ffbd58");
@@ -313,7 +331,8 @@ export function manipulator(
       p.mount,
       p.upper,
       p.lower,
-      ...(p.front ? [p.tie, p.kingpin!] : []),
+      p.tie,
+      ...(p.front ? [p.kingpin!] : []),
       ...(!p.front ? [pins[p.side > 0 ? 0 : 1]] : []),
     ]);
     const hit = ray.intersectObjects(objects, true)[0]?.object;
@@ -324,6 +343,8 @@ export function manipulator(
       if (hit === p.foot || hit === p.shaft) return bottom(p);
       if ([p.eye, p.shockBody, p.coil, p.mount].some((m) => m === hit))
         return shock(p);
+      if (!p.front && (hit === p.upper || hit === p.tie))
+        return rearMount(p, hit === p.upper);
       if (hit === p.tie)
         return target(p, "ackermann", p.tie.position, vec(1, 0, 0));
       if (hit === p.lower && !p.front) return pin(p);

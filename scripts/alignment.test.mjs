@@ -192,3 +192,77 @@ test("Parallel steering reference matches zero Ackermann at the same load and to
     near(live.parallelSteer + live.corners.fr.toe, zero.corners.fr.heading);
   }
 });
+test("Shock bench follows wheel rate and gains, including zero gain", () => {
+  const { benchWheels } = load("../src/lib/alignment.ts");
+  const a = {
+    ...baseline,
+    frontShockAngle: 0,
+    frontToeGain: 0,
+    frontCamberGain: -2,
+  };
+  const upright = benchWheels(a, 0.5);
+  const angled = benchWheels({ ...a, frontShockAngle: 45 }, 0.5);
+  near(upright.fl.compression, 2);
+  near(angled.fl.compression, 4);
+  near(angled.fl.toe, a.frontToe);
+  near(angled.fr.camber, a.frontCamber - 1.6);
+  assert.deepEqual(angled.rr, upright.rr);
+  assert.deepEqual(benchWheels(a, 0), chassisState(a, still).corners);
+});
+test("Pro-squat changes rear toe and camber under power only", () => {
+  const sim = (antiSquat, throttle) =>
+    chassisState({ ...baseline, antiSquat }, { ...still, throttle }).corners;
+  assert.deepEqual(sim(-2, 0), sim(2, 0));
+  const pro = sim(-2, 0.6),
+    anti = sim(2, 0.6);
+  for (const k of ["rl", "rr"]) {
+    assert.ok(pro[k].compression > anti[k].compression);
+    assert.ok(pro[k].toe > anti[k].toe);
+    assert.ok(pro[k].camber < anti[k].camber);
+  }
+  assert.deepEqual(pro.fl, anti.fl);
+});
+test("Rear arm height couples camber and toe through the trailing pickup", () => {
+  const { rearAlignment } = load("../src/lib/alignment.ts");
+  const moved = { ...baseline, rearUpperHeight: 3 };
+  const normal = rearAlignment(baseline, 5),
+    raised = rearAlignment(moved, 5);
+  near(raised.camber, normal.camber + 0.64, 0.02);
+  assert.ok(raised.toe < normal.toe);
+  assert.ok(
+    rearAlignment(moved, -4).camber < rearAlignment(baseline, -4).camber,
+  );
+  near(
+    rearAlignment({ ...moved, rearToePickup: 0 }, 5).toe,
+    rearAlignment({ ...baseline, rearToePickup: 0 }, 5).toe,
+  );
+  const tie = rearAlignment({ ...baseline, rearToeHeight: 2 }, 5);
+  near(tie.camber, normal.camber);
+  assert.ok(tie.toe > normal.toe);
+});
+test("Rear links preserve ride height angles and apply the same geometry on the bench and chassis", () => {
+  const { rearAlignment, benchWheels } = load("../src/lib/alignment.ts");
+  const a = {
+    ...baseline,
+    rearUpperOffset: 4,
+    rearUpperHeight: -3,
+    rearToeHeight: 1,
+    rearToePickup: 16,
+  };
+  assert.deepEqual(rearAlignment(a, 0), {
+    toe: a.rearToe,
+    camber: a.rearCamber,
+  });
+  for (const c of [
+    benchWheels(a, 0.8),
+    chassisState(a, { ...still, roll: 0.4, throttle: 0.7 }).corners,
+  ]) {
+    for (const w of [c.rl, c.rr]) {
+      const ref = rearAlignment(a, w.compression);
+      near(w.toe, ref.toe);
+      near(w.camber, ref.camber);
+    }
+    near(c.rl.heading, -c.rl.toe);
+    near(c.rr.heading, c.rr.toe);
+  }
+});

@@ -123,6 +123,7 @@ export function pickIndex(values: number[], skill: number, rng: Rng): number {
  * The rival's chance (0 to 1) of winning a corner with this car and Crew card against this car. The
  * player's Crew card is unknown to the rival, so it assumes none (the corner's loaner card). `playerDebuff` is
  * the debuff the rival plays on the player's car; `rivalCrew` can be null before the rival has chosen one.
+ * `rivalBoostIn` is what the rival's Boost ability on the previous corner charged into this one.
  */
 function cornerWinProb(
   ctx: RivalContext,
@@ -130,7 +131,8 @@ function cornerWinProb(
   rivalCar: MemberCard,
   rivalCrew: MemberCard | null,
   playerCar: MemberCard,
-  playerDebuff: DebuffCardDefinition = NEUTRAL_DEBUFF
+  playerDebuff: DebuffCardDefinition = NEUTRAL_DEBUFF,
+  rivalBoostIn = 0
 ): number {
   const r = evaluateCornerMatchup({
     cornerIdx: corner,
@@ -143,8 +145,27 @@ function cornerWinProb(
     rivalDebuffCard: ctx.rivalDebuffs[corner] ?? NEUTRAL_DEBUFF,
     trackCard: ctx.track,
     crewPool: ctx.crewDefs,
+    rivalBoostIn,
   });
   return winProb(r.rivalScore - r.playerScore);
+}
+/** Points this car's Boost ability would charge into the next corner if the rival plays it on `corner`. */
+function boostFrom(ctx: RivalContext, corner: Corner, rivalCar: MemberCard): number {
+  if (corner === 2) return 0;
+  return (
+    evaluateCornerMatchup({
+      cornerIdx: corner,
+      sector: ctx.sectors[corner],
+      playerCard: rivalCar,
+      rivalCard: rivalCar,
+      playerCrewCard: null,
+      rivalCrewCard: null,
+      playerDebuffCard: NEUTRAL_DEBUFF,
+      rivalDebuffCard: ctx.rivalDebuffs[corner] ?? NEUTRAL_DEBUFF,
+      trackCard: ctx.track,
+      crewPool: ctx.crewDefs,
+    }).rivalScoreParts?.boostOut ?? 0
+  );
 }
 
 /** The same, averaged over the player's three cars, for corners where the player's car isn't known yet. */
@@ -153,11 +174,12 @@ function averageWinProb(
   corner: Corner,
   rivalCar: MemberCard,
   rivalCrew: MemberCard,
-  playerCars: MemberCard[]
+  playerCars: MemberCard[],
+  rivalBoostIn = 0
 ): number {
   if (playerCars.length === 0) return 0.5;
   let sum = 0;
-  for (const p of playerCars) sum += cornerWinProb(ctx, corner, rivalCar, rivalCrew, p);
+  for (const p of playerCars) sum += cornerWinProb(ctx, corner, rivalCar, rivalCrew, p, NEUTRAL_DEBUFF, rivalBoostIn);
   return sum / playerCars.length;
 }
 
@@ -212,6 +234,21 @@ export function arrangeRival(input: {
     crewList.map((c) => CORNERS.map((k) => averageWinProb(ctx, k, car, c, playerCars)))
   );
 
+  // A Boost car charges the next corner, so a plan is valued with each corner's incoming Boost.
+  const boosts = new Map<string, number>();
+  const boostOf = (carIdx: number, k: Corner) => {
+    const key = carIdx + ":" + k;
+    if (!boosts.has(key)) boosts.set(key, boostFrom(ctx, k, cars[carIdx]));
+    return boosts.get(key)!;
+  };
+  const charged = new Map<string, number>();
+  const valueWith = (carIdx: number, crewIdx: number, k: Corner, boost: number) => {
+    if (!boost) return value[carIdx][crewIdx][k];
+    const key = [carIdx, crewIdx, k, boost].join(":");
+    if (!charged.has(key)) charged.set(key, averageWinProb(ctx, k, cars[carIdx], crewList[crewIdx], playerCars, boost));
+    return charged.get(key)!;
+  };
+
   type Plan = { carIdx: [number, number, number]; crewIdx: [number, number, number]; total: number };
   const plans: Plan[] = [];
   for (let a = 0; a < cars.length; a++) {
@@ -228,7 +265,8 @@ export function arrangeRival(input: {
             if (j1 === j0) continue;
             for (const j2 of best[2]) {
               if (j2 === j0 || j2 === j1) continue;
-              const total = value[a][j0][0] + value[b][j1][1] + value[c][j2][2];
+              const total =
+                value[a][j0][0] + valueWith(b, j1, 1, boostOf(a, 0)) + valueWith(c, j2, 2, boostOf(b, 1));
               if (!bestCombo || total > bestCombo.total) bestCombo = { carIdx, crewIdx: [j0, j1, j2], total };
             }
           }
@@ -291,6 +329,8 @@ export function chooseRivalCrew(input: {
   playerCars: MemberCard[];
   skill: number;
   rng: Rng;
+  /** What the rival's Boost ability on the previous corner charged into this one. */
+  rivalBoostIn?: number;
 }): number {
   const { cornerIdx, ctx, cars, crew, usedCrew, playerCar, playerDebuff, playerCars, skill, rng } = input;
   const remaining = [0, 1, 2].filter((i) => !usedCrew.includes(i));
@@ -310,7 +350,7 @@ export function chooseRivalCrew(input: {
   };
 
   const values = remaining.map((r) => {
-    const now = cornerWinProb(ctx, cornerIdx, cars[cornerIdx], crew[r], playerCar, playerDebuff);
+    const now = cornerWinProb(ctx, cornerIdx, cars[cornerIdx], crew[r], playerCar, playerDebuff, input.rivalBoostIn ?? 0);
     return now + futureBest(remaining.filter((i) => i !== r));
   });
   return remaining[pickIndex(values, skill, rng)];

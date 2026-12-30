@@ -28,6 +28,10 @@ export type Alignment = {
   frontCamberGain: number;
   rearCamberGain: number;
   /** Rear toe change over 5 mm of compression. Positive gains toe-in. */
+  rearUpperHeight: number;
+  rearUpperOffset: number;
+  rearToeHeight: number;
+  rearToePickup: number;
   rearToeGain: number;
 };
 
@@ -51,6 +55,10 @@ export const baseline: Alignment = {
   frontToeGain: 0,
   frontCamberGain: -1.5,
   rearCamberGain: -1,
+  rearUpperHeight: 0,
+  rearUpperOffset: 0,
+  rearToeHeight: 0,
+  rearToePickup: 14,
   rearToeGain: 1,
 };
 
@@ -71,6 +79,10 @@ export const limits: Record<keyof Alignment, [number, number, number]> = {
   frontToeGain: [-3, 3, 0.5],
   frontCamberGain: [-4, 2, 0.5],
   rearCamberGain: [-4, 2, 0.5],
+  rearUpperHeight: [-6, 6, 0.5],
+  rearUpperOffset: [-6, 6, 0.5],
+  rearToeHeight: [-5, 5, 0.5],
+  rearToePickup: [0, 22, 1],
   rearToeGain: [-2, 3, 0.5],
 };
 
@@ -256,6 +268,98 @@ export function squat(a: Alignment, throttle: number) {
 
 const travel = (mm: number) => Math.max(-6, Math.min(8, mm));
 
+/** Equal vertical force on a test stand, 4 mm at the reference rate. */
+export function benchWheels(a: Alignment, force: number) {
+  const front = travel(
+    4 * force * shockSoftness(a.frontShockAngle, a.frontShockLower),
+  );
+  const rear = travel(
+    4 * force * shockSoftness(a.rearShockAngle, a.rearShockLower),
+  );
+  return wheelGeometry(
+    a,
+    0,
+    { fl: front, fr: front, rl: rear, rr: rear },
+    stockSize,
+  );
+}
+
+// Small-angle rear upright model. A measured gain already includes the
+// stock links, so add only the change in arc from relocating their pivots.
+// Static toe and camber are re-set at ride height after each adjustment.
+export function rearAlignment(
+  a: Alignment,
+  travel: number,
+  track = chassis.track,
+) {
+  const span = track / 2 - 19;
+  // Fixed length link, horizontal reach at ride height vs at bump.
+  const arc = (run: number, rise: number) =>
+    Math.sqrt(Math.max(0, run * run - 2 * rise * travel - travel * travel)) -
+    run;
+  const upperShift =
+    arc(span - 24 - a.rearUpperOffset, -a.rearUpperHeight) - arc(span - 24, 0);
+  const camberChange = deg(Math.atan2(upperShift, 26));
+  // Toe ball trails the hub by 18 mm. Its lateral displacement combines
+  // toe-link swing with the camber-induced movement of the upright.
+  const toeShift =
+    arc(span - 34, a.rearToePickup - 14 - a.rearToeHeight) - arc(span - 34, 0);
+  const baseLean = rad((a.rearCamberGain * travel) / 5);
+  const pickupShift =
+    a.rearToePickup * Math.sin(baseLean + rad(camberChange)) -
+    14 * Math.sin(baseLean);
+  return {
+    camber: a.rearCamber + (a.rearCamberGain * travel) / 5 + camberChange,
+    toe:
+      a.rearToe +
+      (a.rearToeGain * travel) / 5 +
+      deg(Math.atan2(toeShift - pickupShift, 18)),
+  };
+}
+
+function wheelGeometry(
+  a: Alignment,
+  input: number,
+  { fl, fr, rl, rr }: Record<keyof Corners, number>,
+  size: CarSize,
+): Corners {
+  const front = frontWheels(a, input, {
+    wheelbase: size.wheelbase,
+    track: size.frontTrackWidth,
+  });
+  const gain = (g: number, c: number) => (g * c) / 5;
+  const left = rearAlignment(a, rl, size.rearTrackWidth),
+    right = rearAlignment(a, rr, size.rearTrackWidth);
+  const corners: Corners = {
+    fl: {
+      compression: fl,
+      toe: a.frontToe + gain(a.frontToeGain, fl),
+      camber: front.camber.left + gain(a.frontCamberGain, fl),
+      heading: front.steer.left - gain(a.frontToeGain, fl),
+    },
+    fr: {
+      compression: fr,
+      toe: a.frontToe + gain(a.frontToeGain, fr),
+      camber: front.camber.right + gain(a.frontCamberGain, fr),
+      heading: front.steer.right + gain(a.frontToeGain, fr),
+    },
+    // Toe-in points the left rear's front to the right (negative heading).
+    rl: {
+      compression: rl,
+      toe: left.toe,
+      camber: left.camber,
+      heading: -left.toe,
+    },
+    rr: {
+      compression: rr,
+      toe: right.toe,
+      camber: right.camber,
+      heading: right.toe,
+    },
+  };
+  return corners;
+}
+
 /** Where every wheel and the chassis sit under a given load. */
 export const stockSize = {
   wheelbase: chassis.wheelbase,
@@ -282,39 +386,7 @@ export function chassisState(
     fr = travel(bump + frontRoll - lift),
     rl = travel(bump - rearRoll + sq),
     rr = travel(bump + rearRoll + sq);
-  const front = frontWheels(a, load.input, {
-    wheelbase: size.wheelbase,
-    track: size.frontTrackWidth,
-  });
-  const gain = (g: number, c: number) => (g * c) / 5;
-  const rearToe = (c: number) => a.rearToe + gain(a.rearToeGain, c);
-  const corners: Corners = {
-    fl: {
-      compression: fl,
-      toe: a.frontToe + gain(a.frontToeGain, fl),
-      camber: front.camber.left + gain(a.frontCamberGain, fl),
-      heading: front.steer.left - gain(a.frontToeGain, fl),
-    },
-    fr: {
-      compression: fr,
-      toe: a.frontToe + gain(a.frontToeGain, fr),
-      camber: front.camber.right + gain(a.frontCamberGain, fr),
-      heading: front.steer.right + gain(a.frontToeGain, fr),
-    },
-    // Toe-in points the left rear's front to the right (negative heading).
-    rl: {
-      compression: rl,
-      toe: rearToe(rl),
-      camber: a.rearCamber + gain(a.rearCamberGain, rl),
-      heading: -rearToe(rl),
-    },
-    rr: {
-      compression: rr,
-      toe: rearToe(rr),
-      camber: a.rearCamber + gain(a.rearCamberGain, rr),
-      heading: rearToe(rr),
-    },
-  };
+  const corners = wheelGeometry(a, load.input, { fl, fr, rl, rr }, size);
   const c = corners;
   return {
     corners,
@@ -490,6 +562,22 @@ export function behaviour(a: Alignment): Record<keyof Alignment, Note> {
           : rg > 0.25
             ? "Loses camber in compression. More forward drive while squatting, less side grip in roll, so the rear steps out more easily."
             : "Little camber change. The rear behaves the same across its travel.",
+    },
+    rearUpperHeight: {
+      title: "Upper arm · height",
+      text: "Raise or lower the inner mount. Watch the change in camber as the rear compresses.",
+    },
+    rearUpperOffset: {
+      title: "Upper arm · outward",
+      text: "Move the chassis mount outwards to shorten the upper link span. Compare camber in compression and droop.",
+    },
+    rearToeHeight: {
+      title: "Toe link · height",
+      text: "Raise the inner toe link to change bump steer. Check both rear wheels through the transition.",
+    },
+    rearToePickup: {
+      title: "Toe pickup · above pivot",
+      text: "Height of the toe ball above the lower hub pivot. At zero, camber changes no longer steer the rear through this lever.",
     },
     rearToeGain: {
       title: "Active toe · rear",

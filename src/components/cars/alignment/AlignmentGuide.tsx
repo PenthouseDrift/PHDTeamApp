@@ -14,6 +14,7 @@ import {
 } from "@/lib/alignment";
 import {
   stages,
+  rearLinks,
   loadAt,
   order,
   names,
@@ -27,8 +28,10 @@ import {
   CamberLesson,
   CasterLesson,
   SquatLesson,
+  RearLinkLesson,
   SteeringLesson,
   ToeLesson,
+  WheelEffects,
   ShockLesson,
 } from "./views";
 import ui from "./lab.module.css";
@@ -85,7 +88,7 @@ const topics = [
     "How the rear settles on throttle",
     "The rear arm pivot angle changes how drive force loads the suspension. Anti-squat resists compression. Pro-squat encourages it.",
     SquatLesson,
-    ["antiSquat"],
+    ["antiSquat", "rearCamberGain", "rearToeGain"],
   ],
   [
     "Shock angles",
@@ -107,6 +110,13 @@ const topics = [
     "One corner compresses as the other extends. Rear toe and camber gain let the two tyres take different angles through the slide.",
     ActiveLesson,
     ["rearToeGain", "rearCamberGain"],
+  ],
+  [
+    "Rear upper arm & toe link",
+    "How the rear wheels steer under load",
+    "Drag the violet upper mount and mint toe mount. Compare the white ride-height lines with the loaded wheels. This example uses a separate toe link behind the axle.",
+    RearLinkLesson,
+    rearLinks,
   ],
 ] as const;
 type Car = { carId: string; name: string };
@@ -135,7 +145,12 @@ const fields = [
   [
     "Active geometry",
     "Enter the change in degrees over 5 mm of compression. Use zero for no change.",
-    order.slice(12),
+    order.slice(12, 16),
+  ],
+  [
+    "Rear links · optional",
+    "Start with measured gains above. Enter changes from your current inner mounts in mm. Positive means higher or further out. The example toe pickup sits 14 mm above the lower pivot. Leave defaults for fixed rear hubs.",
+    rearLinks,
   ],
 ] as const;
 
@@ -280,7 +295,9 @@ export function AlignmentGuide({ cars = [] }: { cars?: Car[] }) {
       {step === 0 ? (
         <div className={ui.learn}>
           <article key={index} className={ui.copy}>
-            <small>SETTING {String(index + 1).padStart(2, "0")} / 10</small>
+            <small>
+              SETTING {String(index + 1).padStart(2, "0")} / {topics.length}
+            </small>
             <select
               aria-label="Choose an adjustment"
               value={index}
@@ -303,9 +320,14 @@ export function AlignmentGuide({ cars = [] }: { cars?: Car[] }) {
                 ←
               </button>
               <button
-                onClick={() => (index === 9 ? move(1) : choose(index + 1))}
+                onClick={() =>
+                  index === topics.length - 1 ? move(1) : choose(index + 1)
+                }
               >
-                {index === 9 ? "Enter settings" : topics[index + 1][0]} →
+                {index === topics.length - 1
+                  ? "Enter settings"
+                  : topics[index + 1][0]}{" "}
+                →
               </button>
             </div>
             <button className={ui.primary} onClick={() => move(1)}>
@@ -325,6 +347,10 @@ export function AlignmentGuide({ cars = [] }: { cars?: Car[] }) {
               a={sandbox}
               set={(k, v) => tryIt((prev) => adjustMount(prev, k, clamp(k, v)))}
             />
+            <p className={ui.muted}>
+              White dots mark the reference centre. Solid lines follow the
+              wheel. Active geometry uses the unloaded angle as its reference.
+            </p>
             {keys.map((k) => (
               <label key={k}>
                 {names[k]}{" "}
@@ -558,6 +584,7 @@ function Test({
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing]);
+  const [useOriginal, setOriginal] = useState(false);
   const stage = stages[Math.round(t)],
     load = loadAt(t);
   const before = chassisState(current, load, size),
@@ -585,7 +612,9 @@ function Test({
   }
   const [min, max, step] = limits[focus];
   const metric =
-    focus.includes("Camber") || focus === "frontCaster"
+    focus.includes("Camber") ||
+    focus.startsWith("rearUpper") ||
+    focus === "frontCaster"
       ? "camber"
       : focus.includes("Toe")
         ? "toe"
@@ -610,6 +639,10 @@ function Test({
     rates = springBalance(trial, size);
   const shift = rates.frontShare - baseRates.frontShare;
   const shocks = focus.includes("Shock");
+  const linkage = rearLinks.includes(focus);
+  const suspension = linkage || shocks || focus === "antiSquat";
+  const frontPair = focus.startsWith("front");
+  const shown = original ? before : after;
   const effect = metric === "compression" ? "travel" : metric;
   return (
     <section>
@@ -643,6 +676,7 @@ function Test({
               edit: editPart,
               focus,
               guides,
+              reference: useOriginal ? before : undefined,
               locked: original,
               spin: playing ? 1.3 : 0,
               exaggerate: big,
@@ -661,6 +695,34 @@ function Test({
               </button>
             ))}
           </div>
+          {(guides.toe || guides.camber) && (
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "white",
+              }}
+            >
+              ···· Toe / camber
+              <select
+                aria-label="Dotted toe and camber reference"
+                value={useOriginal ? "original" : "zero"}
+                onChange={(e) => setOriginal(e.target.value === "original")}
+                style={{
+                  width: "auto",
+                  minHeight: 30,
+                  padding: "3px 8px",
+                  fontSize: 12,
+                }}
+              >
+                <option value="zero">Zero alignment</option>
+                <option value="original">My setup</option>
+              </select>
+            </label>
+          )}
           {guides.ackermann && (
             <div
               className={ui.readings}
@@ -693,7 +755,10 @@ function Test({
                   if (k === "ackermann" || k === "steeringAngle") {
                     if (Math.abs(load.input) < 0.05) seek(2);
                   }
-                  if (k.endsWith("Gain") && t === 0) seek(5);
+                  if ((k.endsWith("Gain") || rearLinks.includes(k)) && t === 0)
+                    seek(5);
+                  if (rearLinks.includes(k))
+                    lines({ ...guides, camber: true, toe: true });
                   compare(false);
                 }}
               >
@@ -715,17 +780,32 @@ function Test({
             </strong>
           </div>
           <div className={ui.highlight}>
-            {original ? (
+            {suspension ? (
+              <div className={ui.wheelReadout}>
+                <b>{original ? "Locked" : frontPair ? "Front" : "Rear"}</b>
+                <span>Travel</span>
+                <span>Toe</span>
+                <span>Camber</span>
+                {(frontPair
+                  ? (["fl", "fr"] as const)
+                  : (["rl", "rr"] as const)
+                ).map((k, i) => {
+                  const c = shown.corners[k];
+                  return (
+                    <div key={k}>
+                      <b>
+                        {frontPair ? "F" : "R"}
+                        {i ? "R" : "L"}
+                      </b>
+                      <span>{c.compression.toFixed(2)} mm</span>
+                      <span>{c.toe.toFixed(2)}°</span>
+                      <span>{c.camber.toFixed(2)}°</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : original ? (
               "Original locked · select With changes to edit"
-            ) : shocks ? (
-              <>
-                <strong>Gold · top</strong> / Blue · bottom ·{" "}
-                {focus.startsWith("front") ? "Front" : "Rear"} rate{" "}
-                {Math.round(
-                  100 * (focus.startsWith("front") ? rates.front : rates.rear),
-                )}
-                %
-              </>
             ) : !changes.length ? (
               "Drag a mint wheel or gold handle · orbit on empty space"
             ) : Math.abs(diff(wheel)) < 0.005 ? (
@@ -754,13 +834,18 @@ function Test({
             {guides.toe && (
               <p>
                 <strong>Toe</strong> · Mint shows each tyre’s direction. White
-                dashes show zero toe at the same steering input.
+                dots show{" "}
+                {useOriginal
+                  ? "your original heading at this load"
+                  : "zero toe at this steering input"}
+                .
               </p>
             )}
             {guides.camber && (
               <p>
                 <strong>Camber</strong> · Violet shows tyre lean against the
-                vertical dashes. Try Front or Rear.
+                {useOriginal ? "dots for your original setup" : "vertical dots"}
+                . Try Front or Rear.
               </p>
             )}
             {guides.ackermann && (
@@ -868,6 +953,30 @@ function Test({
         </div>
         <div className={ui.results}>
           <small>03 / COMPARE AT THE SAME LOAD</small>
+          {(suspension ||
+            changes.some(
+              (k) =>
+                k.includes("Shock") ||
+                rearLinks.includes(k) ||
+                k === "antiSquat",
+            )) && (
+            <>
+              <WheelEffects
+                base={before.corners}
+                loaded={after.corners}
+                comparison
+              />
+              <p className={ui.callout}>
+                {linkage
+                  ? "Try a bump, then a transition. Watch toe and camber on both rear wheels."
+                  : focus === "antiSquat"
+                    ? "Try Power out. Anti-squat reduces rear compression under throttle. Pro-squat adds compression."
+                    : "Try Turn in to compare the loaded and unloaded sides. Softer shocks allow more roll."}{" "}
+                Measured gains describe the starting setup. Moving a rear link
+                changes its path through travel. Static angles stay fixed.
+              </p>
+            </>
+          )}
           {(shocks || changes.some((k) => k.includes("Shock"))) && (
             <>
               <h2>Cornering balance</h2>

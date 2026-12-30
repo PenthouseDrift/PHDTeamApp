@@ -4,14 +4,17 @@ import { toClashDebuff, attackBonus, DEFAULT_IMPACT_ACCURACY } from "./debuff-im
 import { FINALE_MODES, type FinaleMode } from "./finale";
 import type { EvaluatedCornerResult } from "./progression";
 
-/** Deal one of each game per match, keeping the order hidden until each draw. */
-export function shuffleFinales(rng = Math.random): FinaleMode[] {
-  const order = [...FINALE_MODES];
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
+/**
+ * Draw a game for each corner from the whole pool. Any game can come up on any corner (so the last corner is as much
+ * of a surprise as the first), but never the same game twice in a row.
+ */
+export function shuffleFinales(rng = Math.random, corners = 3): FinaleMode[] {
+  const out: FinaleMode[] = [];
+  for (let i = 0; i < corners; i++) {
+    const options = FINALE_MODES.filter((m) => m !== out[i - 1]);
+    out.push(options[Math.min(options.length - 1, Math.floor(rng() * options.length))]);
   }
-  return order;
+  return out;
 }
 
 /** Estimate the hit on a reference car. No access to hidden rival stats. */
@@ -51,6 +54,7 @@ export function cornerHighlight(result: EvaluatedCornerResult): string {
     ["Crew points", p.crewPts - r.crewPts],
     ["Chemistry", (p.chemistryPts ?? 0) - (r.chemistryPts ?? 0)],
     ["Car ability", (p.abilityPts ?? 0) - (r.abilityPts ?? 0)],
+    ["Boost", (p.boostPts ?? 0) - (r.boostPts ?? 0)],
     ["Driving style", (p.stylePts ?? 0) - (r.stylePts ?? 0)],
     ["Track points", p.trackPts - r.trackPts],
     ["Finale", p.finalePts - r.finalePts],

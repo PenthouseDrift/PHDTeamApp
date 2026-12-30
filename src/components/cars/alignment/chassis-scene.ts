@@ -263,7 +263,7 @@ export async function mount(
     foot.material = sky;
     scene.add(foot, eye, mount);
     scene.add(lower, upper, shockBody, shaft, coil);
-    if (front) scene.add(tie);
+    scene.add(tie);
     const kingpin = front
       ? new T.Mesh(new T.CylinderGeometry(1.4 * S, 1.4 * S, 56 * S, 8), amber)
       : null;
@@ -281,6 +281,9 @@ export async function mount(
       coil,
       tie,
       kingpin,
+      upperJoint: new T.Vector3(),
+      toeJoint: new T.Vector3(),
+      pickup: new T.Vector3(),
       side,
       front,
     };
@@ -361,9 +364,23 @@ export async function mount(
           .clone()
           .add(new T.Vector3(-p.side * (W / 2 + 6) * S, -12 * S, 0));
       link(p.lower, lowIn, lowOut);
-      const upIn = toWorld(p.side * 24, 40, z + (p.front ? -4 : 4)),
+      const upIn = p.front
+          ? toWorld(p.side * 24, 40, z - 4)
+          : toWorld(
+              p.side * (24 + a.rearUpperOffset),
+              40 + a.rearUpperHeight,
+              z,
+            ),
         upOut = onWheel(-p.side * (W / 2 + 6), 14, 0);
       link(p.upper, upIn, upOut);
+      if (!p.front) {
+        p.upperJoint.copy(upIn);
+        p.toeJoint.copy(toWorld(p.side * 34, 28 + a.rearToeHeight, z - 18));
+        p.pickup.copy(
+          onWheel(-p.side * (W / 2 + 6), a.rearToePickup - 12, -18),
+        );
+        link(p.tie, p.toeJoint, p.pickup);
+      }
       // Lower eye follows the suspension arm. Its upper eye stays on a
       // tower extension, referenced to the neutral arm rather than steering.
       // Steering turns the knuckle, not the lower shock mount.
