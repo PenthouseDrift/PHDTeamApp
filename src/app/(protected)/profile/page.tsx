@@ -1,3 +1,6 @@
+import { isMembershipActive } from "@/lib/membership-utils";
+import Image from "next/image";
+import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { getMemberHash } from "@/lib/dashboard-pref";
 import { redis } from "@/lib/redis";
@@ -42,7 +45,7 @@ export default async function ProfilePage() {
   const nickname = (memberData?.nickname as string) || "";
   const avatarUrl = customAvatar || user.image || null;
   const displayName = nickname.trim() || user.name || "Member";
-  const isActiveMember = Number(membershipData?.expiresAt) > Date.now();
+  const isActiveMember = isMembershipActive({ expiresAt: Number(membershipData?.expiresAt) });
   const autoCheckIn = parseAutoCheckInPrefs(memberData);
   const dashboardVersion: "classic" | "new" = memberData?.dashboardVersion === "classic" ? "classic" : "new";
 
@@ -56,8 +59,9 @@ export default async function ProfilePage() {
         <section className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 shadow-sm">
           <div className="flex items-center gap-4">
             {avatarUrl ? (
-              <img
+              <Image unoptimized
                 src={avatarUrl}
+                width={64} height={64}
                 alt=""
                 className="h-16 w-16 rounded-full object-cover ring-2 ring-zinc-200"
               />
@@ -97,6 +101,16 @@ export default async function ProfilePage() {
           </div>
         </section>
 
+        {user.role === "admin" && (
+          <Link href="/liveries" className="flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-sm hover:border-amber-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-white">
+            <span>
+              <strong className="block">Livery studio</strong>
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">Create a design or open your saved liveries</span>
+            </span>
+            <span aria-hidden>→</span>
+          </Link>
+        )}
+
         {/* Track Nickname */}
         <section className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6">
           <h2 className="mb-2 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -128,7 +142,7 @@ export default async function ProfilePage() {
           {qrResult.success ? (
             <div className="flex flex-col items-center gap-6">
               <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 text-center">
-                <img
+                <Image unoptimized
                   src={qrResult.data}
                   alt="Member QR Code"
                   width={300}

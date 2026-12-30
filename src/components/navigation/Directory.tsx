@@ -42,7 +42,7 @@ export function Directory({ sections }: { sections: Section[] }) {
               key={label}
               aria-pressed={label === category}
               onClick={() => setCategory(label)}
-              className="min-h-9 rounded-full border border-zinc-200 px-3 text-xs font-bold text-zinc-700 transition-colors aria-pressed:border-amber-400 aria-pressed:bg-amber-400 aria-pressed:text-black dark:border-zinc-700 dark:text-zinc-200 dark:aria-pressed:text-black"
+              className="min-h-11 rounded-full border border-zinc-200 px-3 text-xs font-bold text-zinc-700 transition-colors aria-pressed:border-amber-400 aria-pressed:bg-amber-400 aria-pressed:text-black dark:border-zinc-700 dark:text-zinc-200 dark:aria-pressed:text-black"
             >
               {label || "All"}
             </button>
@@ -59,6 +59,7 @@ export function Directory({ sections }: { sections: Section[] }) {
             type="button"
             className="font-bold underline"
             onClick={() => {
+              setCategory("");
               setQuery("");
             }}
           >

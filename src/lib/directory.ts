@@ -117,6 +117,7 @@ export function memberDirectory(role: string | undefined, classic = false, winne
       label: "Garage",
       items: [
         item("/cars", "My cars", "View cars and saved setups", "garage"),
+        ...(role === "admin" ? [item("/liveries", "Livery studio", "Design, save and reopen liveries", "garage")] : []),
         item("/tuning-advisor", "Tuning advisor", "Get setup suggestions", "tools"),
         item("/calculator", "Gear calculator", "Check gearing and ratios", "tools"),
       ],

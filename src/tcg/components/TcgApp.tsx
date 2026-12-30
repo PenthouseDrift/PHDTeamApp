@@ -456,7 +456,7 @@ export function TcgApp({
 
   return (
     <ToastProvider>
-    <div ref={rootRef} className="space-y-3 pb-4 sm:space-y-5 sm:pb-8">
+    <div ref={rootRef} className="game-hub space-y-3 pb-4 sm:space-y-5 sm:pb-8">
       {/* The HUD: one row on a phone (level, rank and XP on the left, wallet on the right); your stats open when you tap the level bar. */}
       <header className="relative overflow-hidden rounded-2xl border border-zinc-200/90 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-2.5 text-white shadow-lg dark:border-zinc-800 sm:rounded-3xl sm:p-5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-6 lg:gap-y-3 lg:p-6">
         <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-amber-500/15 blur-2xl" />

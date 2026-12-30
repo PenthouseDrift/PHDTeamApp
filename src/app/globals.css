@@ -8,7 +8,38 @@
 }
 
 body {
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans, Arial), Helvetica, sans-serif;
+}
+
+:where(button, a, [role="button"], input, select, textarea):focus-visible {
+  outline: 3px solid #e1990c;
+  outline-offset: 3px;
+}
+
+:where(nav, header) :where(button, a) {
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  .pwa-protected-content, .pwa-admin-content {
+    scroll-padding-block: calc(4.5rem + env(safe-area-inset-top, 0px)) calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .pwa-protected-content:has(.game-hub) {
+    scroll-padding-bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
+  }
+  .pwa-protected-bottom:has(.game-hub) {
+    padding-bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* Keep focused fields readable without automatic zoom on mobile Safari. */
+  :is(.pwa-protected-content, .pwa-admin-content) :is(input[type="search"], input[type="text"], textarea):focus {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(nav, header) :where(a, button):active {
+    opacity: .82;
+  }
 }
 
 html,

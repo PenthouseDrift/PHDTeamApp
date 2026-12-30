@@ -45,8 +45,8 @@ export function GameBottomNav({
   const current = others.find((item) => item.id === active);
   const more = {
     id: "more",
-    label: "More game sections",
-    shortLabel: current?.shortLabel ?? "More",
+    label: current ? "More game sections, current page " + current.label : "More game sections",
+    shortLabel: "More",
     icon: "•••",
     badge: others.find((i) => i.badge)?.badge,
     urgent: false,
@@ -58,7 +58,15 @@ export function GameBottomNav({
   useLayoutEffect(() => {
     const bar = document.querySelector<HTMLElement>(".pwa-bottom-nav");
     if (!bar) return;
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      const measure = () => setOffset(Math.round(bar.getBoundingClientRect().height));
+      const frame = requestAnimationFrame(measure);
+      window.addEventListener("resize", measure);
+      return () => {
+        cancelAnimationFrame(frame);
+        window.removeEventListener("resize", measure);
+      };
+    }
     const observer = new ResizeObserver(() =>
       setOffset(Math.round(bar.getBoundingClientRect().height)),
     );

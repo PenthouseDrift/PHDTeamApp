@@ -1,6 +1,6 @@
 import type { Membership } from "@/types";
 
-export function isMembershipActive(membership: Membership): boolean {
+export function isMembershipActive(membership: Pick<Membership, "expiresAt">): boolean {
   return membership.expiresAt > Date.now();
 }
 
