@@ -14,7 +14,7 @@ export type Studio = {
   update: (wrap: Wrap) => void;
   view: (index: number) => void;
 };
-type Model = "ae86" | "s15" | "e30";
+type Model = keyof typeof fit;
 const planes = [
   "left",
   "right",
@@ -24,13 +24,22 @@ const planes = [
   "boot",
   "front",
 ] as const;
-// Normalized bounds of each paintable panel on the three local Drift Run meshes.
-// The nose is +Z. All views are projected in body space, independent of camera.
+// Normalized bounds of each paintable panel on the Drift Pro meshes:
+// [bonnet start, nose, roof back, roof front, belt line]. The nose is +Z.
+// All views are projected in body space, independent of camera.
+// ae86, s15 and e30 were tuned by eye; the rest are measured from the meshes.
 const fit = {
+  sx180: [0.62, 0.96, 0.3, 0.54, 0.6],
   ae86: [0.68, 0.96, 0.24, 0.55, 0.687],
+  r32: [0.62, 0.96, 0.29, 0.56, 0.65],
+  fc: [0.685, 0.96, 0.29, 0.52, 0.68],
   s15: [0.68, 0.96, 0.27, 0.56, 0.685],
+  m4: [0.69, 0.96, 0.26, 0.57, 0.72],
+  mustang: [0.645, 0.955, 0.3, 0.56, 0.7],
   e30: [0.66, 0.97, 0.26, 0.6, 0.67],
+  roush: [0.64, 0.96, 0.3, 0.56, 0.72],
 };
+export const shells = Object.keys(fit) as Model[];
 
 function wrapMaterial(model: Model, bounds: T.Box3) {
   const [bonnet, nose, roofBack, roofFront, belt] = fit[model];
@@ -155,14 +164,17 @@ export async function mount(
     release(car);
     signal.throwIfAborted();
   }
+  // The 180SX source faces backwards; the game flips it the same way.
+  if (model === "sx180") car.rotation.y = Math.PI;
   const scene = new T.Scene();
   scene.add(car);
   const body: T.Mesh[] = [];
   car.traverse((node) => {
     if (!(node instanceof T.Mesh)) return;
     const m: T.MeshStandardMaterial = node.material;
+    // Same paint materials as the game (vehicle.ts), plus AE86 trim.
     if (
-      /^body15|^02_Secondary$/.test(m.name) ||
+      /body15|zx1|livery|^02_Secondary$/.test(m.name) ||
       (model === "s15" && m.name === "material_29")
     )
       body.push(node);

@@ -3,7 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import ui from "./studio.module.css";
 import { credits } from "@/tcg/drift-pro/credits";
+import { models, type Model } from "./art";
 import type { Studio, Wrap } from "./previewStudio";
+
+// Index into Drift Pro credits. The M4 is credited separately in Run.tsx.
+const creditIndex: Partial<Record<Model, number>> = {
+  sx180: 0,
+  ae86: 1,
+  r32: 2,
+  fc: 3,
+  s15: 4,
+  mustang: 5,
+  e30: 6,
+  roush: 7,
+};
+const m4Credit = [
+  "BMW M4 Competition M Package",
+  "𝙎𝙍𝙏 𝙋𝙚𝙧𝙛𝙤𝙧𝙢𝙖𝙣𝙘𝙚™",
+  "https://sketchfab.com/3d-models/bmw-m4-competition-m-package-5c0a2dafb1ad408d9fc9eeef9aee531b",
+];
 
 // [label, camera index in previewStudio view()]
 const views = [
@@ -23,7 +41,7 @@ export function CarPreview({
   finish,
   textures,
 }: Wrap & { model: string }) {
-  const shell = model === "e30" || model === "s15" ? model : "ae86";
+  const shell: Model = model in models ? (model as Model) : "ae86";
   return (
     <Preview
       key={shell}
@@ -35,18 +53,14 @@ export function CarPreview({
   );
 }
 
-function Preview({
-  shell,
-  paint,
-  finish,
-  textures,
-}: Wrap & { shell: "ae86" | "s15" | "e30" }) {
+function Preview({ shell, paint, finish, textures }: Wrap & { shell: Model }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const studio = useRef<Studio | null>(null);
   const latest = useRef({ paint, finish, textures });
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, retry] = useState(0);
-  const [name, author, url] = credits[{ ae86: 1, s15: 4, e30: 6 }[shell]];
+  const index = creditIndex[shell];
+  const [name, author, url] = index === undefined ? m4Credit : credits[index];
   useEffect(() => {
     latest.current = { paint, finish, textures };
     studio.current?.update(latest.current);

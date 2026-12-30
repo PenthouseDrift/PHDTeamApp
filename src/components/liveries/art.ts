@@ -8,10 +8,17 @@ import {
   sheet,
 } from "./noble";
 import { piece, type Kit } from "./templates";
+// The same shells as the Drift Pro garage (public/cards/drift-pro/v1).
 export const models = {
+  sx180: "Nissan 180SX",
   ae86: "Toyota AE86",
+  r32: "Nissan Skyline R32",
+  fc: "Mazda RX-7 FC",
   s15: "Nissan Silvia S15",
+  m4: "BMW M4 Competition",
+  mustang: "1967 Ford Mustang",
   e30: "BMW E30",
+  roush: "2019 Ford Mustang",
 };
 export const panels = [
   "left",
@@ -32,12 +39,19 @@ export const kitPanels = panels.filter(isKitPanel);
 export type Model = keyof typeof models;
 export const finishes = ["gloss", "metallic", "matte", "pearl", "carbon"];
 export function sizes(model: Model) {
-  const [side, h, hood, depth, roof, boot, deck] =
-    model === "ae86"
-      ? [430, 90, 165, 112, 130, 155, 105]
-      : model === "s15"
-        ? [450, 85, 175, 125, 125, 175, 120]
-        : [435, 95, 170, 118, 142, 160, 115];
+  // Estimated 1:10 shell panels in mm: side length and height, hood width
+  // and depth, roof width, boot width and depth. Measure before printing.
+  const [side, h, hood, depth, roof, boot, deck] = {
+    sx180: [455, 82, 172, 155, 120, 170, 110],
+    ae86: [430, 90, 165, 112, 130, 155, 105],
+    r32: [455, 85, 178, 155, 128, 175, 120],
+    fc: [430, 82, 172, 125, 118, 168, 115],
+    s15: [450, 85, 175, 125, 125, 175, 120],
+    m4: [480, 95, 190, 145, 135, 185, 115],
+    mustang: [465, 92, 180, 145, 130, 178, 125],
+    e30: [435, 95, 170, 118, 142, 160, 115],
+    roush: [480, 92, 188, 150, 132, 185, 120],
+  }[model];
   return {
     left: [side, h],
     right: [side, h],
