@@ -10,10 +10,10 @@ export const carProfileSchema = z.object({
 export const calibrationSchema = z.object({
   name: z.string().min(1).max(50),
   // Steering
-  frontCamber: z.number().min(-15).max(0).optional().default(0),
-  rearCamber: z.number().min(-15).max(0).optional().default(0),
-  frontToe: z.number().min(-5).max(5).optional().default(0),
-  rearToe: z.number().min(-5).max(5).optional().default(0),
+  frontCamber: z.number().min(-20).max(20).optional().default(0),
+  rearCamber: z.number().min(-20).max(20).optional().default(0),
+  frontToe: z.number().min(-20).max(20).optional().default(0),
+  rearToe: z.number().min(-20).max(20).optional().default(0),
   frontCaster: z.number().min(0).max(30).optional().default(0),
   ackermann: z.number().min(-100).max(100).optional().default(0),
   steeringAngle: z.number().min(0).max(90).optional().default(0),

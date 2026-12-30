@@ -17,6 +17,10 @@ const GearCalculator = dynamic(() => import("@/components/cars/GearCalculator").
   ssr: false,
   loading: () => <TabSkeleton label="Loading the gear calculator" />,
 });
+const AlignmentGuide = dynamic(() => import("@/components/cars/AlignmentGuide").then((m) => m.AlignmentGuide), {
+  ssr: false,
+  loading: () => <TabSkeleton label="Loading the alignment guide" />,
+});
 const TuningAdvisorClient = dynamic(() => import("@/app/(protected)/tuning-advisor/TuningAdvisorClient"), {
   ssr: false,
   loading: () => <TabSkeleton label="Loading the AI Tuning Advisor" />,
@@ -27,7 +31,8 @@ export type GarageView =
   | { kind: "add" }
   | { kind: "edit"; carId: string }
   | { kind: "tune"; carId?: string }
-  | { kind: "calc"; carId?: string };
+  | { kind: "calc"; carId?: string }
+  | { kind: "align" };
 
 const panel = "rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-5";
 const primaryBtn =
@@ -39,7 +44,8 @@ const smallBtn =
 
 /**
  * The member's garage inside the game: the RC cars they own themselves (not cards), with the same tools as the garage in the
- * main app. Add or change a car, get setup advice from the AI Tuning Advisor, and work out gear and final drive ratios. Nothing here
+ * main app. Add or change a car, get setup advice from the AI Tuning Advisor, work out gear and final drive ratios, and learn what
+ * each alignment setting does in the alignment guide. Nothing here
  * changes the page address, so the player stays in the game. `cars` is the list the page loaded; changes are passed up through
  * `onCarsChange` so the rest of the game (the Home page's garage section) stays in step.
  */
@@ -140,6 +146,15 @@ export function GarageTab({
     );
   }
 
+  if (view.kind === "align") {
+    return (
+      <div className="space-y-3">
+        {back}
+        <AlignmentGuide cars={cars} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3 sm:space-y-4">
       <section className={`${panel} space-y-3`} aria-label="My Garage">
@@ -154,12 +169,15 @@ export function GarageTab({
             + Add a car
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <button type="button" onClick={() => setView({ kind: "tune" })} className={`${secondaryBtn} justify-start !border-purple-500/40 !bg-purple-500/10 !text-purple-700 dark:!text-purple-300`}>
             <span aria-hidden>✨</span> AI Tuning Advisor
           </button>
           <button type="button" onClick={() => setView({ kind: "calc" })} className={`${secondaryBtn} justify-start`}>
             <span aria-hidden>⚙️</span> Gear ratio calculator
+          </button>
+          <button type="button" onClick={() => setView({ kind: "align" })} className={`${secondaryBtn} justify-start`}>
+            <span aria-hidden>📐</span> Alignment help
           </button>
         </div>
       </section>

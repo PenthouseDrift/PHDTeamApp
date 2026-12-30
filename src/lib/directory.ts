@@ -120,6 +120,7 @@ export function memberDirectory(role: string | undefined, classic = false, winne
         ...(role === "admin" ? [item("/liveries", "Livery studio", "Design, save and reopen liveries", "garage")] : []),
         item("/tuning-advisor", "Tuning advisor", "Get setup suggestions", "tools"),
         item("/calculator", "Gear calculator", "Check gearing and ratios", "tools"),
+        item("/alignment", "Alignment guide", "See what each setup change does", "tools"),
       ],
     },
     {

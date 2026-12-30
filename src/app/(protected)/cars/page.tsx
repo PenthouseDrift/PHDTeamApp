@@ -1,3 +1,4 @@
+import {getDashboardVersion} from "@/lib/dashboard-pref";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { getMemberCars, getCarCalibrationCount } from "@/actions/cars";
@@ -16,7 +17,10 @@ export default async function CarsPage() {
   return (
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
-        {/* Header */}
+        {(await getDashboardVersion(session.user.id))!=="new" && <nav aria-label="Garage tools" className="flex gap-2 rounded-xl bg-zinc-200/60 dark:bg-zinc-900 p-1">
+ <Link href="/cars" aria-current="page" className="flex-1 rounded-lg bg-amber-500 p-3 text-center text-sm font-bold text-black">My cars</Link>
+ <Link href="/alignment" className="flex-1 rounded-lg p-3 text-center text-sm font-bold text-zinc-700 dark:text-zinc-200">Alignment help</Link>
+ </nav>}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">My Cars</h1>

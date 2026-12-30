@@ -45,6 +45,7 @@ export interface SectionChip {
 /** Secondary navigation shown under the top bar on a section's top-level pages. */
 export const GARAGE_CHIPS: SectionChip[] = [
   { label: "My cars", href: "/cars" },
+  {label:"Alignment help",href:"/alignment"},
   { label: "Tuning advisor", href: "/tuning-advisor" },
   { label: "Gear calculator", href: "/calculator" },
 ];
@@ -81,7 +82,7 @@ export function tabForPath(pathname: string): TabKey {
     return "game";
   }
   if (
-    p.startsWith("/cars") ||
+    p.startsWith("/cars") || p === "/alignment" ||
     p.startsWith("/calculator") ||
     p.startsWith("/tuning") || // also covers /tuning-advisor
     p.startsWith("/share")
@@ -109,6 +110,7 @@ const ROOT_PATHS = new Set([
   "/dashboard2/passes",
   "/dashboard2/menu",
   "/cars",
+  "/alignment",
   "/cards",
   "/tuning",
   "/tuning-advisor",

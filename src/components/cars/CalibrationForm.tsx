@@ -34,10 +34,10 @@ const sections: { title: string; fields: FieldDef[] }[] = [
   {
     title: "Steering & Alignment",
     fields: [
-      { key: "frontCamber", label: "Front Camber", type: "number", min: -15, max: 0, step: 0.5, unit: "°" },
-      { key: "rearCamber", label: "Rear Camber", type: "number", min: -15, max: 0, step: 0.5, unit: "°" },
-      { key: "frontToe", label: "Front Toe", type: "number", min: -5, max: 5, step: 0.5, unit: "°" },
-      { key: "rearToe", label: "Rear Toe", type: "number", min: -5, max: 5, step: 0.5, unit: "°" },
+      { key: "frontCamber", label: "Front Camber", type: "number", min: -20, max: 20, step: 0.5, unit: "°" },
+      { key: "rearCamber", label: "Rear Camber", type: "number", min: -20, max: 20, step: 0.5, unit: "°" },
+      { key: "frontToe", label: "Front Toe", type: "number", min: -20, max: 20, step: 0.5, unit: "°" },
+      { key: "rearToe", label: "Rear Toe", type: "number", min: -20, max: 20, step: 0.5, unit: "°" },
       { key: "frontCaster", label: "Front Caster", type: "number", min: 0, max: 30, step: 1, unit: "°" },
       { key: "ackermann", label: "Ackermann", type: "number", min: -100, max: 100, step: 5, unit: "%" },
       { key: "steeringAngle", label: "Steering Angle / Throw", type: "number", min: 0, max: 90, step: 1, unit: "°" },
