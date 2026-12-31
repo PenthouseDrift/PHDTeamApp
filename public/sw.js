@@ -1,4 +1,7 @@
 const CACHE_NAME = "penthouse-drift-v2";
+// Next dev can reuse chunk URLs after a rebuild. A cached bundle can
+// otherwise keep the old editor running even after a full page reload.
+const localDev = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const OFFLINE_URL = "/offline.html";
 const STATIC_ASSETS = [
   OFFLINE_URL,
@@ -9,10 +12,15 @@ const STATIC_ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
+  if (localDev) return event.waitUntil(self.skipWaiting());
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)));
 });
 
 self.addEventListener("activate", (event) => {
+  if (localDev) {
+    // Take over from the old cache-first worker without touching other apps.
+    return event.waitUntil(self.clients.claim());
+  }
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
@@ -25,6 +33,7 @@ self.addEventListener("message", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (localDev) return;
   const { request } = event;
   if (request.method !== "GET") return;
 
