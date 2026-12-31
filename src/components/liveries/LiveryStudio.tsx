@@ -405,16 +405,14 @@ export function LiveryStudio() {
   ) {
     if (dirty && !confirm("Discard your unsaved changes?")) return;
     void run(async () => {
-      const next = normalize(
-        key ? JSON.parse(await loadLivery(key)) : createKit(type),
-      );
+      const next: Design = key
+        ? JSON.parse(await loadLivery(key))
+        : createKit(type);
       if (!key && noble) {
         next.controller = "nb4";
         next.threeSections = triple;
-        next.dimensions = {
-          ...next.dimensions,
-          ...(triple ? dimensions(44.08, true) : dimensions(56)),
-        };
+        if (!triple)
+          next.dimensions = { ...next.dimensions, ...dimensions(56) };
         next.paint = "#ef4638";
         next.finish = "matte";
       }
@@ -425,7 +423,7 @@ export function LiveryStudio() {
         next.printBase ??
           (next.kind === "chassis" || next.kind === "controller"),
       );
-      set(next);
+      set(normalize(next));
       title(copy ? label.slice(0, 75) + " copy" : label);
       identify(copy ? null : key);
       choose("left");
@@ -447,7 +445,7 @@ export function LiveryStudio() {
   }
   function pdf() {
     void run(async () => {
-      if (nb4 && !d.calibrated)
+      if (nb4 && !three && !d.calibrated)
         throw Error("Enter the measured frame width before exporting.");
       if (nb4 && !base && !panels.some((key) => d.layers[key].length))
         throw Error("Include base colour or add artwork.");
@@ -731,56 +729,62 @@ export function LiveryStudio() {
               <div className={ui.scale}>
                 <Guide active={p} three={three} />
                 <div>
-                  <strong>
-                    {d.calibrated ? "Sheet scale" : "Set sheet scale"}
-                  </strong>
-                  <p>
-                    {three ? (
-                      "The estimated 44.08 mm assumes the image spans A4 width. Check the large open frame in section 3, then enter its outside width."
-                    ) : (
-                      <>
+                  {three ? (
+                    <>
+                      <strong>Fixed frame width · {measured} mm</strong>
+                      <p>
+                        Provisional size. Print at 100%, check the 50 mm line and
+                        test the fit before cutting vinyl.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <strong>
+                        {d.calibrated ? "Sheet scale" : "Set sheet scale"}
+                      </strong>
+                      <p>
                         Measure the outside width of the large rectangular frame
                         with the open centre, just right of the top trim. Enter
                         that width to scale every piece together.
-                      </>
-                    )}
-                  </p>
-                  <form
-                    key={String(d.dimensions.hood[0]) + String(d.calibrated)}
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const width = Number(
-                        new FormData(event.currentTarget).get("frame"),
-                      );
-                      if (width >= 20 && width <= 125)
-                        commit({
-                          ...d,
-                          calibrated: true,
-                          dimensions: {
-                            ...d.dimensions,
-                            ...dimensions(width, three),
-                          },
-                        });
-                    }}
-                    className={ui.bar}
-                  >
-                    <label>
-                      Frame width · mm
-                      <input
-                        required
-                        name="frame"
-                        type="number"
-                        min="20"
-                        max="125"
-                        step="0.01"
-                        placeholder="Measure"
-                        defaultValue={
-                          d.calibrated || three ? measured : undefined
+                      </p>
+                      <form
+                        key={
+                          String(d.dimensions.hood[0]) + String(d.calibrated)
                         }
-                      />
-                    </label>
-                    <button type="submit">Confirm width</button>
-                  </form>
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const width = Number(
+                            new FormData(event.currentTarget).get("frame"),
+                          );
+                          if (width >= 20 && width <= 125)
+                            commit({
+                              ...d,
+                              calibrated: true,
+                              dimensions: {
+                                ...d.dimensions,
+                                ...dimensions(width),
+                              },
+                            });
+                        }}
+                        className={ui.bar}
+                      >
+                        <label>
+                          Frame width · mm
+                          <input
+                            required
+                            name="frame"
+                            type="number"
+                            min="20"
+                            max="125"
+                            step="0.01"
+                            placeholder="Measure"
+                            defaultValue={d.calibrated ? measured : undefined}
+                          />
+                        </label>
+                        <button type="submit">Confirm width</button>
+                      </form>
+                    </>
+                  )}
                   <button onClick={proof}>
                     Paper test · {measured} mm frame
                   </button>

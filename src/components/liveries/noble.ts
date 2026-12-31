@@ -144,6 +144,8 @@ export function stencil(p: Panel) {
 }
 
 // Second NB4 sheet. The three printed borders share a single scale.
+// Provisional paper-test width. Replace after physically checking the NB4.
+export const nb4FrameMm = 88;
 export const sections: Panel[] = ["left", "right", "hood"];
 export const bounds = [50, 50, 850, 430] as const;
 export const frames: typeof groups = {

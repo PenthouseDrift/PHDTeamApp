@@ -1,4 +1,6 @@
 import {
+  dimensions,
+  nb4FrameMm,
   frames,
   bounds,
   sections,
@@ -112,8 +114,10 @@ export const blank = (): Design => ({
 // Designs saved before the front bumper and boot panels existed lack them.
 export function normalize(d: Design): Design {
   const fallback = sizes(d.model ?? "s15");
+  const fixedNB4 = d.controller === "nb4" && d.threeSections;
   return {
     ...d,
+    ...(fixedNB4 ? { calibrated: false } : {}),
     layers: {
       ...d.layers,
       front: d.layers.front ?? [],
@@ -121,6 +125,8 @@ export function normalize(d: Design): Design {
     },
     dimensions: {
       ...d.dimensions,
+      // Layer positions and sizes are percentages, so artwork follows the template.
+      ...(fixedNB4 ? dimensions(nb4FrameMm, true) : {}),
       front: d.dimensions.front ?? fallback.front,
       boot: d.dimensions.boot ?? fallback.boot,
     },
@@ -335,6 +341,7 @@ export function compact(d: Design) {
 }
 
 export async function nobleSheet(d: Design, base: boolean, proof = false) {
+  if (d.controller === "nb4" && d.threeSections) d = normalize(d);
   const group = d.threeSections ? frames : groups;
   const [x, y, w, h] = d.threeSections ? bounds : sheet,
     factor = d.dimensions.hood[0] / group.hood[3];
@@ -368,7 +375,14 @@ export async function nobleSheet(d: Design, base: boolean, proof = false) {
     );
   }
   return {
-    label: proof ? "NB4 paper test" : "Flysky Noble NB4",
+    label:
+      d.threeSections && !d.calibrated
+        ? proof
+          ? "NB4 test provisional"
+          : "NB4 (provisional)"
+        : proof
+          ? "NB4 paper test"
+          : "Flysky Noble NB4",
     width,
     height,
     url: c.toDataURL("image/png"),
