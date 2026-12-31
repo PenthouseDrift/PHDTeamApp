@@ -55,6 +55,16 @@ test("PDF uses actual-size landscape A4 and one transparent image across all til
     assert.ok(pdf.slice(xref).startsWith("xref"));
     for (const [i, [, position]] of [...pdf.matchAll(/(\d{10}) 00000 n /g)].entries())
       assert.ok(pdf.slice(Number(position)).startsWith(i + 1 + " 0 obj"));
+
+    const pages = ["Strips", "Grips", "Frames"].map((label) => ({
+      label, width: 194, height: 268, portrait: true, url: "data:image/png;base64,"
+    }));
+    const portrait = Buffer.from(await (await kitPdf("NB4", pages)).arrayBuffer()).toString("latin1");
+    assert.equal(portrait.match(/\/MediaBox \[0 0 595.27559 841.88976\]/g).length, 3);
+    assert.equal(portrait.match(/Provisional size/g).length, 3);
+    assert.equal(portrait.match(/CHECK 50 mm/g).length, 3);
+    assert.ok(portrait.includes("/PrintScaling /None"));
+    assert.ok(!portrait.includes("Overlap sheets"));
   } finally {
     globalThis.Image = originalImage;
     globalThis.document = originalDocument;

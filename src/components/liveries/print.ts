@@ -1,6 +1,13 @@
 // Final dimensions are measured on the model. PDF coordinates are physical
 // points, independent of canvas resolution, viewport size and screen density.
-type Panel = { label: string; width: number; height: number; url: string };
+type Panel = {
+  label: string;
+  width: number;
+  height: number;
+  url: string;
+  portrait?: boolean;
+  proof?: boolean;
+};
 const overlap = 6;
 const pt = (mm: number) => ((mm * 72) / 25.4).toFixed(5);
 
@@ -77,10 +84,12 @@ class Pdf {
     const mask = await embed(alpha, "DeviceGray");
     return embed(rgb, `DeviceRGB /SMask ${mask} 0 R`);
   }
-  page(image: number, commands: string) {
+  page(image: number, commands: string, portrait = false) {
+    this.portrait.push(portrait);
     this.pages.push(this.stream("", new Blob([commands])));
     this.images.push(image);
   }
+  private portrait: boolean[] = [];
   private images: number[] = [];
   finish() {
     const font = this.add(
@@ -89,7 +98,7 @@ class Pdf {
     const parent = this.objects.length + this.pages.length + 1;
     const children = this.pages.map((ref, i) =>
       this.add(
-        `<< /Type /Page /Parent ${parent} 0 R /MediaBox [0 0 ${pt(297)} ${pt(210)}] /Resources << /Font << /F ${font} 0 R >> /XObject << /Art ${this.images[i]} 0 R >> >> /Contents ${ref} 0 R >>`,
+        `<< /Type /Page /Parent ${parent} 0 R /MediaBox [0 0 ${pt(this.portrait[i] ? 210 : 297)} ${pt(this.portrait[i] ? 297 : 210)}] /Resources << /Font << /F ${font} 0 R >> /XObject << /Art ${this.images[i]} 0 R >> >> /Contents ${ref} 0 R >>`,
       ),
     );
     this.add(
@@ -124,6 +133,19 @@ function sheet(
   col: number,
   grid: ReturnType<typeof tileGrid>,
 ) {
+  if (p.portrait) {
+    const title = p.label.replace(/[^a-z0-9 .-]/gi, " ");
+    return [
+      "0.09 0.1 0.14 rg 0.09 0.1 0.14 RG 0.5 w",
+      `BT /F 9 Tf ${pt(10)} ${pt(287)} Td (Noble NB4 - ${title} - ${p.proof ? "Paper test - " : ""}Provisional size) Tj ET`,
+      "q",
+      `${pt(p.width)} 0 0 ${pt(p.height)} ${pt((210 - p.width) / 2)} ${pt((297 - p.height) / 2)} cm /Art Do`,
+      "Q",
+      `BT /F 9 Tf ${pt(10)} ${pt(8)} Td (A4 - Actual size - One-sided) Tj ET`,
+      `BT /F 8 Tf ${pt(125)} ${pt(8)} Td (CHECK 50 mm) Tj ET`,
+      `${pt(150)} ${pt(9)} m ${pt(200)} ${pt(9)} l S`,
+    ].join(" ");
+  }
   const { tileW: w, tileH: h, cols, rows } = grid;
   const x = (297 - w) / 2,
     y = (210 - h) / 2;
@@ -172,11 +194,13 @@ export async function kitPdf(name: string, panels: Panel[]) {
   if (!panels.length) throw new Error("Choose at least one panel to print.");
   const pdf = new Pdf();
   for (const panel of panels) {
-    const grid = tileGrid(panel);
+    const grid = panel.portrait
+      ? { cols: 1, rows: 1, tileW: panel.width, tileH: panel.height }
+      : tileGrid(panel);
     const image = await pdf.image(panel.url);
     for (let row = 0; row < grid.rows; row++)
       for (let col = 0; col < grid.cols; col++) {
-        pdf.page(image, sheet(name, panel, row, col, grid));
+        pdf.page(image, sheet(name, panel, row, col, grid), panel.portrait);
       }
   }
   return pdf.finish();

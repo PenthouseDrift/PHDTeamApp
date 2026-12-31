@@ -29,13 +29,9 @@ test("Embedded photos and Unicode round trip at a multibyte boundary", () => {
   assert.throws(() => designChunks("invalid"));
 });
 
-const { blank, normalize, nobleSheet } = load(
-  "../src/components/liveries/art.ts",
-);
-const { dimensions, bounds, sections } = load(
-  "../src/components/liveries/noble.ts",
-);
-const { tileGrid } = load("../src/components/liveries/print.ts");
+const { blank, normalize } = load("../src/components/liveries/art.ts");
+const { dimensions, sections } = load("../src/components/liveries/noble.ts");
+const { nb4Pages } = load("../src/components/liveries/nb4Print.ts");
 
 test("NB4 three-section sheets always open at the provisional 88 mm scale", () => {
   for (const [width, calibrated] of [
@@ -71,7 +67,7 @@ test("Legacy NB4 and custom kits keep their existing dimensions", () => {
   }
 });
 
-test("NB4 proof and artwork PDFs use the same provisional four-page A4 size", async () => {
+test("NB4 proof and artwork PDFs use the same three full-size A4 sections", async () => {
   const previous = {
     document: globalThis.document,
     Image: globalThis.Image,
@@ -106,21 +102,72 @@ test("NB4 proof and artwork PDFs use the same provisional four-page A4 size", as
       threeSections: true,
     };
     Object.assign(design.dimensions, dimensions(44.08, true));
-    const width = (bounds[2] * 88) / 141,
-      height = (bounds[3] * 88) / 141;
-    const grid = tileGrid({ width, height });
-    assert.deepEqual([grid.cols, grid.rows], [2, 2]);
     const ctx = new Proxy({}, { get: () => () => {} });
     globalThis.document = {
       createElement: () => ({ getContext: () => ctx, toDataURL: () => "" }),
     };
     for (const proof of [true, false]) {
-      const row = await nobleSheet(design, false, proof);
-      assert.ok(Math.abs(row.width - width) < 1e-8);
-      assert.ok(Math.abs(row.height - height) < 1e-8);
-      assert.match(row.label, /provisional/);
+      const pages = await nb4Pages(design, false, proof);
+      assert.equal(pages.length, 3);
+      for (const [i, page] of pages.entries()) {
+        assert.equal(page.portrait, true);
+        assert.equal(page.proof, proof);
+        assert.deepEqual(
+          [page.width, page.height],
+          dimensions(88, true)[sections[i]],
+        );
+        assert.ok(page.width <= 196 && page.height <= 271);
+      }
     }
   } finally {
     Object.assign(globalThis, previous);
+  }
+});
+
+test("Apex PNG round trips select the original artwork without replacing unrelated uploads", async () => {
+  const { printAssets } = load("../src/components/liveries/nb4Print.ts");
+  const { default: sharp } = await import("sharp");
+  const old = { document: globalThis.document, Image: globalThis.Image };
+  try {
+    globalThis.Image = class {
+      async decode() {
+        const image = sharp(
+          typeof this.src === "string" ? "public" + this.src : this.src,
+        );
+        const { width, height } = await image.metadata();
+        this.naturalWidth = width;
+        this.naturalHeight = height;
+        this.data = await image.ensureAlpha().raw().toBuffer();
+      }
+    };
+    globalThis.document = {
+      createElement: () => ({
+        getContext: () => ({
+          drawImage(img) {
+            this.img = img;
+          },
+          getImageData() {
+            return this.img;
+          },
+        }),
+      }),
+    };
+    for (const name of ["White", "Yellow", "Carbon", "Gold"]) {
+      const path = "/liveries/nb4/" + name + ".webp";
+      const preview = sharp("public/liveries/nb4/preview/" + name + ".webp");
+      const embedded = await preview.png().toBuffer();
+      const design = blank();
+      design.layers.left = [{ asset: "bg", text: name + ".webp" }];
+      design.assets.bg = embedded;
+      assert.equal((await printAssets(design)).bg, path);
+      assert.equal(design.assets.bg, embedded);
+      const master = await sharp("public" + path).metadata();
+      assert.ok(master.width >= 1122);
+      const other = await preview.negate().png().toBuffer();
+      design.assets.bg = other;
+      assert.equal((await printAssets(design)).bg, other);
+    }
+  } finally {
+    Object.assign(globalThis, old);
   }
 });

@@ -432,7 +432,26 @@ export function LiveryStudio() {
       setUndo([]);
     });
   }
+  function a4(action: "print" | "download" | "test") {
+    void run(async () => {
+      const proof = action === "test";
+      if (!proof && !base && !sections.some((key) => d.layers[key].length))
+        throw Error("Include base colour or add artwork.");
+      tell("Preparing three A4 pages…");
+      const { nb4Pages, printNB4 } = await import("./nb4Print");
+      const pages = await nb4Pages(d, base, proof);
+      const { printKit } = await import("./print");
+      if (action === "print") {
+        await printNB4(pages);
+        tell("If the print dialogue did not open, download the PDF.");
+      } else {
+        await printKit(proof ? "NB4-paper-test" : name, pages);
+        tell("Choose A4, Actual size and one-sided printing.");
+      }
+    });
+  }
   function proof() {
+    if (three) return a4("test");
     void run(async () => {
       const { printKit } = await import("./print");
       await printKit("NB4 test " + measured + " mm", [
@@ -444,6 +463,7 @@ export function LiveryStudio() {
     });
   }
   function pdf() {
+    if (three) return a4("download");
     void run(async () => {
       if (nb4 && !three && !d.calibrated)
         throw Error("Enter the measured frame width before exporting.");
@@ -687,6 +707,11 @@ export function LiveryStudio() {
           <button className={ui.primary} onClick={() => save()}>
             Save
           </button>
+          {three && (
+            <button className={ui.primary} onClick={() => a4("print")}>
+              Print A4
+            </button>
+          )}
           <button onClick={pdf}>Download PDF ↓</button>
         </div>
         <div className={ui.layout}>
@@ -733,8 +758,9 @@ export function LiveryStudio() {
                     <>
                       <strong>Fixed frame width · {measured} mm</strong>
                       <p>
-                        Provisional size. Print at 100%, check the 50 mm line and
-                        test the fit before cutting vinyl.
+                        Provisional size. Use A4, one-sided, at Actual size
+                        (100%). Turn off Fit to page. Check the 50 mm line and
+                        test the fit on paper first.
                       </p>
                     </>
                   ) : (
@@ -788,11 +814,15 @@ export function LiveryStudio() {
                   <button onClick={proof}>
                     Paper test · {measured} mm frame
                   </button>
-                  <p>
-                    {d.calibrated ? "Sheet" : "Estimated sheet"} ·{" "}
-                    {((sheet[2] * measured) / frameWidth).toFixed(1)} ×{" "}
-                    {((sheet[3] * measured) / frameWidth).toFixed(1)} mm
-                  </p>
+                  {three ? (
+                    <p>3 A4 pages · One section per page</p>
+                  ) : (
+                    <p>
+                      {d.calibrated ? "Sheet" : "Estimated sheet"} ·{" "}
+                      {((sheet[2] * measured) / frameWidth).toFixed(1)} ×{" "}
+                      {((sheet[3] * measured) / frameWidth).toFixed(1)} mm
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -968,20 +998,22 @@ export function LiveryStudio() {
               />{" "}
               Include base colour in print
             </label>
-            <p>
-              {nb4 ? (
-                "Traced from a reference image. Check all cutouts on paper first. The PDF combines all sections."
-              ) : (
-                <>
-                  Estimated sizes. Measure your hardware and adjust each panel
-                  before printing.{" "}
-                  {flat
-                    ? "The preview shows the base colour. With colour enabled the PDF includes this piece and all decorated pieces."
-                    : "The model is a visual guide."}
-                </>
-              )}{" "}
-              Print a paper test at 100% before cutting vinyl.
-            </p>
+            {!three && (
+              <p>
+                {nb4 ? (
+                  "Traced from a reference image. Check all cutouts on paper first. The PDF combines all sections."
+                ) : (
+                  <>
+                    Estimated sizes. Measure your hardware and adjust each panel
+                    before printing.{" "}
+                    {flat
+                      ? "The preview shows the base colour. With colour enabled the PDF includes this piece and all decorated pieces."
+                      : "The model is a visual guide."}
+                  </>
+                )}{" "}
+                Print a paper test at 100% before cutting vinyl.
+              </p>
+            )}
           </div>
           <div className={ui.panel}>
             <h2>Artwork</h2>
