@@ -245,19 +245,28 @@ export function LiveryStudio() {
     if (home) return;
     let live = true;
     const timer = setTimeout(() => {
-      Promise.all(
-        (flat ? [p] : panels).map(async (key) => [
-          key,
-          flat || d.layers[key].length
-            ? await renderPanel(
-                d,
-                key,
-                Math.min(flat ? 16 : 5, 1400 / Math.max(...d.dimensions[key])),
-                flat,
-              )
-            : "",
-        ]),
-      )
+      const artwork = three
+        ? import("./nb4Print").then(({ printAssets }) => printAssets(d))
+        : Promise.resolve(d.assets);
+      artwork
+        .then((assets) =>
+          Promise.all(
+            (flat ? [p] : panels).map(async (key) => [
+              key,
+              flat || d.layers[key].length
+                ? await renderPanel(
+                    { ...d, assets },
+                    key,
+                    Math.min(
+                      flat ? 16 : 5,
+                      1400 / Math.max(...d.dimensions[key]),
+                    ),
+                    flat,
+                  )
+                : "",
+            ]),
+          ),
+        )
         .then((rows) => {
           if (live) show(Object.fromEntries(rows.filter((row) => row[1])));
         })
@@ -269,7 +278,7 @@ export function LiveryStudio() {
       live = false;
       clearTimeout(timer);
     };
-  }, [d, p, flat, home]);
+  }, [d, p, flat, home, three]);
   function commit(next: Design) {
     setUndo([...undo.slice(-19), d]);
     set(next);
@@ -815,7 +824,7 @@ export function LiveryStudio() {
                     Paper test · {measured} mm frame
                   </button>
                   {three ? (
-                    <p>3 A4 pages · One section per page</p>
+                    <p>3 A4 pages · 400 dpi · One section per page</p>
                   ) : (
                     <p>
                       {d.calibrated ? "Sheet" : "Estimated sheet"} ·{" "}

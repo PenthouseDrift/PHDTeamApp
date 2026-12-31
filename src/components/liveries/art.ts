@@ -271,6 +271,7 @@ export async function renderPanel(
         await img.decode();
         cache.set(l.asset, img);
       }
+      ctx.imageSmoothingQuality = "high";
       const [a, b, e, f] = l.crop.map((v) => v / 100);
       ctx.drawImage(
         img,

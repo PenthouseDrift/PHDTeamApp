@@ -104,7 +104,10 @@ test("NB4 proof and artwork PDFs use the same three full-size A4 sections", asyn
     Object.assign(design.dimensions, dimensions(44.08, true));
     const ctx = new Proxy({}, { get: () => () => {} });
     globalThis.document = {
-      createElement: () => ({ getContext: () => ctx, toDataURL: () => "" }),
+      createElement: () => ({
+        getContext: () => ctx,
+        toDataURL: () => "data:image/png;base64,",
+      }),
     };
     for (const proof of [true, false]) {
       const pages = await nb4Pages(design, false, proof);
@@ -159,12 +162,20 @@ test("Apex PNG round trips select the original artwork without replacing unrelat
       const design = blank();
       design.layers.left = [{ asset: "bg", text: name + ".webp" }];
       design.assets.bg = embedded;
-      assert.equal((await printAssets(design)).bg, path);
+      const upgraded = (await printAssets(design)).bg;
+      if (name === "Gold") assert.equal(upgraded, path);
+      else {
+        assert.match(upgraded, /^data:image\/svg/);
+        const vector = Buffer.from(decodeURIComponent(upgraded.split(",")[1]));
+        const meta = await sharp(vector).metadata();
+        assert.deepEqual([meta.width, meta.height], [3600, 4500]);
+        assert.ok(!vector.toString().includes("<image"));
+      }
       assert.equal(design.assets.bg, embedded);
       const master = await sharp("public" + path).metadata();
       assert.ok(master.width >= 1122);
       const other = await preview.negate().png().toBuffer();
-      design.assets.bg = other;
+      design.assets = { bg: other };
       assert.equal((await printAssets(design)).bg, other);
     }
   } finally {

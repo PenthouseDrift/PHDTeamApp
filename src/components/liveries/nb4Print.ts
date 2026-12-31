@@ -1,11 +1,12 @@
+import { apexSvg, type ApexFinish } from "./apex";
 import { normalize, renderPanel, type Design } from "./art";
 import { frames, sectionPath, sections } from "./noble";
 
-const ppm = 300 / 25.4;
+const ppm = 400 / 25.4;
 
 // Early Apex designs embedded small WebPs re-encoded by the upload canvas.
 // Names alone can't identify an image. Compare decoded artwork before using
-// the matching original, and never change the saved design or its preview.
+// the corresponding print master. Saved uploads stay untouched.
 function pixels(image: HTMLImageElement) {
   const c = document.createElement("canvas");
   c.width = image.naturalWidth;
@@ -15,7 +16,19 @@ function pixels(image: HTMLImageElement) {
   return ctx.getImageData(0, 0, c.width, c.height).data;
 }
 
-export async function printAssets(d: Design) {
+// Reuse the result across drag events without retaining discarded designs.
+const resolved = new WeakMap<Design["assets"], Promise<Design["assets"]>>();
+export function printAssets(d: Design) {
+  const prior = resolved.get(d.assets);
+  if (prior) return prior;
+  const pending = resolvePrintAssets(d).catch((error) => {
+    resolved.delete(d.assets);
+    throw error;
+  });
+  resolved.set(d.assets, pending);
+  return pending;
+}
+async function resolvePrintAssets(d: Design) {
   const assets = { ...d.assets };
   const checked = new Set<string>();
   for (const key of sections) {
@@ -43,7 +56,11 @@ export async function printAssets(d: Design) {
       let delta = 0;
       for (let i = 0; i < a.length; i++) delta += Math.abs(a[i] - b[i]);
       if (delta / a.length > 1) continue;
-      assets[asset] = "/liveries/nb4/" + text;
+      assets[asset] =
+        text === "Gold.webp"
+          ? "/liveries/nb4/Gold.webp"
+          : "data:image/svg+xml;charset=utf-8," +
+            encodeURIComponent(apexSvg(text.slice(0, -5) as ApexFinish));
     }
   }
   return assets;
@@ -72,6 +89,8 @@ export async function nb4Pages(input: Design, base: boolean, proof = false) {
     } else {
       url = await renderPanel(d, key, ppm, base);
     }
+    if (!url.startsWith("data:image/png"))
+      throw Error("The browser could not render the full-size section.");
     pages.push({ label, width, height, url, portrait: true, proof });
   }
   return pages;
