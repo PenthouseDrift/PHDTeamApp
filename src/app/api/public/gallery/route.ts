@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import { getWeeklyWinners } from "@/actions/admin/showcase";
-import { getShowcaseEntries } from "@/actions/showcase";
 import { getWebsiteGalleryImages } from "@/actions/admin/gallery";
 
 export const dynamic = "force-dynamic";
@@ -8,9 +6,7 @@ export const dynamic = "force-dynamic";
 /**
  * Public, cross-origin gallery feed for the marketing website.
  *
- * Aggregates images from two sources:
- *   - admin-curated website gallery (getWebsiteGalleryImages)
- *   - shell showcase (weekly winners, falling back to recent entries)
+ * Serves the admin-curated website gallery (getWebsiteGalleryImages).
  *
  * No auth: this route lives under /api/public/* which is excluded from the
  * auth middleware. CORS is added manually since the app has no global CORS.
@@ -54,7 +50,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
 type GalleryItem = {
   src: string;
   alt: string;
-  source: "gallery" | "showcase";
+  source: "gallery";
 };
 
 export async function OPTIONS(request: Request) {
@@ -68,15 +64,11 @@ export async function GET(request: Request) {
   const cors = corsHeaders(request.headers.get("origin"));
 
   try {
-    const [gallery, winners, entries] = await Promise.all([
-      getWebsiteGalleryImages(),
-      getWeeklyWinners(20).catch(() => []),
-      getShowcaseEntries(20).catch(() => []),
-    ]);
+    const gallery = await getWebsiteGalleryImages();
 
     const items: GalleryItem[] = [];
 
-    // 1. Admin-curated gallery images (highest priority).
+    // Admin-curated gallery images.
     for (const img of gallery) {
       if (img.imageUrl) {
         items.push({
@@ -87,19 +79,7 @@ export async function GET(request: Request) {
       }
     }
 
-    // 2. Shell showcase — prefer winners, fall back to recent entries.
-    const showcase = winners.length > 0 ? winners : entries;
-    for (const shell of showcase) {
-      if (shell.imageUrl) {
-        items.push({
-          src: shell.imageUrl,
-          alt: shell.description || "Shell showcase build",
-          source: "showcase",
-        });
-      }
-    }
-
-    // De-duplicate by URL, preserving source priority order above.
+    // De-duplicate by URL, keeping the first occurrence.
     const seen = new Set<string>();
     const deduped = items.filter((item) => {
       if (seen.has(item.src)) return false;

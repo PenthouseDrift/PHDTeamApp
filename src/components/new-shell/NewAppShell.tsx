@@ -13,7 +13,7 @@ import { ShellIcon, TabIcon, type ShellIconName } from "./shell-icons";
 
 /**
  * App shell for the NEW member experience. It wraps every existing member page
- * (cars, marketplace, calculator, showcase, profile, ...) so they all share one
+ * (cars, marketplace, calculator, profile, ...) so they all share one
  * navigation model:
  *   - 5 tabs (Home / Garage / Passes / Market / Menu), bottom bar on mobile and
  *     sidebar on desktop, with the DriftClash game as a raised round button in the
@@ -35,7 +35,6 @@ interface ShellUser {
 interface NewAppShellProps {
   user: ShellUser;
   unreadNotifications: number;
-  winnerSelectionPending: boolean;
   /** Development build: leave room for the floating dev-tools cog. */
   isDev: boolean;
   /** Active dev impersonation, shown as a strip so it's obvious on every page. */
@@ -47,7 +46,6 @@ const EXPLORE_LINKS: { href: string; label: string; icon: ShellIconName }[] = [
   { href: "/cards?tab=play", label: "Play", icon: "game" },
   { href: "/cards?tab=collection", label: "My cards", icon: "cards" },
   { href: "/cards?tab=store", label: "Card packs", icon: "basket" },
-  { href: "/showcase", label: "Shell showcase", icon: "showcase" },
   { href: "/dashboard2/events", label: "Track events", icon: "events" },
   { href: "/dashboard2/guest", label: "Guest check-in", icon: "guest" },
 ];
@@ -173,7 +171,6 @@ function SectionChips({ pathname }: { pathname: string }) {
 export function NewAppShell({
   user,
   unreadNotifications,
-  winnerSelectionPending,
   isDev,
   impersonation,
   children,
@@ -203,9 +200,6 @@ export function NewAppShell({
         {active && <span className="absolute left-1/2 top-0 h-0.5 w-8 -translate-x-1/2 rounded-full bg-amber-500" />}
         <TabIcon tab={tab.key} className="h-6 w-6" />
         {tab.label}
-        {tab.key === "menu" && isStaff && winnerSelectionPending && (
-          <span className="absolute right-1/4 top-1.5 h-2 w-2 rounded-full bg-amber-500" />
-        )}
       </Link>
     );
   };
@@ -270,9 +264,6 @@ export function NewAppShell({
                 <ShellIcon name="admin" className="h-5 w-5" />
                 {user.role === "moderator" ? "Mod panel" : "Admin panel"}
               </span>
-              {winnerSelectionPending && (
-                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-500" title="Weekly winner needs selecting" />
-              )}
             </Link>
           )}
         </nav>

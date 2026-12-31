@@ -1,11 +1,11 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { revalidatePath, unstable_cache } from "next/cache";
-import { auth } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
 import { redis } from "@/lib/redis";
 import { sanitizeCard, type CardData } from "@/lib/card-maker";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * Saved trading cards (admin card maker).
@@ -18,9 +18,9 @@ import type { ActionResult } from "@/types";
 const INDEX = "cards:index";
 const cardKey = (id: string) => `card:${id}`;
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 function parseCard(raw: unknown): CardData | null {
@@ -75,35 +75,5 @@ export async function deleteCard(id: string): Promise<ActionResult<null>> {
     return { success: true, data: null };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Could not delete the card" };
-  }
-}
-
-export interface ShowcaseImage {
-  shellId: string;
-  imageUrl: string;
-  description: string;
-}
-
-// Loaded only when the admin opens the "Showcase" tab, and cached: reading the
-// entries costs one HGETALL each and the list barely changes.
-const loadShowcaseImages = unstable_cache(
-  async (limit: number): Promise<ShowcaseImage[]> => {
-    const { getShowcaseEntries } = await import("@/actions/showcase");
-    const entries = await getShowcaseEntries(limit);
-    return entries
-      .filter((e) => /^https:\/\//i.test(e.imageUrl))
-      .map((e) => ({ shellId: e.shellId, imageUrl: e.imageUrl, description: e.description }));
-  },
-  ["card-maker-showcase"],
-  { revalidate: 600, tags: ["showcase"] }
-);
-
-/** Photos members have submitted to the Shell Showcase, newest first. Admin only. */
-export async function listShowcaseImages(limit = 48): Promise<ShowcaseImage[]> {
-  if (!(await requireAdmin())) return [];
-  try {
-    return await loadShowcaseImages(limit);
-  } catch {
-    return [];
   }
 }

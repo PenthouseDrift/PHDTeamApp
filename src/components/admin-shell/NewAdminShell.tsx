@@ -29,6 +29,8 @@ interface ShellUser {
   name?: string | null;
   image?: string | null;
   role?: "admin" | "moderator" | "member" | "asbo-rc";
+  /** The site owner, the only one who sees the DriftClash admin tools. */
+  owner?: boolean;
 }
 
 const TAB_ICONS: Record<AdminTabKey, ShellIconName> = {
@@ -159,7 +161,7 @@ export function NewAdminShell({
               {tab.label}
             </Link>
           ))}
-          {user.role === "admin" && <StudioLinks pathname={pathname}/>}
+          {user.owner && <StudioLinks pathname={pathname}/>}
         </nav>
 
         <div className="space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">

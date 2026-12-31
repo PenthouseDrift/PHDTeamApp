@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { getTodayCheckIns, getSelfCheckInStatus } from "@/actions/admin/checkins";
 import { getActiveRentals } from "@/actions/admin/rentals";
-import { getCurrentWeekWinnerInfo } from "@/actions/admin/showcase";
 import { getActiveShopOrders } from "@/actions/orders";
 import { getReservedListings } from "@/actions/marketplace";
 import { getReservationContext } from "@/actions/marketplace-reservations";
@@ -19,7 +18,7 @@ import { getFacilitatedPayoutReport } from "@/actions/phd-facilitated";
  * "Today" for staff in the new experience, laid out for a desktop screen and working on a phone.
  *
  * It answers, in order: what do I do right now (check someone in), what is the state of play (a row of figures that each jump to
- * their section), and is anything wrong (unpaid, overdue rentals, winner). On a wide screen the work sits in a main column
+ * their section), and is anything wrong (unpaid, overdue rentals). On a wide screen the work sits in a main column
  * (check-in, alerts, Click & Collect, unpaid) with the money and shortcuts beside it. On a phone the same things stack, and the
  * row of figures at the top jumps straight to each one, so nothing is lost at the bottom of a long page.
  *
@@ -50,11 +49,10 @@ function holdersText(
 }
 
 export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
-  const [todayCheckIns, activeRentals, selfCheckInOpen, winnerInfo, orders, reserved, reservationCtx, unpaidGroups, payoutReport] = await Promise.all([
+  const [todayCheckIns, activeRentals, selfCheckInOpen, orders, reserved, reservationCtx, unpaidGroups, payoutReport] = await Promise.all([
     getTodayCheckIns(),
     getActiveRentals(),
     getSelfCheckInStatus(),
-    isModerator ? Promise.resolve(null) : getCurrentWeekWinnerInfo(),
     // Admin-gated inside the action; [] for moderators.
     getActiveShopOrders(),
     // Admin-gated too: marketplace items held for a buyer. [] for moderators.
@@ -80,9 +78,6 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
   const unpaidTotal = unpaidGroups.reduce((sum, g) => sum + g.totalOwed, 0);
   const owedToOwners = payoutReport?.outstandingToOwners ?? 0;
 
-  const day = new Date().getDay();
-  const winnerDue = !isModerator && (day === 0 || day === 6) && winnerInfo !== null && !winnerInfo.shellId;
-
   const alerts: Array<{ key: string; icon: string; title: string; desc: string; href: string; urgent: boolean }> = [];
   if (overdue > 0) {
     alerts.push({
@@ -92,16 +87,6 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
       desc: "These sessions have passed their time limit.",
       href: "/admin/check-in",
       urgent: true,
-    });
-  }
-  if (winnerDue) {
-    alerts.push({
-      key: "winner",
-      icon: "🏆",
-      title: "Pick this week's showcase winner",
-      desc: day === 0 ? "Last chance before the week resets." : "Voting is closed, so you can choose now.",
-      href: "/admin/showcase-winners",
-      urgent: day === 0,
     });
   }
 

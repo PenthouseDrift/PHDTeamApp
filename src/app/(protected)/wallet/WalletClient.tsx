@@ -1,5 +1,6 @@
 "use client";
 
+import { getRemainingDays } from "@/lib/membership-utils";
 import { useState } from "react";
 import type { Wallet, Membership } from "@/types";
 import type { PriceBreakdown } from "@/lib/pricing";
@@ -22,7 +23,6 @@ interface WalletClientProps {
   wallet: Wallet;
   membership: Membership | null;
   pricing: WalletPricing;
-  onPurchaseItem?: (itemType: "daypass" | "rental", quantity: number) => Promise<void>;
   onTestAddBalance?: (itemType: "daypass" | "rental", quantity: number) => Promise<void>;
 }
 
@@ -36,7 +36,6 @@ export function WalletClient({
   membership,
   userRole,
   pricing,
-  onPurchaseItem,
   onTestAddBalance,
 }: WalletClientProps) {
   const [dayPassQty, setDayPassQty] = useState(1);
@@ -55,7 +54,7 @@ export function WalletClient({
   // Whole days left; floors to 0 within the final 24h.
   const remainingDays =
     membership && isMembershipActive
-      ? Math.max(0, Math.floor((membership.expiresAt - Date.now()) / 86_400_000))
+      ? getRemainingDays(membership)
       : 0;
   // Active but expiring later today → prompt an early renewal.
   const isLastDay = isMembershipActive && remainingDays === 0;
@@ -63,7 +62,7 @@ export function WalletClient({
   async function handleBuy(itemType: "daypass" | "rental", qty: number) {
     setIsSubmitting(true);
     try {
-      const res = await createWalletCheckout(userId, itemType, qty);
+      const res = await createWalletCheckout(userId, itemType, qty, `${window.location.origin}/wallet`);
       if (!res.success) {
         alert(res.error || "Payment checkout failed");
         return;
@@ -107,6 +106,7 @@ export function WalletClient({
           label={embedded.itemLabel}
           successTitle="Payment received"
           successBody={() => "Your payment was successful and your wallet has been topped up."}
+          autoReturn
           doneHref="/wallet"
           doneLabel="Back to wallet"
         />

@@ -8,10 +8,10 @@ const { adminTabsFor, adminBackFor } = load("../src/lib/admin-nav.ts");
 const { storedRole, shouldRefreshRole } = load("../src/lib/session-role.ts");
 const links = (groups) => groups.flatMap((g) => g.items.map((i) => i.href));
 
-test("Only staff see the portal, only admins see authoring, reports and publishing", () => {
+test("Only staff see the portal, only admins see reports and publishing, only the owner sees DriftClash tools", () => {
   for (const classic of [true, false]) {
     for (const role of ["member", "asbo-rc", "other", undefined]) {
-      const hrefs = links(memberDirectory(role, classic, true));
+      const hrefs = links(memberDirectory(role, classic));
       assert.equal(
         hrefs.some((h) => h.startsWith("/admin")),
         false,
@@ -20,7 +20,7 @@ test("Only staff see the portal, only admins see authoring, reports and publishi
       assert.deepEqual(staffDirectory(role, classic), []);
       assert.deepEqual(adminTabsFor(role), []);
     }
-    const modLinks = links([...memberDirectory("moderator", classic, true), ...staffDirectory("moderator", classic)]);
+    const modLinks = links([...memberDirectory("moderator", classic), ...staffDirectory("moderator", classic)]);
     assert.deepEqual([...new Set(modLinks.filter((h) => h.startsWith("/admin")))].sort(), [
       "/admin",
       "/admin/check-in",
@@ -28,24 +28,25 @@ test("Only staff see the portal, only admins see authoring, reports and publishi
       "/admin/members",
       "/admin/notes",
     ]);
-    const adminLinks = links([...memberDirectory("admin", classic, true), ...staffDirectory("admin", classic)]);
-    for (const path of [
-      "/admin/card-maker",
-      "/admin/driftclash/packs",
-      "/admin/activity",
-      "/admin/facebook",
-      "/admin/showcase-winners",
-    ])
-      assert.ok(adminLinks.includes(path));
+    const adminLinks = links([...memberDirectory("admin", classic), ...staffDirectory("admin", classic)]);
+    for (const path of ["/admin/activity", "/admin/facebook"]) assert.ok(adminLinks.includes(path));
+    // Other admins never see the DriftClash admin tools.
+    assert.ok(!adminLinks.some((h) => h.startsWith("/admin/driftclash") || h === "/admin/card-maker" || h === "/admin/challenges"));
     assert.ok(!adminLinks.includes("/membership/purchase"));
+    const ownerLinks = links([...memberDirectory("admin", classic, false, true), ...staffDirectory("admin", classic, true)]);
+    for (const path of ["/admin/card-maker", "/admin/driftclash/packs", "/admin/driftclash", "/admin/challenges"])
+      assert.ok(ownerLinks.includes(path), path);
+    // The owner flag means nothing without the admin role.
+    assert.ok(!links(memberDirectory("moderator", classic, false, true)).includes("/admin/card-maker"));
+    assert.ok(!links(staffDirectory("moderator", classic, true)).includes("/admin/driftclash"));
   }
 });
 
 test("Directory destinations exist and member packs open the intended game tab", () => {
   for (const groups of [
-    memberDirectory("admin"),
+    memberDirectory("admin", false, false, true),
     memberDirectory("asbo-rc", true),
-    staffDirectory("admin"),
+    staffDirectory("admin", false, true),
     driftClashDirectory(3),
   ]) {
     const hrefs = links(groups);
@@ -58,7 +59,8 @@ test("Directory destinations exist and member packs open the intended game tab",
   }
   assert.deepEqual(links(filterDirectory(memberDirectory("member"), "card packs", "DriftClash")), ["/cards?tab=store"]);
   assert.deepEqual(links(filterDirectory(staffDirectory("moderator"), "pack maker", "")), []);
-  assert.deepEqual(links(filterDirectory(staffDirectory("admin"), "pack maker", "")), ["/admin/driftclash/packs"]);
+  assert.deepEqual(links(filterDirectory(staffDirectory("admin"), "pack maker", "")), []);
+  assert.deepEqual(links(filterDirectory(staffDirectory("admin", false, true), "pack maker", "")), ["/admin/driftclash/packs"]);
   assert.equal(adminBackFor("/admin/driftclash/registrations/one"), "/admin/driftclash/registrations");
 });
 
@@ -76,9 +78,26 @@ test("Battle Pass visibility matches the game for members and previewing admins"
   for (const classic of [true,false]) {
     const pass = "/cards?tab=battle-pass";
     for (const role of ["member", "moderator", "asbo-rc"]) {
-      assert.ok(!links(memberDirectory(role, classic, false, false)).includes(pass));
-      assert.ok(links(memberDirectory(role, classic, false, true)).includes(pass));
+      assert.ok(!links(memberDirectory(role, classic, false)).includes(pass));
+      assert.ok(links(memberDirectory(role, classic, true)).includes(pass));
     }
-    assert.ok(links(memberDirectory("admin", classic, false, false)).includes(pass));
+    assert.ok(links(memberDirectory("admin", classic, false)).includes(pass));
   }
+});
+
+test("Marketplace previews match terms across fields and exclude private listing details", () => {
+  const { listingMatcher, searchEntry } = load("../src/lib/marketplace-search.ts");
+  const entry = searchEntry({
+    listingId: "wheel", title: "Topline wheels", price: 9.99, category: "Wheels & tyres",
+    description: "Offset 7mm", location: "Leigh", status: "available", images: ["front", "back"],
+    hasVariations: true, variants: [{ name: "Chrome", consignmentPrice: 4 }],
+    contactValue: "private", ownerPayoutPrice: 5,
+  });
+  assert.ok(listingMatcher(" CHROME   7mm Topline leigh tyres ")(entry));
+  assert.ok(!listingMatcher("Topline red")(entry));
+  assert.ok(!listingMatcher("private")(entry));
+  assert.deepEqual(entry.item, {
+    listingId: "wheel", title: "Topline wheels", price: 9.99, category: "Wheels & tyres",
+    status: "available", hasVariations: true, image: "front",
+  });
 });

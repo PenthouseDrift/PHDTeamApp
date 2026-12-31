@@ -160,9 +160,6 @@ export function NotificationsPopover({ userId, initialUnreadCount = 0 }: Notific
     if (item.url) {
       setIsOpen(false);
       router.push(item.url);
-    } else if (item.shellId || item.targetType === "shell") {
-      setIsOpen(false);
-      router.push(`/showcase?open=${item.shellId}`);
     } else if (item.type === "global" || item.type === "event_reminder") {
       // Show full message in a modal instead of blind routing
       setSelectedNotification(item);

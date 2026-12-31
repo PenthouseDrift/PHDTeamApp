@@ -2,10 +2,10 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import { ART_PROMPT_MAX } from "@/lib/card-maker";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 export interface AdminCustomPrompt {
   id: string;
@@ -18,9 +18,9 @@ export interface AdminCustomPrompt {
 const INDEX = "admin:custom_prompts:index";
 const promptKey = (id: string) => `admin:custom_prompt:${id}`;
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 function parsePrompt(raw: unknown): AdminCustomPrompt | null {

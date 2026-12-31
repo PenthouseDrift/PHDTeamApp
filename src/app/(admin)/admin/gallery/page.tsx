@@ -32,7 +32,7 @@ export default async function AdminGalleryPage() {
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           Upload photos to feature in the &ldquo;From the Track&rdquo; gallery on the public
           website. Images marked <span className="font-semibold">Show on website</span> appear
-          alongside shell showcase winners and newsfeed photos.
+          alongside newsfeed photos.
         </p>
 
         <GalleryAdminClient initialImages={images} />

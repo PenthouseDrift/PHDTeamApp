@@ -1,4 +1,5 @@
 "use server";
+import { isOwnerSession } from "@/lib/owner-server";
 import {inventoryKey} from "@/tcg/ability-inventory";
 import {rollAbilityCard,abilityKey,type AbilityCard} from "@/tcg/car-abilities";
 
@@ -786,7 +787,7 @@ export async function previewOpenPackAction(
   options?: { tier?: PreviewTier }
 ): Promise<ActionResult<{ cards: MemberCard[]; packName: string }>> {
   const user = await currentUser();
-  if (!user || user.role !== "admin") return { success: false, error: "Only admins can preview a pack opening." };
+  if (!user || !(await isOwnerSession())) return { success: false, error: "Only the owner can preview a pack opening." };
 
   try {
     const isStandard = packId === STANDARD_PACK_ID;
@@ -1147,9 +1148,9 @@ export async function openCustomPackWithCar(
 
 // ── Admin Pack & Store Management Actions ───────────────────────────────────
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 export async function updateStandardPackPriceAction(

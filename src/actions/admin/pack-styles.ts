@@ -3,7 +3,6 @@
 import { isStyleSample } from "@/lib/card-motion";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import { isBlobUrl } from "@/lib/card-art-generate";
 import {
@@ -18,15 +17,16 @@ import {
 import { MAX_PACK_STYLES, PACK_STYLES_INDEX, loadPackStyle, loadPackStyles, packStyleKey } from "@/lib/pack-styles-store";
 import { loadAllPackConfigs, savePackConfig } from "@/lib/pack-config-store";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * The style library: reusable custom looks (an art prompt and a card frame). A style does nothing on
  * its own; packs choose which styles they use and how often (see driftclash-packs.ts).
  */
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 function revalidate() {

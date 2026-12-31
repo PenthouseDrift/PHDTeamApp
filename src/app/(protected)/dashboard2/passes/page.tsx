@@ -1,3 +1,6 @@
+import { recoverWalletPurchase } from "@/lib/buyer-checkout";
+import { getSelfCheckInStatus, isUserCheckedInToday } from "@/actions/admin/checkins";
+import { parseAutoCheckInPrefs } from "@/lib/auto-checkin-prefs";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getMemberHash } from "@/lib/dashboard-pref";
@@ -22,10 +25,13 @@ export default async function PassesPage() {
   const userId = session.user.id;
   const isStaff = session.user.role === "admin" || session.user.role === "moderator";
 
-  const [membershipRes, walletRes, memberData] = await Promise.all([
+  await recoverWalletPurchase(userId);
+  const [membershipRes, walletRes, memberData, open, checkedIn] = await Promise.all([
     getMembership(userId),
     getWallet(userId),
     getMemberHash(userId),
+    getSelfCheckInStatus(),
+    isUserCheckedInToday(userId),
   ]);
 
   const membership = membershipRes.success ? membershipRes.data : null;
@@ -62,6 +68,8 @@ export default async function PassesPage() {
         <PassesClient
           userId={userId}
           isStaff={isStaff}
+          checkInOpen={open && !checkedIn}
+          autoPrefs={parseAutoCheckInPrefs(memberData)}
           isDev={process.env.NODE_ENV === "development"}
           membership={{
             active,

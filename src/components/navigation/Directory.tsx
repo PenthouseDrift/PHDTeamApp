@@ -1,17 +1,60 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import { getMarketplaceSearchIndex } from "@/actions/marketplace";
+import { previewMatches, type SearchEntry } from "@/lib/marketplace-search";
 import Link from "next/link";
 import { ShellIcon } from "@/components/new-shell/shell-icons";
 import { filterDirectory, type Section } from "@/lib/directory";
 
+// Share the in-flight request across keystrokes and both member directories.
+// Only load after a search pause, never on a plain dashboard visit.
+let indexRequest: Promise<SearchEntry[]> | undefined;
+let expiresAt = 0;
+function loadIndex() {
+  if (!indexRequest || Date.now() >= expiresAt) {
+    expiresAt = Date.now() + 60_000;
+    indexRequest = getMarketplaceSearchIndex().catch((error) => {
+      indexRequest = undefined;
+      throw error;
+    });
+  }
+  return indexRequest;
+}
+
 export function Directory({ sections, searchOnly = false }: { sections: Section[]; searchOnly?: boolean }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const searching = Boolean(query.trim());
+  const term = query.trim();
+  const searching = Boolean(term);
+  const marketplace = sections.some((group) => group.label === "Marketplace");
+  const searchProducts = marketplace && (!category || category === "Marketplace") && term.length >= 2;
+  const [index, setIndex] = useState<SearchEntry[]>();
+  const [failedTerm, setFailedTerm] = useState("");
+  const failed = searchProducts && failedTerm === term && !index;
+  const products = searchProducts && index ? previewMatches(index, term) : undefined;
+  const loading = searchProducts && !index && !failed;
+
+  useEffect(() => {
+    if (!searchProducts) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      loadIndex().then(
+        (entries) => { if (active) setIndex(entries); },
+        () => { if (active) setFailedTerm(term); },
+      );
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchProducts, term]);
+
   const visible = searchOnly && !searching ? [] : filterDirectory(sections, query, category);
+  const pageCount = visible.reduce((n, group) => n + group.items.length, 0);
   return (
-    <nav className="space-y-5" aria-label="Find a page">
+    <nav className="space-y-5" aria-label={marketplace ? "Find a page or listing" : "Find a page"}>
       <div className="space-y-3">
         <div className="relative flex items-center rounded-2xl bg-white pl-4 ring-1 ring-inset ring-zinc-200 focus-within:ring-2 focus-within:ring-amber-500 dark:bg-zinc-900 dark:ring-zinc-700">
           <svg
@@ -27,8 +70,9 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
           </svg>
           <input
             type="search"
-            aria-label="Search pages"
-            placeholder="Search pages and tools"
+            aria-label={marketplace ? "Search pages and marketplace" : "Search pages"}
+            placeholder={marketplace ? "Search pages and marketplace" : "Search pages and tools"}
+            maxLength={120}
             value={query}
             onKeyDown={(event) => {
               if (event.key === "Escape") setQuery("");
@@ -36,7 +80,7 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
             onChange={(e) => {
               setQuery(e.target.value);
             }}
-            className="w-full bg-transparent px-3 py-3 text-base text-zinc-900 outline-none dark:text-zinc-100"
+            className="w-full bg-transparent px-3 py-3 text-base text-zinc-900 focus-visible:outline-hidden! dark:text-zinc-100"
           />
         </div>
         {!searchOnly && (
@@ -56,11 +100,18 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
         )}
       </div>
       <span role="status" className="sr-only">
-        {(!searchOnly || searching) && `${visible.reduce((n, g) => n + g.items.length, 0)} pages`}
+        {(!searchOnly || searching) && `${pageCount} page${pageCount === 1 ? "" : "s"}`}
+        {products && `, ${products.total} marketplace listing${products.total === 1 ? "" : "s"}`}
       </span>
-      {(!searchOnly || searching) && !visible.length && (
+      {loading && <p role="status" className="px-1 text-sm text-zinc-500">Searching marketplace…</p>}
+      {failed && (
+        <p role="alert" className="text-sm">
+          Marketplace search is unavailable. <Link className="font-bold underline" href={`/marketplace?q=${encodeURIComponent(term)}`}>Try in Marketplace</Link>
+        </p>
+      )}
+      {(!searchOnly || searching) && !visible.length && !loading && !products?.total && !failed && (
         <p className="text-sm text-zinc-600 dark:text-zinc-300">
-          No matching pages.{" "}
+          {searchProducts ? "No matching pages or listings." : "No matching pages."}{" "}
           <button
             type="button"
             className="font-bold underline"
@@ -72,6 +123,37 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
             Clear filters
           </button>
         </p>
+      )}
+      {products && products.total > 0 && (
+        <section className="space-y-2" aria-label="Marketplace listings">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-600 dark:text-zinc-400">Marketplace</h2>
+            <Link href={`/marketplace?q=${encodeURIComponent(term)}`} prefetch={false}
+              className="py-1 text-xs font-bold text-amber-800 hover:underline dark:text-amber-400">
+              View all ({products.total}) →
+            </Link>
+          </div>
+          <div className="grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800">
+            {products.items.map((item) => (
+              <Link key={item.listingId} href={`/marketplace/${encodeURIComponent(item.listingId)}`} prefetch={false}
+                onClick={() => { if (searchOnly) setQuery(""); }}
+                className="flex min-w-0 items-center gap-3 bg-white p-3 hover:bg-amber-50 focus-visible:outline-offset-[-3px] sm:last:odd:col-span-2 dark:bg-zinc-900 dark:hover:bg-zinc-800">
+                {item.image ? (
+                  <Image src={item.image} width={48} height={48} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
+                ) : (
+                  <ShellIcon name="market" className="size-12 shrink-0 rounded-lg bg-zinc-100 p-3 text-zinc-600" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-sm font-bold text-zinc-900 dark:text-zinc-100">{item.title}</span>
+                  <span className="text-xs text-zinc-600 dark:text-zinc-400">{item.category}</span>
+                </span>
+                <span className="text-right text-xs font-bold">
+                  {item.status === "sold" ? "Sold" : item.price <= 0 ? "Free / Offers" : `${item.hasVariations ? "From " : ""}£${item.price.toFixed(2)}`}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
       {visible.map((section) => (
         <section key={section.label} className="space-y-2">

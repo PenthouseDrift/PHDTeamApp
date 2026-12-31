@@ -1,5 +1,6 @@
 "use server";
 
+import { listingMatcher, searchEntry } from "@/lib/marketplace-search";
 import { redis } from "@/lib/redis";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -496,11 +497,11 @@ export async function createListing(
  * website feed, which stays clean).
  */
 async function loadListings(
-  limit = 60,
+  limit: number | "all" = 60,
   options: { includeSold?: boolean } = {}
 ): Promise<MarketplaceListing[]> {
   try {
-    const ids = await redis.zrange(MARKETPLACE_INDEX, 0, limit - 1);
+    const ids = await redis.zrange(MARKETPLACE_INDEX, 0, limit === "all" ? -1 : limit - 1);
     if (!ids || ids.length === 0) return [];
 
     const pipeline = redis.pipeline();
@@ -544,6 +545,25 @@ export async function getListings(
   }
 }
 
+// Both search surfaces share one tagged index. Keep contacts, seller IDs,
+// payouts and other private listing fields out of the browser payload.
+const getSearchEntries = unstable_cache(
+  async () => (await loadListings("all"))
+    .filter((listing) => !listing.isDraft)
+    .map((listing) => ({
+      ...searchEntry(listing),
+      soldByPhd: Boolean(listing.soldByPhd || listing.soldByAsboRc),
+    })),
+  ["marketplace-search-entries-v2"],
+  { revalidate: 600, tags: [MARKETPLACE_TAG] },
+);
+
+export async function getMarketplaceSearchIndex() {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Sign in to search the marketplace.");
+  return getSearchEntries();
+}
+
 export interface MarketplacePage {
   listings: MarketplaceListing[];
   total: number;
@@ -566,61 +586,36 @@ async function loadListingsPage(
   const safePerPage = Math.max(1, Math.min(60, Math.floor(perPage) || 14));
   const query = (options.query ?? "").trim().toLowerCase();
   const category = (options.category ?? "").trim();
-    const hasCategory = (MARKETPLACE_CATEGORIES as readonly string[]).includes(category);
+  const hasCategory = (MARKETPLACE_CATEGORIES as readonly string[]).includes(category);
   const soldByPhdOnly = options.soldByPhd === true;
 
-
   try {
-    // --- Filter path: a search query and/or a category both require scanning
-    // the whole catalogue (the fast page-slice below can't filter). ---
-        if (query || hasCategory || soldByPhdOnly) {
-      const ids = await redis.zrange(MARKETPLACE_INDEX, 0, -1);
-      if (!ids || ids.length === 0) {
-        return { listings: [], total: 0, page: 1, perPage: safePerPage, totalPages: 0 };
-      }
-
-      const pipeline = redis.pipeline();
-      for (const id of ids) pipeline.hgetall(`listing:${id as string}`);
-      const raws = await pipeline.exec();
-
-      // Keep index order (available-first, newest-first) and filter by match.
-      const matches = raws
-        .map((raw) => toListing(raw as Record<string, unknown> | null))
-        .filter((l): l is MarketplaceListing => l !== null)
-                .filter((l) => !hasCategory || l.category === category)
-        // "Sold by PHD" matches the badge shown on the card (ASBO-RC listings count too).
-        .filter((l) => !soldByPhdOnly || l.soldByPhd || l.soldByAsboRc)
-        .filter(
-          (l) =>
-            !query ||
-            [l.title, l.description, l.location]
-              .filter(Boolean)
-              .some((field) => field.toLowerCase().includes(query))
-        );
-
-      const total = matches.length;
-      const totalPages = total === 0 ? 0 : Math.ceil(total / safePerPage);
-      const safePage = Math.max(1, Math.min(Math.max(1, totalPages), Math.floor(page) || 1));
-      const startIdx = (safePage - 1) * safePerPage;
-      const listings = matches.slice(startIdx, startIdx + safePerPage);
-
-      return { listings, total, page: safePage, perPage: safePerPage, totalPages };
+    // Select matching IDs in memory, then read full records only for this page.
+    // Unfiltered browsing never needs to load the search index.
+    let matches: string[] | undefined;
+    if (query || hasCategory || soldByPhdOnly) {
+      const matchesQuery = listingMatcher(query);
+      matches = (await getSearchEntries())
+        .filter((entry) =>
+          (!hasCategory || entry.item.category === category) &&
+          (!soldByPhdOnly || entry.soldByPhd) &&
+          (!query || matchesQuery(entry))
+        )
+        .map(({ item }) => item.listingId);
     }
 
-    // --- Default path: page-slice only (no full scan). ---
-    // One cheap call for the total (used for page controls).
-    const total = await redis.zcard(MARKETPLACE_INDEX);
+    const total = matches?.length ?? await redis.zcard(MARKETPLACE_INDEX);
     if (!total) {
       return { listings: [], total: 0, page: 1, perPage: safePerPage, totalPages: 0 };
     }
 
-    const totalPages = Math.max(1, Math.ceil(total / safePerPage));
+    const totalPages = Math.ceil(total / safePerPage);
     const safePage = Math.max(1, Math.min(totalPages, Math.floor(page) || 1));
     const start = (safePage - 1) * safePerPage;
-    const end = start + safePerPage - 1;
-
-    const ids = await redis.zrange(MARKETPLACE_INDEX, start, end);
-    if (!ids || ids.length === 0) {
+    const ids = matches
+      ? matches.slice(start, start + safePerPage)
+      : await redis.zrange(MARKETPLACE_INDEX, start, start + safePerPage - 1);
+    if (!ids.length) {
       return { listings: [], total, page: safePage, perPage: safePerPage, totalPages };
     }
 
@@ -633,7 +628,7 @@ async function loadListingsPage(
 
     const listings = rawResults
       .map((raw) => toListing(raw as Record<string, unknown> | null))
-      .filter((l): l is MarketplaceListing => l !== null);
+      .filter((l): l is MarketplaceListing => l !== null && !l.isDraft);
 
     return { listings, total, page: safePage, perPage: safePerPage, totalPages };
   } catch (error) {

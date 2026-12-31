@@ -1,8 +1,10 @@
+import { PaymentPending } from "@/components/PaymentPending";
+import { clearBuyerCheckout } from "@/lib/wallet-payment";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getWallet, addDayPasses, addRentalHours, createWalletCheckout } from "@/actions/wallet";
+import { getWallet, addDayPasses, addRentalHours } from "@/actions/wallet";
 import { getMembership } from "@/actions/membership";
-import { getCheckoutStatus } from "@/lib/sumup";
+import { getBuyerCheckout } from "@/lib/buyer-checkout";
 import { logActivity } from "@/lib/activity";
 import { processSuccessfulPaymentReference } from "@/lib/membership-activation";
 import { redis } from "@/lib/redis";
@@ -13,7 +15,7 @@ import { WalletClient } from "./WalletClient";
 export const dynamic = "force-dynamic";
 
 interface PageProps {
-  searchParams: Promise<{ checkout_id?: string }>;
+  searchParams: Promise<{ passReturn?: string; checkout_id?: string }>;
 }
 
 export default async function WalletPage({ searchParams }: PageProps) {
@@ -29,6 +31,7 @@ export default async function WalletPage({ searchParams }: PageProps) {
   // New-experience members use the Passes tab. A payment return still carries its
   // checkout_id through to Home, which verifies it and prompts check-in.
   if ((await getDashboardVersion(userId)) === "new") {
+    if (params.passReturn) redirect(`/dashboard2?passReturn=${encodeURIComponent(params.passReturn)}`);
     redirect(
       params.checkout_id
         ? `/dashboard2?checkout_id=${encodeURIComponent(params.checkout_id)}`
@@ -37,20 +40,27 @@ export default async function WalletPage({ searchParams }: PageProps) {
   }
 
   // Instant fallback verification when customer returns from SumUp checkout
-  let targetCheckoutId = params.checkout_id;
+  const returnedId = params.passReturn
+    ? await redis.get<string>(`pass-return:${userId}:${params.passReturn}`)
+    : null;
+  let targetCheckoutId = returnedId || params.checkout_id;
   if (!targetCheckoutId) {
     targetCheckoutId = (await redis.get(`pending_wallet_checkout:${userId}`)) as string | undefined;
   }
 
   if (targetCheckoutId) {
-    const checkout = await getCheckoutStatus(targetCheckoutId);
+    const checkout = await getBuyerCheckout(userId, targetCheckoutId);
+    if (returnedId && (!checkout || checkout.status.toUpperCase() === "PENDING")) {
+      return <PaymentPending home="/wallet" />;
+    }
     // Uppercase the status before comparing: SumUp may return it in lower/mixed
     // case, and a case-sensitive check would silently skip crediting the wallet
     // (matches the handling in track-checkin).
     const statusUpper = (checkout?.status || "").toUpperCase();
     if (checkout && (statusUpper === "PAID" || statusUpper === "SUCCESSFUL")) {
       await processSuccessfulPaymentReference(checkout.checkout_reference, checkout.id);
-      await redis.del(`pending_wallet_checkout:${userId}`);
+      if (returnedId) await redis.del(`pass-return:${userId}:${params.passReturn}`);
+      await clearBuyerCheckout(userId, checkout.id, "daypass");
     }
   }
 
@@ -61,21 +71,9 @@ export default async function WalletPage({ searchParams }: PageProps) {
 
   const wallet = walletRes.success
     ? walletRes.data
-    : { userId, dayPasses: 0, rentalHours: 0, updatedAt: Date.now() };
+    : { userId, dayPasses: 0, rentalHours: 0, updatedAt: 0 };
 
   const membership = membershipRes.success ? membershipRes.data : null;
-
-  async function handlePurchaseItem(itemType: "daypass" | "rental", quantity: number) {
-    "use server";
-
-    const session = await auth();
-    if (!session?.user) redirect("/auth/signin");
-
-    const result = await createWalletCheckout(session.user.id, itemType, quantity);
-    if (result.success) {
-      redirect(result.data.url);
-    }
-  }
 
   async function handleTestAddBalance(itemType: "daypass" | "rental", quantity: number) {
     "use server";
@@ -123,7 +121,6 @@ export default async function WalletPage({ searchParams }: PageProps) {
       wallet={wallet}
       membership={membership}
       pricing={pricing}
-      onPurchaseItem={handlePurchaseItem}
       onTestAddBalance={process.env.NODE_ENV === "development" ? handleTestAddBalance : undefined}
     />
   );

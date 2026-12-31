@@ -52,6 +52,7 @@ import { simulateManyPacks, simulateOnePack, type SimSlot, type SimStats } from 
 import type { TcgCustomPack, TcgCustomPackWithCards, TcgPackStatus } from "@/tcg/types";
 import type { ActionResult } from "@/types";
 import { saveFullArtCard } from "@/actions/admin/full-art-cards";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * Admin actions for the DriftClash Card packs page: each pack's per-rarity setup (rarity odds, and the
@@ -59,9 +60,9 @@ import { saveFullArtCard } from "@/actions/admin/full-art-cards";
  * The style library itself is in pack-styles.ts.
  */
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 function revalidate() {

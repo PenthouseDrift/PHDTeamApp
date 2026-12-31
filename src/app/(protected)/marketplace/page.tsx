@@ -112,7 +112,14 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
               )}
             </p>
           </div>
-          {/* Full-width primary action on mobile, inline on larger screens */}
+          {/* Full-width actions on mobile, inline on larger screens */}
+          <div className="flex flex-col gap-2 sm:flex-row">
+          <Link
+            href="/marketplace/request"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 transition-colors hover:border-amber-500 hover:text-amber-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto sm:rounded-lg sm:py-2"
+          >
+            Request an Item
+          </Link>
           <Link
             href="/marketplace/submit"
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-amber-400 active:bg-amber-600 sm:w-auto sm:rounded-lg sm:py-2"
@@ -122,6 +129,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
             </svg>
             List an Item
           </Link>
+          </div>
         </div>
 
         {/* Quick-access shortcut cards — Basket / My Listings / My Orders.

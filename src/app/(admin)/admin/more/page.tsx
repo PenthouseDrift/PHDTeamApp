@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { getDashboardVersion } from "@/lib/dashboard-pref";
 import { Directory } from "@/components/navigation/Directory";
 import { staffDirectory } from "@/lib/directory";
+import { isOwnerEmail } from "@/lib/owner";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export default async function AdminMorePage() {
       <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">
         {role === "admin" ? "Admin" : "Moderator"} tools
       </h1>
-      <Directory sections={staffDirectory(role, classic)} />
+      <Directory sections={staffDirectory(role, classic, isOwnerEmail(session.user.email))} />
     </div>
   );
 }

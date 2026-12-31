@@ -56,7 +56,7 @@ export default async function HomePage() {
         </h1>
 
         <p className="mt-6 text-base sm:text-xl text-zinc-600 dark:text-zinc-400 max-w-3xl mx-auto leading-relaxed">
-          Manage your drift garage, calculate gear ratios, generate AI-powered setup calibrations for track surfaces, showcase custom body shells, and check in instantly at the track.
+          Manage your drift garage, calculate gear ratios, generate AI-powered setup calibrations for track surfaces, and check in instantly at the track.
         </p>
 
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -75,7 +75,7 @@ export default async function HomePage() {
         </div>
 
         {/* Stats counter */}
-        <div className="mt-16 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-zinc-200 dark:border-zinc-800/80 pt-10 text-center max-w-3xl mx-auto">
+        <div className="mt-16 grid grid-cols-3 gap-4 border-t border-zinc-200 dark:border-zinc-800/80 pt-10 text-center max-w-3xl mx-auto">
           <div>
             <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">AI</p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Tuning Advisor</p>
@@ -87,10 +87,6 @@ export default async function HomePage() {
           <div>
             <p className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-100">FDR</p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Gear Ratio Engine</p>
-          </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">🏆</p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Shell Showcase</p>
           </div>
         </div>
       </section>
@@ -186,12 +182,6 @@ export default async function HomePage() {
             icon="⚙️"
             title="FDR & Gear Calculator"
             description="Calculate Final Drive Ratio (FDR), spur/pinion gear combinations, and internal ratios on the fly for optimal gearing."
-          />
-
-          <FeatureCard
-            icon="🎨"
-            title="Shell Showcase"
-            description="Share custom body shell builds, vote on community favorites, and compete for top honors on the weekly winners leaderboard."
           />
 
           <FeatureCard

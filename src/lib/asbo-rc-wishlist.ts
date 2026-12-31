@@ -13,6 +13,8 @@ export interface WishlistItem {
   quantity: number | null;
   createdAt: number;
   updatedAt: number;
+  /** Set when a member asked for it from the marketplace. Only admins are shown who it was. */
+  requestedBy?: { userId: string; name: string };
 }
 
 /** What an admin fills in for one item. */
@@ -92,6 +94,14 @@ export function parseWishlistItem(raw: unknown): WishlistItem | null {
       quantity: o.quantity === null || o.quantity === undefined || o.quantity === "" ? null : Math.max(1, Math.floor(Number(o.quantity)) || 1),
       createdAt: Number(o.createdAt) || 0,
       updatedAt: Number(o.updatedAt) || 0,
+      ...(o.requestedBy && typeof o.requestedBy === "object" && typeof (o.requestedBy as Record<string, unknown>).userId === "string"
+        ? {
+            requestedBy: {
+              userId: String((o.requestedBy as Record<string, unknown>).userId),
+              name: String((o.requestedBy as Record<string, unknown>).name ?? "") || "A member",
+            },
+          }
+        : {}),
     };
   } catch {
     return null;

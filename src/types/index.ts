@@ -145,15 +145,6 @@ export interface CustomParam {
   value: string;
 }
 
-export interface ShellEntry {
-  shellId: string;
-  userId: string;
-  imageUrl: string;
-  description: string;
-  voteCount: number;
-  createdAt: number;
-}
-
 /**
  * A single purchasable variant of a listing (e.g. one colour). Each variant
  * carries its own price and stock, so a listing can offer, say, "Colour: Black

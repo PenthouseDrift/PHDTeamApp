@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { performSelfCheckIn, performGuestSelfCheckIn } from "@/actions/self-checkin";
 import { createWalletCheckout } from "@/actions/wallet";
+import { useCheckoutFlow } from "@/components/new-shell/useCheckoutFlow";
 import { createMembershipCheckout } from "@/actions/membership";
-import Link from "next/link";
 
 interface SelfCheckInClientProps {
   userId: string;
@@ -31,6 +31,7 @@ export function SelfCheckInClient({
 
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { start, overlay, error } = useCheckoutFlow(userId, "/track-checkin");
 
   // Guest Check-In State
   const [guestName, setGuestName] = useState("");
@@ -54,14 +55,11 @@ export function SelfCheckInClient({
   async function handleBuyAndCheckIn(type: "day_pass" | "rental" | "membership") {
     setFeedback(null);
     startTransition(async () => {
-      const baseUrl = window.location.origin;
-      let res;
-      if (type === "membership") {
-        res = await createMembershipCheckout(userId, `${baseUrl}/track-checkin?autoCheckin=membership`);
-      } else {
-        const itemType = type === "day_pass" ? "daypass" : "rental";
-        res = await createWalletCheckout(userId, itemType, 1, `${baseUrl}/track-checkin?autoCheckin=${type}`);
+      if (type !== "membership") {
+        await start(type === "day_pass" ? "daypass" : "rental", 1, true);
+        return;
       }
+      const res = await createMembershipCheckout(userId, `${window.location.origin}/track-checkin?autoCheckin=membership`);
 
       if (res.success && res.data?.url) {
         setFeedback({ type: "success", message: "Redirecting to SumUp Secure Payment..." });
@@ -221,6 +219,8 @@ export function SelfCheckInClient({
 
   return (
     <div className="space-y-6">
+      {overlay}
+      {error && <p role="alert" className="text-red-600">{error}</p>}
       {/* Header Banner */}
       <div className="rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 p-6 text-black shadow-lg space-y-2">
         <span className="text-xs font-black uppercase tracking-wider bg-black/10 px-2.5 py-1 rounded-md">

@@ -2,11 +2,11 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import { sanitizeFullArtCard, type FullArtCardData } from "@/lib/full-art-card";
 import { FEATURED_CARDS_KEY, MAX_FEATURED_WEIGHT, MIN_FEATURED_WEIGHT } from "@/lib/member-card-store";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * Saved full art cards (admin card maker, "Full art" tab). Stored apart from the original
@@ -17,9 +17,9 @@ import type { ActionResult } from "@/types";
 const INDEX = "fullart:index";
 const cardKey = (id: string) => `fullart:${id}`;
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 function parseCard(raw: unknown): FullArtCardData | null {

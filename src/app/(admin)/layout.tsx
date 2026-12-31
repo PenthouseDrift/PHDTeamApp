@@ -4,6 +4,7 @@ import { getUnreadCount } from "@/actions/notifications";
 import { AdminNavigation } from "@/components/AdminNavigation";
 import { NewAdminShell } from "@/components/admin-shell/NewAdminShell";
 import { getDashboardVersion } from "@/lib/dashboard-pref";
+import { isOwnerEmail } from "@/lib/owner";
 
 export default async function AdminLayout({
   children,
@@ -34,6 +35,8 @@ export default async function AdminLayout({
   const userWithAvatar = {
     ...session.user,
     image: customAvatar || session.user.image || null,
+    // Only the owner sees the DriftClash admin tools.
+    owner: session.user.role === "admin" && isOwnerEmail(session.user.email),
   };
 
   // Staff who opted into the new experience get the matching admin shell. One

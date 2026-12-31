@@ -1,4 +1,5 @@
 "use server";
+import { isOwnerSession } from "@/lib/owner-server";
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -33,9 +34,10 @@ export async function claimXpGiftsAction(): Promise<ActionResult<ClaimXpGiftData
 
 // ── Admin ───────────────────────────────────────────────────────────────────
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function adminId(): Promise<string | null> {
   const session = await auth();
-  return session?.user?.role === "admin" ? session.user.id : null;
+  return (await isOwnerSession()) && session?.user?.id ? session.user.id : null;
 }
 
 export interface XpGiftAdminData {

@@ -38,7 +38,7 @@ export function AutoCheckInSettings({ initialDayPass, initialRental }: { initial
     <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
       <h2 className="mb-2 text-lg font-semibold text-zinc-900 dark:text-zinc-100">Auto check-in</h2>
       <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
-        When a track event is open and you buy a pass, we can check you in straight away. Otherwise your pass waits in your wallet.
+        These settings apply to Passes and Wallet purchases during an open session. “Buy &amp; check in” always requests check-in.
       </p>
       <div className="space-y-2">
         {rows.map((row) => {

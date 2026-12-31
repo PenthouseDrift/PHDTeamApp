@@ -162,6 +162,7 @@ const TABS: Array<{
 export function TcgApp({
   userId,
   allowRush,
+  isOwner = false,
   knockoutSlot,
   isAdmin = false,
   initialTab = "home",
@@ -195,6 +196,8 @@ export function TcgApp({
 }: {
   userId: string;
   allowRush?: boolean;
+  /** The site owner: only they see the DriftClash admin links and can delete member cards. */
+  isOwner?: boolean;
   knockoutSlot?: ReactNode;
   isAdmin?: boolean;
   initialTab?: TcgTab;
@@ -819,7 +822,7 @@ export function TcgApp({
             initialCards={cards}
             credits={packCredits}
             pCredits={pCredits}
-            canDelete={isAdmin}
+            canDelete={isOwner}
             standardPackEnabled={initialStandardPackEnabled}
             onCardsChange={setCards}
             onPCreditsChange={setPCredits}
@@ -861,7 +864,7 @@ export function TcgApp({
           standardPackEnabled={initialStandardPackEnabled}
           customPacks={initialCustomPacks}
           initialPackId={storePackId}
-          isAdmin={isAdmin}
+          isAdmin={isOwner}
           showWalletBar={!gameOnly}
           onBalancesChange={({ pCredits: nextP, packCredits: nextPack }) => {
             setPCredits(nextP);
@@ -925,7 +928,7 @@ export function TcgApp({
         <TcgPCreditsShop
           pCredits={pCredits}
           bundles={initialPCreditBundles}
-          isAdmin={isAdmin}
+          isAdmin={isOwner}
           onPCreditsChange={setPCredits}
           onOpenStoreTab={() => selectTab("store")}
           onOpenMarketplaceTab={() => selectTab("marketplace")}

@@ -1,3 +1,4 @@
+import { creditWalletPayment } from "@/lib/wallet-payment";
 import { redis } from "@/lib/redis";
 import { logActivity } from "@/lib/activity";
 import { clearPendingCheckout } from "@/lib/pending-checkouts";
@@ -80,6 +81,8 @@ export async function processSuccessfulPaymentReference(
   let memberId = "";
   let itemType: FinalizerItemType = "membership";
   let quantity = 1;
+  let checkInNow = false;
+  let createdAt: number | undefined;
   let guestName: string | undefined = undefined;
   // Amount actually charged, persisted in the checkout metadata at creation time.
   // Preferred over the webhook amount, which can be missing or mis-reported.
@@ -108,6 +111,8 @@ export async function processSuccessfulPaymentReference(
         if (stored.memberId) memberId = stored.memberId;
         if (stored.itemType) itemType = stored.itemType;
         if (stored.quantity) quantity = Number(stored.quantity) || 1;
+        checkInNow = stored.checkInNow === true;
+        createdAt = Number(stored.createdAt) || undefined;
         if (stored.guestName) guestName = stored.guestName;
         if (stored.amount !== undefined && Number.isFinite(Number(stored.amount))) {
           storedAmount = Number(stored.amount);
@@ -221,51 +226,20 @@ export async function processSuccessfulPaymentReference(
     }
     await clearPendingCheckout(checkoutId);
     return { success: true, itemType: "membership", memberId, guestName };
-  } else if (itemType === "daypass") {
-    let autoCheckedIn = false;
-    if (await claim(`payment:processed:${checkoutId}`)) {
+  } else if (itemType === "daypass" || itemType === "rental") {
+    const product = itemType;
+    const autoCheckedIn = await creditWalletPayment(checkoutId, memberId, product, quantity, async () => {
       bustAdminMembers();
-      const walletData = await redis.hgetall(`wallet:${memberId}`);
-      const currentPasses = Number(walletData?.dayPasses) || 0;
-      const currentRentals = Number(walletData?.rentalHours) || 0;
-      const newPasses = currentPasses + quantity;
-      await redis.hset(`wallet:${memberId}`, {
-        userId: memberId,
-        dayPasses: newPasses,
-        rentalHours: currentRentals,
-        updatedAt: Date.now(),
-      });
-      await recordPurchase("daypass", quantity);
-      // Bought for themselves (not a guest) and auto check-in is on: use it now.
-      if (!guestName) {
+      const checkIn = async () => {
+        if (guestName) return false;
         const { tryAutoCheckIn } = await import("@/lib/auto-checkin");
-        autoCheckedIn = await tryAutoCheckIn(memberId, "day_pass");
-      }
-    }
+        return tryAutoCheckIn(memberId, product === "daypass" ? "day_pass" : "rental", checkInNow, createdAt);
+      };
+      const [checkedIn] = await Promise.all([checkIn(), recordPurchase(product, quantity)]);
+      return checkedIn;
+    });
     await clearPendingCheckout(checkoutId);
-    return { success: true, itemType: "daypass", memberId, guestName, autoCheckedIn };
-  } else if (itemType === "rental") {
-    let autoCheckedIn = false;
-    if (await claim(`payment:processed:${checkoutId}`)) {
-      bustAdminMembers();
-      const walletData = await redis.hgetall(`wallet:${memberId}`);
-      const currentPasses = Number(walletData?.dayPasses) || 0;
-      const currentRentals = Number(walletData?.rentalHours) || 0;
-      const newHours = currentRentals + quantity;
-      await redis.hset(`wallet:${memberId}`, {
-        userId: memberId,
-        dayPasses: currentPasses,
-        rentalHours: newHours,
-        updatedAt: Date.now(),
-      });
-      await recordPurchase("rental", quantity);
-      if (!guestName) {
-        const { tryAutoCheckIn } = await import("@/lib/auto-checkin");
-        autoCheckedIn = await tryAutoCheckIn(memberId, "rental");
-      }
-    }
-    await clearPendingCheckout(checkoutId);
-    return { success: true, itemType: "rental", memberId, guestName, autoCheckedIn };
+    return { success: true, itemType: product, memberId, guestName, autoCheckedIn };
   } else if (itemType === "marketplace") {
     if (await claim(`payment:processed:${checkoutId}`)) {
       const saleCurrency = storedCurrency || currency;

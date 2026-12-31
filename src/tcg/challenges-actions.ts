@@ -51,6 +51,7 @@ import { getUtcMidnightCountdown } from "./progression";
 import { gameXpFor, type GameXpBreakdown } from "./game-xp";
 import { addGameXp } from "./game-xp-store";
 import type { ClashOpponent, ClashPlayerStats } from "./types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
@@ -61,9 +62,9 @@ const challengeKey = (id: string) => `tcg:challenge:${id}`;
 const userCompletedChallengesKey = (userId: string, date: string) =>
   `tcg:challenges:completed:${userId}:${date}`;
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 /** A whole percent from 1 to 95, or null for the standard difficulty. */

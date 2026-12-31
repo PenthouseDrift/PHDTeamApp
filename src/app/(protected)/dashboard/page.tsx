@@ -16,7 +16,6 @@ import { QRPopover } from "@/components/QRPopover";
 import { SelfCheckInCTA } from "@/components/SelfCheckInCTA";
 import { getSelfCheckInStatus } from "@/actions/admin/checkins";
 
-import { getCurrentWeekWinnerInfo } from "@/actions/admin/showcase";
 import { getAsboRcReport } from "@/actions/asbo-rc";
 import { AsboRcReportsSummary } from "@/components/asbo-rc/AsboRcReportsSummary";
 import { ShareButton } from "@/components/ShareButton";
@@ -55,15 +54,6 @@ const quickLinks = [
     ),
   },
   {
-    title: "Shell Showcase",
-    href: "/showcase",
-    icon: (
-      <svg className="w-6 h-6 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0 0 22.5 18.75V5.25A2.25 2.25 0 0 0 20.25 3H3.75A2.25 2.25 0 0 0 1.5 5.25v13.5A2.25 2.25 0 0 0 3.75 21Z" />
-      </svg>
-    ),
-  },
-  {
     title: "AI Tuning Advisor",
     href: "/tuning-advisor",
     icon: (
@@ -79,6 +69,16 @@ const quickLinks = [
     icon: (
       <svg className="w-6 h-6 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15.75 15.75V18m-7.5-6.75h.008v.008H8.25v-.008Zm0 2.25h.008v.008H8.25V13.5Zm0 2.25h.008v.008H8.25v-.008Zm0 2.25h.008v.008H8.25V18Zm2.498-6.75h.007v.008h-.007v-.008Zm0 2.25h.007v.008h-.007V13.5Zm0 2.25h.007v.008h-.007v-.008Zm0 2.25h.007v.008h-.007V18Zm2.504-6.75h.008v.008h-.008v-.008Zm0 2.25h.008v.008h-.008V13.5Zm0 2.25h.008v.008h-.008v-.008Zm0 2.25h.008v.008h-.008V18Zm2.498-6.75h.008v.008h-.008v-.008Zm0 2.25h.008v.008h-.008V13.5ZM8.25 6h7.5v2.25h-7.5V6ZM12 2.25c-1.892 0-3.758.11-5.593.322C5.307 2.7 4.5 3.65 4.5 4.757V19.5a2.25 2.25 0 0 0 2.25 2.25h10.5a2.25 2.25 0 0 0 2.25-2.25V4.757c0-1.108-.806-2.057-1.907-2.185A48.507 48.507 0 0 0 12 2.25Z" />
+      </svg>
+    ),
+  },
+  {
+    title: "Marketplace",
+    href: "/marketplace",
+    icon: (
+      <svg className="w-6 h-6 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6 6h.008v.008H6V6Z" />
       </svg>
     ),
   },
@@ -123,20 +123,16 @@ export default async function DashboardPage() {
   }
 
   // Fetch all dashboard data in parallel
-  const [result, walletRes, upcomingEvents, isCheckedInToday, winnerInfo, selfCheckInActive, asboRcReport] = await Promise.all([
+  const [result, walletRes, upcomingEvents, isCheckedInToday, selfCheckInActive, asboRcReport] = await Promise.all([
     getMembership(session.user.id),
     getWallet(session.user.id),
     getUpcomingEvents(),
     isUserCheckedInToday(session.user.id),
-    isAdminOrMod ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
     getSelfCheckInStatus(),
     isAsboRc ? getAsboRcReport() : Promise.resolve(null),
   ]);
 
   const bulkRsvps = await getBulkEventRSVPs(upcomingEvents.map(e => e.eventId), session.user.id);
-  const day = new Date().getDay();
-  const isWeekend = day === 0 || day === 6;
-  const winnerSelectionPending = isAdminOrMod && isWeekend && Boolean(winnerInfo && !winnerInfo.shellId);
   const membership = result.success ? result.data : null;
   const wallet = walletRes.success ? walletRes.data : { dayPasses: 0, rentalHours: 0 };
   const isActive = membership?.status === "active";
@@ -393,38 +389,11 @@ export default async function DashboardPage() {
         {/* Staff Quick Links — admin & moderator only (Top of Dashboard) */}
         {isAdminOrMod && (
           <div className="space-y-3">
-            {winnerSelectionPending && (
-              <Link
-                href="/admin/showcase-winners"
-                className="flex items-center justify-between rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/20 to-orange-500/20 border border-amber-500/40 p-3.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 hover:border-amber-500 transition-all shadow-xs group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-base animate-bounce">🏆</span>
-                  <div>
-                    <p className="font-extrabold text-amber-700 dark:text-amber-400">
-                      Action Required: Select Weekly Showcase Winner
-                    </p>
-                    <p className="text-[11px] font-normal text-zinc-600 dark:text-zinc-300 mt-0.5">
-                      No weekly showcase winner has been crowned for this week yet.
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black group-hover:bg-amber-400 transition-colors shrink-0 shadow-xs">
-                  Select Winner →
-                </span>
-              </Link>
-            )}
-
             <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   {session.user.role === "moderator" ? "Mod Quick Access" : "Admin Quick Access"}
                 </p>
-                {winnerSelectionPending && (
-                  <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full animate-pulse">
-                    🏆 Selection Required
-                  </span>
-                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {/* Dashboard */}
@@ -432,12 +401,6 @@ export default async function DashboardPage() {
                   href="/admin"
                   className="relative flex flex-col items-center gap-2 rounded-xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 p-3 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-200 dark:hover:border-amber-800 transition-colors group"
                 >
-                  {winnerSelectionPending && (
-                    <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-500 text-[8px] font-black text-black items-center justify-center shadow-xs">!</span>
-                    </span>
-                  )}
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-950/60 group-hover:bg-amber-200 dark:group-hover:bg-amber-900/60 transition-colors">
                     <svg className="w-5 h-5 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25a2.25 2.25 0 0 1-2.25-2.25v-2.25Z" />

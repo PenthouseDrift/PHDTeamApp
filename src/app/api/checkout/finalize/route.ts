@@ -1,3 +1,4 @@
+import { clearBuyerCheckout } from "@/lib/wallet-payment";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
@@ -57,16 +58,8 @@ export async function POST(request: Request) {
         Number(checkout.amount) || 0,
         checkout.currency || "GBP"
       );
-      // Did the buyer's auto check-in setting check them in with this pass?
-      let autoCheckedIn = Boolean(result.autoCheckedIn);
-      if (!autoCheckedIn && !result.guestName && (result.itemType === "daypass" || result.itemType === "rental")) {
-        const { autoCheckInApplied } = await import("@/lib/auto-checkin");
-        autoCheckedIn = await autoCheckInApplied(session.user.id, result.itemType === "daypass" ? "day_pass" : "rental");
-      }
-      // Clear whichever per-user pointer applies.
-      await redis.del(`pending_checkout:${session.user.id}`);
-      await redis.del(`pending_wallet_checkout:${session.user.id}`);
-      await redis.del(`pending_pcredits_checkout:${session.user.id}`);
+      const autoCheckedIn = Boolean(result.autoCheckedIn);
+      await clearBuyerCheckout(session.user.id, checkoutId, result.itemType);
       const { revalidatePath } = await import("next/cache");
       revalidatePath("/cards");
       return NextResponse.json({

@@ -109,8 +109,7 @@ export function AutoCheckInPrompt({ askDayPass, askRental }: { askDayPass: boole
             Skip the check-in tap
           </h1>
           <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-            With <strong className="text-zinc-900 dark:text-zinc-100">auto check-in</strong>, buying a pass at the track checks you
-            in automatically. No extra step after you pay: you go straight from checkout to the track.
+            “Buy &amp; check in” always checks you in while the track is open. Should we also check you in when you buy from Passes or Wallet?
           </p>
         </div>
 

@@ -51,8 +51,16 @@ export async function createCheckout(
   // passing return_url here. Without it SumUp has nowhere to send the webhook,
   // so payments are only recorded when the buyer returns — the cause of missed
   // "paid but not recorded" orders. Build it from the app's public URL.
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
-  const webhookUrl = appUrl ? `${appUrl}/api/webhooks/sumup` : undefined;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const callback = process.env.SUMUP_WEBHOOK_URL || (appUrl && new URL("/api/webhooks/sumup", appUrl).href);
+  // SumUp cannot reach localhost. Never send a production buyer to a payment
+  // page with no usable server callback configured.
+  const webhookUrl = callback && new URL(callback);
+  const publicCallback = webhookUrl && webhookUrl.protocol === "https:" &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(webhookUrl.hostname);
+  if (!publicCallback && process.env.NODE_ENV === "production") {
+    throw new Error("Set a public HTTPS SumUp webhook URL before accepting payments.");
+  }
 
   const payload: Record<string, unknown> = {
     checkout_reference: checkoutRef,
@@ -61,7 +69,7 @@ export async function createCheckout(
     description: safeDescription,
     merchant_code: merchantCode,
     redirect_url: params.returnUrl,
-    ...(webhookUrl ? { return_url: webhookUrl } : {}),
+    ...(publicCallback ? { return_url: webhookUrl.href } : {}),
     hosted_checkout: {
       enabled: true,
     },

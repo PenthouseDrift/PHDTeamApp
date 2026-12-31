@@ -1,7 +1,7 @@
 "use server";
+import { isOwnerSession } from "@/lib/owner-server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import { isBlobUrl } from "@/lib/card-art-generate";
 import { getRegistrationById, listRegistrations, REGISTRATION_KEY } from "@/lib/driftclash-registrations";
@@ -10,8 +10,7 @@ import type { ActionResult } from "@/types";
 /** Mark a DriftClash registration as looked at (or put it back to new). */
 export async function setRegistrationReviewedAction(id: string, reviewed: boolean): Promise<ActionResult<null>> {
   try {
-    const session = await auth();
-    if (session?.user?.role !== "admin") return { success: false, error: "Only admins can change this" };
+    if (!(await isOwnerSession())) return { success: false, error: "Only the owner can change this" };
 
     const record = await getRegistrationById(id);
     if (!record) return { success: false, error: "That registration no longer exists" };
@@ -77,8 +76,7 @@ function usablePhotos(urls: unknown): string[] {
  */
 export async function listRegistrationCardSourcesAction(): Promise<ActionResult<RegistrationCardSource[]>> {
   try {
-    const session = await auth();
-    if (session?.user?.role !== "admin") return { success: false, error: "Only admins can use registrations" };
+    if (!(await isOwnerSession())) return { success: false, error: "Only the owner can use registrations" };
 
     const all = (await listRegistrations()).filter(r => r.consentGameData === true).slice(0, MAX_SOURCES);
     const out: RegistrationCardSource[] = [];

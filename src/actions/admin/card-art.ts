@@ -1,18 +1,18 @@
 "use server";
 
-import { auth } from "@/lib/auth";
 import { ART_PROMPT_MAX } from "@/lib/card-maker";
 import { ART_ASPECT_RATIOS, CardArtError, generateArtImage, isBlobUrl, type ArtAspectRatio } from "@/lib/card-art-generate";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * AI card art for the admin card maker. The Gemini call itself lives in lib/card-art-generate.ts
  * (shared with the member card packs); this just checks the caller is an admin and the input is sane.
  */
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 export async function generateCardArt(input: {

@@ -20,7 +20,6 @@ interface NavUser {
 interface ProtectedNavigationProps {
   user: NavUser;
   unreadNotifications?: number;
-  winnerSelectionPending?: boolean;
 }
 
 const navItems = [
@@ -45,7 +44,7 @@ function getInitials(name: string | null | undefined): string {
   return name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
 }
 
-export function ProtectedNavigation({ user, unreadNotifications = 0, winnerSelectionPending = false }: ProtectedNavigationProps) {
+export function ProtectedNavigation({ user, unreadNotifications = 0 }: ProtectedNavigationProps) {
   const pathname = usePathname();
   // The "home" the mobile back button returns to: the new dashboard's pages
   // (/dashboard2/...) go back to /dashboard2, everything else to /dashboard.
@@ -137,12 +136,6 @@ export function ProtectedNavigation({ user, unreadNotifications = 0, winnerSelec
                 <AdminIcon className="w-5 h-5" />
                 <span>{user.role === "moderator" ? "Mod Panel" : "Admin Panel"}</span>
               </div>
-              {winnerSelectionPending && (
-                <span className="relative flex h-2.5 w-2.5 shrink-0" title="Weekly Winner Selection Required">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-                </span>
-              )}
             </Link>
           )}
         </nav>
@@ -229,12 +222,6 @@ export function ProtectedNavigation({ user, unreadNotifications = 0, winnerSelec
               pathname.startsWith("/admin") ? "text-amber-600 dark:text-amber-400 font-bold" : "text-amber-500 dark:text-amber-400"
             }`}
           >
-            {winnerSelectionPending && (
-              <span className="absolute top-1 right-3 flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-              </span>
-            )}
             <AdminIcon className="w-5 h-5" />
             <span>{user.role === "moderator" ? "Mod" : "Admin"}</span>
           </Link>

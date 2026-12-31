@@ -3,7 +3,6 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
-import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import type { MemberCard } from "@/lib/card-roll";
 import type { FullArtTier } from "@/lib/full-art-card";
@@ -22,6 +21,7 @@ import { deleteImage } from "@/lib/blob";
 import { isBlobUrl } from "@/lib/card-art-generate";
 import { getListingIdForCard, removeMarketListingRecord } from "@/tcg/storage";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * Admin view of every card members have opened (including ones they re-rolled away, which are kept
@@ -44,9 +44,9 @@ export interface AdminMemberCardsTally {
   archived: number;
 }
 
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");

@@ -8,7 +8,7 @@
  *   Garage  – My Cars, Tuning Advisor, Gear Calculator (+ shared setups)
  *   Passes  – membership, day passes, rental hours (buy + balances)
  *   Market  – browse, my listings, orders (+ basket in the top bar)
- *   Menu    – profile, showcase, share, QR, reports/admin, switch back, sign out
+ *   Menu    – profile, share, QR, reports/admin, switch back, sign out
  *   DriftClash – the card game: collection, Clash Arena, pack store, marketplace. It gets its own
  *             button in the middle of the mobile bar (and a highlighted link in the desktop sidebar).
  *
@@ -54,6 +54,7 @@ export const MARKET_CHIPS: SectionChip[] = [
   { label: "Browse", href: "/marketplace" },
   { label: "My listings", href: "/marketplace/mine" },
   { label: "Orders", href: "/orders" },
+  { label: "Request", href: "/marketplace/request" },
 ];
 
 function normalize(pathname: string): string {
@@ -70,7 +71,6 @@ export function tabForPath(pathname: string): TabKey {
   if (
     p.startsWith("/dashboard2/menu") ||
     p.startsWith("/profile") ||
-    p.startsWith("/showcase") ||
     p.startsWith("/asbo-rc") ||
     p.startsWith("/more") ||
     p.startsWith("/notifications")
@@ -132,8 +132,7 @@ const BACK_RULES: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^\/membership(\/.*)?$/, () => "/dashboard2/passes"],
   [/^\/wallet$/, () => "/dashboard2/passes"],
   [/^\/share\/.+$/, () => "/cars"],
-  [/^\/showcase\/.+$/, () => "/showcase"],
-  [/^\/(profile|showcase|asbo-rc|more|notifications)$/, () => "/dashboard2/menu"],
+  [/^\/(profile|asbo-rc|more|notifications)$/, () => "/dashboard2/menu"],
   [/^\/track-checkin$/, () => "/dashboard2"],
 ];
 
@@ -158,7 +157,6 @@ export function titleFor(pathname: string): string {
   if (p === "/cards") return "DriftClash";
   if (p.startsWith("/cards/new")) return "Open a pack";
   if (p.startsWith("/profile")) return "Profile";
-  if (p.startsWith("/showcase")) return "Showcase";
   if (p.startsWith("/asbo-rc")) return "ASBO-RC reports";
   if (p.startsWith("/membership")) return "Membership";
   const tab = [...NEW_TABS, GAME_TAB].find((t) => t.key === tabForPath(p));

@@ -75,7 +75,7 @@ const BACK_RULES: Array<[RegExp, string]> = [
 export function adminBackFor(pathname: string): string {
   const p = normalize(pathname);
   for (const [re, to] of BACK_RULES) if (re.test(p)) return to;
-  // events, notes, notifications, showcase-winners, facebook, gallery, click-collect
+  // events, notes, notifications, facebook, gallery, click-collect
   return "/admin/more";
 }
 
@@ -104,7 +104,6 @@ const TITLES: Array<[string, string]> = [
   ["/admin/member-cards", "Member cards"],
   ["/admin/challenges", "Clash challenges"],
   ["/admin/notifications", "Global alerts"],
-  ["/admin/showcase-winners", "Winners"],
   ["/admin/facebook", "Facebook"],
   ["/admin/gallery", "Website gallery"],
   ["/admin/more", "More"],

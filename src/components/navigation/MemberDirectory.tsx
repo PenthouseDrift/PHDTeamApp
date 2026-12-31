@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { auth } from "@/lib/auth";
 import { getMemberHash } from "@/lib/dashboard-pref";
-import { getCurrentWeekWinnerInfo } from "@/actions/admin/showcase";
+import { isOwnerEmail } from "@/lib/owner";
 import { Directory } from "./Directory";
 import { memberDirectory } from "@/lib/directory";
 import { ClassicSwitchRow, QrRow, ShareRow, SignOutRow } from "@/components/new-shell/MenuActions";
@@ -17,17 +17,13 @@ export async function MemberDirectory({ classic = false }: { classic?: boolean }
   const user = session.user;
   const isAdmin = user.role === "admin";
 
-  const [memberData, winnerInfo, pass] = await Promise.all([
-    getMemberHash(user.id),
-    isAdmin ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
-    loadBattlePassConfig(),
-  ]);
+  const isOwner = isAdmin && isOwnerEmail(user.email);
+
+  const [memberData, pass] = await Promise.all([getMemberHash(user.id), loadBattlePassConfig()]);
 
   const nickname = ((memberData?.nickname as string) || "").trim();
   const avatar = (memberData?.customAvatar as string) || user.image || null;
   const displayName = nickname || user.name || "Member";
-  const day = new Date().getDay();
-  const winnerPending = isAdmin && (day === 0 || day === 6) && Boolean(winnerInfo && !winnerInfo.shellId);
 
   const roleLabel =
     user.role === "admin"
@@ -68,7 +64,7 @@ export async function MemberDirectory({ classic = false }: { classic?: boolean }
           <span className="shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400">Edit</span>
         </Link>
 
-        <Directory sections={memberDirectory(user.role, classic, winnerPending, pass.enabled)} />
+        <Directory sections={memberDirectory(user.role, classic, pass.enabled, isOwner)} />
         <section className="space-y-2">
           <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">App</h2>
           <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">

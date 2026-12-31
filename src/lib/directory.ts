@@ -61,11 +61,12 @@ const studio: Section = {
   ],
 };
 
-export function staffDirectory(role: string | undefined, classic = false): Section[] {
+/** `owner` = the site owner, the only one who sees the DriftClash admin tools. */
+export function staffDirectory(role: string | undefined, classic = false, owner = false): Section[] {
   if (role !== "admin" && role !== "moderator") return [];
   const admin = role === "admin";
   const groups: Section[] = [trackDesk];
-  if (admin) groups.push(studio);
+  if (admin && owner) groups.push(studio);
   groups.push({
     label: "Shop",
     items: [
@@ -80,7 +81,6 @@ export function staffDirectory(role: string | undefined, classic = false): Secti
       label: "Publishing",
       items: [
         item("/admin/notifications", "Global alerts", "Send a notice to members", "bell"),
-        item("/admin/showcase-winners", "Showcase winners", "Select the weekly winner", "showcase"),
         item("/admin/facebook", "Facebook", "Publish a post", "share"),
         item("/admin/gallery", "Website gallery", "Manage public photos", "showcase"),
       ],
@@ -92,7 +92,12 @@ export function staffDirectory(role: string | undefined, classic = false): Secti
   return groups;
 }
 
-export function memberDirectory(role: string | undefined, classic = false, winnerPending = false, passEnabled = false): Section[] {
+export function memberDirectory(
+  role: string | undefined,
+  classic = false,
+  passEnabled = false,
+  owner = false,
+): Section[] {
   const staff = role === "admin" || role === "moderator";
   const groups: Section[] = [
     {
@@ -128,16 +133,10 @@ export function memberDirectory(role: string | undefined, classic = false, winne
       items: [
         item("/marketplace", "Browse", "Buy gear from the community", "market"),
         item("/marketplace/submit", "Sell an item", "Create a listing", "market"),
+        item("/marketplace/request", "Request an item", "Ask us to get something in", "market"),
         item("/marketplace/mine", "My listings", "Manage your items", "orders"),
         item("/orders", "My orders", "Track Click & Collect purchases", "orders"),
         item("/marketplace/basket", "Basket", "Review and check out", "basket"),
-      ],
-    },
-    {
-      label: "Community",
-      items: [
-        item("/showcase", "Shell showcase", "Vote for your favourite build", "showcase"),
-        item("/showcase/submit", "Submit a shell", "Enter your build", "showcase"),
       ],
     },
     {
@@ -151,16 +150,7 @@ export function memberDirectory(role: string | undefined, classic = false, winne
       items: [
         item("/admin", role === "admin" ? "Admin panel" : "Moderator panel", "See track operations", "admin"),
         ...trackDesk.items.slice(0, 2),
-        ...(role === "admin"
-          ? [
-              reports,
-              maker,
-              packs,
-              ...(winnerPending
-                ? [item("/admin/showcase-winners", "Select winner", "Weekly showcase", "showcase", "Due")]
-                : []),
-            ]
-          : []),
+        ...(role === "admin" ? [reports, ...(owner ? [maker, packs] : [])] : []),
       ],
     });
   if (role === "asbo-rc")

@@ -14,8 +14,9 @@ interface NavUser {
   name?: string | null;
   image?: string | null;
   role?: "admin" | "moderator" | "member" | "asbo-rc";
+  /** The site owner, the only one who sees the DriftClash admin tools. */
+  owner?: boolean;
 }
-
 interface AdminNavigationProps {
   user: NavUser;
   unreadNotifications?: number;
@@ -27,6 +28,8 @@ interface AdminNavItem {
   icon: (props: { className?: string }) => React.ReactElement;
   exact?: boolean;
   adminOnly?: boolean;
+  /** Only the site owner sees it. */
+  ownerOnly?: boolean;
   /** Extra path prefixes that should also mark this item active (for combined entries). */
   match?: string[];
 }
@@ -55,10 +58,10 @@ const adminMoreItems: AdminNavItem[] = [
     label: "DriftClash",
     icon: GalleryIcon,
     adminOnly: true,
+    ownerOnly: true,
     match: ["/admin/driftclash", "/admin/card-maker", "/admin/challenges", "/admin/member-cards"],
   },
   { href: "/admin/notifications", label: "Global Alerts", icon: BellIcon, adminOnly: true },
-  { href: "/admin/showcase-winners", label: "Winners", icon: TrophyIcon, adminOnly: true },
   { href: "/admin/facebook", label: "Facebook", icon: ShareIcon, adminOnly: true },
   { href: "/admin/gallery", label: "Website Gallery", icon: GalleryIcon, adminOnly: true },
 ];
@@ -68,7 +71,8 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
   const [moreOpen, setMoreOpen] = useState(false);
   const isModerator = user.role === "moderator";
   const roleLabel = user.role === "moderator" ? "Moderator" : user.role === "admin" ? "Admin" : "Staff";
-  const allowed = (item: AdminNavItem) => user.role === "admin" || (isModerator && !item.adminOnly);
+  const allowed = (item: AdminNavItem) =>
+    (!item.ownerOnly || user.owner === true) && (user.role === "admin" || (isModerator && !item.adminOnly));
   const visibleItems = adminNavItems.filter(allowed);
   const visibleMoreItems = adminMoreItems.filter(allowed);
 
@@ -151,7 +155,6 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {visibleItems.map((item) => {
             const isActive = item.href === activeHref;
-            const isSundayWinnerItem = item.href === "/admin/showcase-winners" && new Date().getDay() === 0;
             return (
               <Link
                 key={item.href}
@@ -166,16 +169,11 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
                   <item.icon className="w-5 h-5" />
                   <span>{item.label}</span>
                 </div>
-                {isSundayWinnerItem && (
-                  <span className="rounded-md bg-amber-500 text-black text-[9px] font-black px-1.5 py-0.5 uppercase tracking-wider animate-pulse">
-                    Sunday
-                  </span>
-                )}
               </Link>
             );
           })}
 
-          {user.role === "admin" && <StudioLinks pathname={pathname}/>}
+          {user.owner && <StudioLinks pathname={pathname}/>}
           {/* More (collapsible) */}
           {visibleMoreItems.length > 0 && (
             <div>
@@ -208,7 +206,6 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
                 <div className="mt-1 space-y-1 pl-3">
                   {visibleMoreItems.map((item) => {
                     const isActive = itemMatches(item);
-                    const isSundayWinnerItem = item.href === "/admin/showcase-winners" && new Date().getDay() === 0;
                     return (
                       <Link
                         key={item.href}
@@ -223,11 +220,6 @@ export function AdminNavigation({ user, unreadNotifications = 0 }: AdminNavigati
                           <item.icon className="w-5 h-5" />
                           <span>{item.label}</span>
                         </div>
-                        {isSundayWinnerItem && (
-                          <span className="rounded-md bg-amber-500 text-black text-[9px] font-black px-1.5 py-0.5 uppercase tracking-wider animate-pulse">
-                            Sunday
-                          </span>
-                        )}
                       </Link>
                     );
                   })}
@@ -342,14 +334,6 @@ function CheckInIcon({ className }: { className?: string }) {
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
       <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75ZM6.75 16.5h.75v.75h-.75v-.75ZM16.5 6.75h.75v.75h-.75v-.75ZM13.5 13.5h.75v.75h-.75v-.75ZM13.5 19.5h.75v.75h-.75v-.75ZM19.5 13.5h.75v.75h-.75v-.75ZM19.5 19.5h.75v.75h-.75v-.75ZM16.5 16.5h.75v.75h-.75v-.75Z" />
-    </svg>
-  );
-}
-
-function TrophyIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 14.25a7.454 7.454 0 0 0 .981-3.172M5.25 4.236c-.996.178-1.768-.767-1.5-1.732a11.966 11.966 0 0 1 3.462-5.26A.75.75 0 0 1 8.25 2.25v.894m-3 1.092V7.5A7.5 7.5 0 0 0 9.497 14.25m-4.247-10.014A23.849 23.849 0 0 1 12 3.75a23.849 23.849 0 0 1 6.75.486m0 0V7.5a7.5 7.5 0 0 1-4.003 6.75m4.003-10.014a1.125 1.125 0 0 1 1.5 1.732 11.966 11.966 0 0 1-3.462 5.26.75.75 0 0 1-1.037.025V2.25" />
     </svg>
   );
 }

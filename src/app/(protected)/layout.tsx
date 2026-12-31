@@ -4,7 +4,6 @@ import { auth } from "@/lib/auth";
 import { isDriftClashHost } from "@/lib/app-host";
 import { DriftClashShell } from "@/tcg/components/DriftClashShell";
 import { getUnreadCount } from "@/actions/notifications";
-import { getCurrentWeekWinnerInfo } from "@/actions/admin/showcase";
 import { ProtectedNavigation } from "@/components/ProtectedNavigation";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { MembershipRefresh } from "@/components/MembershipRefresh";
@@ -47,26 +46,15 @@ export default async function ProtectedLayout({
     );
   }
 
-  // Fetch avatar, unread count, and winner status in parallel
+  // Fetch avatar and unread count
   let customAvatar: string | null = null;
   let unreadCount = 0;
-  let winnerSelectionPending = false;
 
   try {
-    const canSelectWinner = session.user.role === "admin";
-
-    const [unread, winnerInfo] = await Promise.all([
-      getUnreadCount(session.user.id),
-      canSelectWinner ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
-    ]);
+    const unread = await getUnreadCount(session.user.id);
     const sessionUser = session.user as typeof session.user & { customAvatar?: string | null };
     customAvatar = sessionUser.customAvatar || null;
     unreadCount = unread;
-    if (canSelectWinner && winnerInfo) {
-      const day = new Date().getDay();
-      const isWeekend = day === 0 || day === 6;
-      winnerSelectionPending = isWeekend && !winnerInfo.shellId;
-    }
   } catch {
     // Silently fail
   }
@@ -119,7 +107,6 @@ export default async function ProtectedLayout({
         <NewAppShell
           user={userWithAvatar}
           unreadNotifications={unreadCount}
-          winnerSelectionPending={winnerSelectionPending}
           isDev={isDev}
           impersonation={impersonateVariant}
         >
@@ -145,7 +132,6 @@ export default async function ProtectedLayout({
       <ProtectedNavigation
         user={userWithAvatar}
         unreadNotifications={unreadCount}
-        winnerSelectionPending={winnerSelectionPending}
       />
       <main className="pwa-protected-content flex-1 overflow-y-auto md:pt-0 flex flex-col">
         <PullToRefresh>

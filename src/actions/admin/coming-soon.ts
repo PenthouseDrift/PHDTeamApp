@@ -1,21 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import { fullArtCardKey } from "@/lib/member-card-store";
 import { packStyleKey } from "@/lib/pack-styles-store";
 import { loadComingSoonItems, saveComingSoonItems } from "@/lib/coming-soon-store";
 import { sanitizeComingSoonList, type ComingSoonItem } from "@/lib/coming-soon";
 import type { ActionResult } from "@/types";
+import { isOwnerSession } from "@/lib/owner-server";
 
 /**
  * The "Coming soon" row on the game's Home page (see lib/coming-soon.ts). The admin picks saved full art
  * cards and library styles on the Card packs page; the whole ordered list is saved in one go.
  */
+/** DriftClash admin tools are for the owner only (see lib/owner.ts). */
 async function requireAdmin(): Promise<boolean> {
-  const session = await auth();
-  return session?.user?.role === "admin";
+  return isOwnerSession();
 }
 
 export async function listComingSoonItems(): Promise<ComingSoonItem[]> {

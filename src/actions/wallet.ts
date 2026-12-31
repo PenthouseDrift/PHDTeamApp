@@ -180,9 +180,24 @@ export async function createWalletCheckout(
   itemType: "daypass" | "rental",
   quantity: number,
   customReturnUrl?: string,
-  guestName?: string
-): Promise<ActionResult<{ url: string; checkoutId: string; amount: number; currency: string; email?: string }>> {
+  guestName?: string,
+  checkInNow = false,
+): Promise<ActionResult<{ url: string; returnId: string; checkoutId: string; amount: number; currency: string; email?: string }>> {
   try {
+    const { auth } = await import("@/lib/auth");
+    const session = await auth();
+    if (!session?.user?.id || session.user.id !== userId) {
+      return { success: false, error: "Sign in again before buying a pass." };
+    }
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || !["daypass", "rental"].includes(itemType)) {
+      return { success: false, error: "Invalid pass or quantity." };
+    }
+    if (checkInNow) {
+      const { getSelfCheckInStatus, isUserCheckedInToday } = await import("@/actions/admin/checkins");
+      if (guestName || quantity !== 1 || !(await getSelfCheckInStatus()) || await isUserCheckedInToday(userId)) {
+        return { success: false, error: "Check-in is closed or you’re already checked in. Refresh to see your passes." };
+      }
+    }
     const { createCheckout } = await import("@/lib/sumup");
     const { getMemberDiscounts, priceFor, CURRENCY } = await import("@/lib/pricing");
 
@@ -199,7 +214,13 @@ export async function createWalletCheckout(
     const description = `Penthouse Drift - ${quantity}x ${itemLabel} - ${buyerLabel}`;
 
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const returnUrl = customReturnUrl || `${baseUrl}/wallet`;
+    const target = new URL(customReturnUrl || `${baseUrl}/wallet`);
+    // Hosted checkout can return without a checkout_id. Bind this return to
+    // this purchase even if another tab starts a second payment.
+    const returnId = crypto.randomUUID();
+    target.searchParams.set("passReturn", returnId);
+    const returnUrl = target.toString();
+    const createdAt = Date.now();
 
     const checkout = await createCheckout({
       memberId: `${itemType}_${userId}_${quantity}`,
@@ -221,10 +242,12 @@ export async function createWalletCheckout(
         // price even when the payment webhook omits/mis-reports the amount.
         amount: totalAmount,
         currency: CURRENCY,
-        createdAt: Date.now(),
+        createdAt,
+        checkInNow,
       }),
       { ex: 86400 * 30 }
     );
+    await redis.set(`pass-return:${userId}:${returnId}`, checkout.id, { ex: 86400 });
     await redis.set(`pending_wallet_checkout:${userId}`, checkout.id, { ex: 86400 });
 
     // Register in the durable reconciliation index so a scheduled sweep can
@@ -236,7 +259,7 @@ export async function createWalletCheckout(
     const redirectUrl = hostedCheckoutUrl(checkout.id, checkout.hosted_checkout_url);
     return {
       success: true,
-      data: { url: redirectUrl, checkoutId: checkout.id, amount: totalAmount, currency: CURRENCY, email: memberEmail || undefined },
+      data: { url: redirectUrl, returnId, checkoutId: checkout.id, amount: totalAmount, currency: CURRENCY, email: memberEmail || undefined },
     };
   } catch (error) {
     console.error("createWalletCheckout error:", error);

@@ -1,4 +1,7 @@
+import { PaymentPending } from "@/components/PaymentPending";
+import { clearBuyerCheckout } from "@/lib/wallet-payment";
 import Link from "next/link";
+import { CardsPromo } from "@/components/dashboard2/CardsPromo";
 import { auth } from "@/lib/auth";
 import { getMemberHash } from "@/lib/dashboard-pref";
 import { redis } from "@/lib/redis";
@@ -6,12 +9,10 @@ import { getMembership } from "@/actions/membership";
 import { getWallet } from "@/actions/wallet";
 import { parseDiscounts, priceFor, formatGBP, MEMBERSHIP_DURATION_DAYS } from "@/lib/pricing";
 import { getRemainingDays, getMembershipProgress } from "@/lib/membership-utils";
-import { parseAutoCheckInPrefs } from "@/lib/auto-checkin-prefs";
 import { isUserCheckedInToday, getSelfCheckInStatus } from "@/actions/admin/checkins";
-import { getCheckoutStatus } from "@/lib/sumup";
+import { getBuyerCheckout } from "@/lib/buyer-checkout";
 import { processSuccessfulPaymentReference } from "@/lib/membership-activation";
 import { getUpcomingEvents, getBulkEventRSVPs } from "@/actions/events";
-import { getCurrentWeekWinnerInfo } from "@/actions/admin/showcase";
 import { getAsboRcReport } from "@/actions/asbo-rc";
 import { AsboRcReportsSummary } from "@/components/asbo-rc/AsboRcReportsSummary";
 import { CheckInPanel } from "@/components/new-shell/CheckInPanel";
@@ -20,6 +21,7 @@ import type { Product } from "@/components/new-shell/useCheckoutFlow";
 import { SessionBanner, pickNextEvent } from "@/components/dashboard2/EventCards";
 import { Directory } from "@/components/navigation/Directory";
 import { memberDirectory } from "@/lib/directory";
+import { isOwnerEmail } from "@/lib/owner";
 import { loadBattlePassConfig } from "@/tcg/battle-pass/store";
 import { ShellIcon } from "@/components/new-shell/shell-icons";
 import { getCardCredits } from "@/lib/card-credits";
@@ -35,15 +37,14 @@ const shortDate = (ts: number) =>
   });
 
 interface HomePageProps {
-  searchParams: Promise<{ checkout_id?: string }>;
+  searchParams: Promise<{ passReturn?: string; checkout_id?: string }>;
 }
 
 /**
  * Home for the new experience. One job: get the member on track.
  *
  *  1. If they've just come back from paying, verify + credit the payment (the
- *     idempotent finalizer) and ask them to CHECK IN NOW. We deliberately do not
- *     silently spend the pass for them.
+ *     idempotent finalizer) and show the result of their chosen check-in or top-up.
  *  2. Show the check-in panel (one big action when they own an entry, clear buy
  *     options when they don't).
  *  3. Show the next session and shortcuts to the rest of the app.
@@ -54,7 +55,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   if (!session?.user) return null;
 
   const userId = session.user.id;
-  const sessionStaff = session.user.role === "admin" || session.user.role === "moderator";
   const isAsboRc = session.user.role === "asbo-rc";
   const params = await searchParams;
 
@@ -63,7 +63,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   let autoCheckedIn = false;
   let guestPaid: { name: string; type: "day_pass" | "rental" } | null = null;
 
-  let pendingId = params.checkout_id;
+  const returnedId = params.passReturn
+    ? await redis.get<string>(`pass-return:${userId}:${params.passReturn}`)
+    : null;
+  let pendingId = returnedId || params.checkout_id;
   if (!pendingId) {
     // Both pointers in one command (this runs on every Home view).
     const [walletPending, checkoutPending] = await redis.mget<[string | null, string | null]>(
@@ -73,12 +76,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     pendingId = walletPending || checkoutPending || undefined;
   }
   if (pendingId) {
-    const checkout = await getCheckoutStatus(pendingId);
+    const checkout = await getBuyerCheckout(userId, pendingId);
+    if (returnedId && (!checkout || checkout.status.toUpperCase() === "PENDING")) {
+      return <PaymentPending home="/dashboard2" />;
+    }
     const status = (checkout?.status || "").toUpperCase();
     if (checkout && (status === "PAID" || status === "SUCCESSFUL")) {
       const payRes = await processSuccessfulPaymentReference(checkout.checkout_reference, checkout.id);
-      await redis.del(`pending_wallet_checkout:${userId}`);
-      await redis.del(`pending_checkout:${userId}`);
+      await clearBuyerCheckout(userId, checkout.id, payRes.itemType);
+      if (returnedId) await redis.del(`pass-return:${userId}:${params.passReturn}`);
 
       const guestName = (payRes.guestName || "").trim().slice(0, 60);
       if (guestName && (payRes.itemType === "daypass" || payRes.itemType === "rental")) {
@@ -99,7 +105,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     alreadyCheckedIn,
     selfCheckInActive,
     upcomingEvents,
-    winnerInfo,
     asboRcReport,
     battlePass,
   ] = await Promise.all([
@@ -110,7 +115,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     getSelfCheckInStatus(),
     // Cached for 60s inside getUpcomingEvents, so this adds no DB load per view.
     getUpcomingEvents(),
-    sessionStaff ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
     isAsboRc ? getAsboRcReport() : Promise.resolve(null),
     loadBattlePassConfig(),
   ]);
@@ -132,7 +136,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const isActive = membership?.status === "active";
   const daysLeft = membership && isActive ? getRemainingDays(membership) : 0;
 
-  const autoPrefs = parseAutoCheckInPrefs(memberData);
   const discounts = parseDiscounts(memberData);
   const prices = {
     daypass: formatGBP(priceFor("daypass", discounts.daypass).final),
@@ -145,10 +148,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const nickname = ((memberData?.nickname as string) || "").trim();
   const firstName = nickname || session.user.name?.split(" ")[0] || "there";
-
-  const dayOfWeek = new Date().getDay();
-  const winnerSelectionPending =
-    isStaff && (dayOfWeek === 0 || dayOfWeek === 6) && Boolean(winnerInfo && !winnerInfo.shellId);
 
   const statusLine = isStaff
     ? `${isModerator ? "Moderator" : "Admin"} · unlimited access`
@@ -176,14 +175,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   );
   const membershipActiveBlock = !isStaff && membershipState === "active" ? membershipCard(true) : undefined;
 
-  const sections = memberDirectory(liveRole, false, winnerSelectionPending, battlePass.enabled);
+  const isOwner = liveRole === "admin" && isOwnerEmail(session.user.email);
+  const sections = memberDirectory(liveRole, false, battlePass.enabled, isOwner);
   const pages = sections.flatMap((group) => group.items);
   const shortcuts = [
     "/dashboard2/guest",
     liveRole === "admin" ? "/liveries" : "/cars",
-    "/showcase",
     "/cards?tab=store",
+    "/marketplace",
   ];
+  // The directory calls the marketplace link "Browse" (inside its Marketplace group); on the home page it needs its full name.
+  const shortcutLabel: Record<string, string> = { "/marketplace": "Marketplace" };
   const sessionBanner = (
     <SessionBanner
       event={featured}
@@ -252,30 +254,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           rentalHours={wallet.rentalHours}
           prices={prices}
           justPaid={justPaid}
-          autoCheckedIn={
-            // This request did it, or the webhook beat us to it and they're already in.
-            autoCheckedIn ||
-            Boolean(
-              justPaid &&
-              alreadyCheckedIn &&
-              ((justPaid === "daypass" && autoPrefs.dayPass === true) ||
-                (justPaid === "rental" && autoPrefs.rental === true)),
-            )
-          }
+          autoCheckedIn={autoCheckedIn}
         />
 
         {prioritiseCheckIn && sessionBanner}
 
-        {liveRole === "admin" && winnerSelectionPending && (
-          <Link
-            href="/admin/showcase-winners"
-            className="block rounded-xl bg-amber-100 p-4 text-sm font-bold text-amber-950"
-          >
-            Choose this week’s showcase winner →
-          </Link>
-        )}
         {isAsboRc && asboRcReport && <AsboRcReportsSummary report={asboRcReport} detailHref="/asbo-rc" />}
 
+        {alreadyCheckedIn && <CardsPromo credits={cardCredits} />}
         <nav aria-label="Shortcuts">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">Shortcuts</h2>
@@ -298,7 +284,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   className="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 bg-white p-3 text-sm font-bold transition-colors hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-400"
                 >
                   <ShellIcon name={page.icon} className="size-5 text-amber-700 dark:text-amber-400" />
-                  {page.label}
+                  {shortcutLabel[href] ?? page.label}
                   {href === "/cards?tab=store" && cardCredits > 0 && (
                     <span className="text-xs font-medium">
                       {cardCredits} pack credit{cardCredits === 1 ? "" : "s"}
@@ -309,6 +295,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             })}
           </div>
         </nav>
+        {!alreadyCheckedIn && <CardsPromo credits={cardCredits} />}
 
         {!isStaff && membershipState !== "active" && membershipCard()}
       </div>

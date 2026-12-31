@@ -14,9 +14,7 @@ import { useCheckoutFlow, type Product } from "./useCheckoutFlow";
  *   checked in         -> confirmation (+ guest check-in)
  *   check-in closed    -> what you own, and a way to top up ahead of time
  *   open + owns entry  -> ONE big primary button (membership > day pass > rental)
- *   open + owns nothing-> clear buy options; paying returns here with a
- *                         "Payment received - check in now" prompt (we never
- *                         silently use a pass for them)
+ *   open + owns nothing-> buy and check in with a single payment
  * Uses the real server actions and rules: performSelfCheckIn (one check-in per
  * day, passes/hours are consumed, membership is free) and submitSelfCheckIn for
  * staff. The open/closed window is decided by the page (getSelfCheckInStatus).
@@ -330,7 +328,7 @@ export function CheckInPanel({
       key={product}
       type="button"
       disabled={busy !== null}
-      onClick={() => start(product, 1)}
+      onClick={() => start(product, 1, true)}
       className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors disabled:opacity-50 ${
         highlight
           ? "border-amber-400 bg-amber-50 hover:bg-amber-100 dark:border-amber-500/50 dark:bg-amber-500/10 dark:hover:bg-amber-500/20"
@@ -353,7 +351,7 @@ export function CheckInPanel({
       <div>
         <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">You don&apos;t have a pass or membership yet</p>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Pick one to get on track. After you pay we&apos;ll bring you straight back here to check in.
+          Pay once and we’ll check you in automatically. If check-in closes, your pass stays in your wallet.
         </p>
       </div>
       {(payError || feedback) && (
@@ -362,11 +360,11 @@ export function CheckInPanel({
         </div>
       )}
       <div className="space-y-2">
-        {buyOption("daypass", "Day pass", "Full track access for today", prices.daypass, true)}
-        {buyOption("rental", "Rental hour", "Rent a track car by the hour", prices.rental)}
+        {buyOption("daypass", "Buy day pass & check in", "Full track access for today", prices.daypass, true)}
+        {buyOption("rental", "Rent a car & check in", "Starts a one-hour rental", prices.rental)}
       </div>
       <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-        Coming regularly? Membership is further down this page.
+        <Link href="/dashboard2/passes" className="font-semibold underline">View all passes and membership</Link>
       </p>
       <Link href="/dashboard2/guest" className="block text-center text-[11px] font-semibold text-zinc-500 hover:underline dark:text-zinc-400">
         Check in a guest instead

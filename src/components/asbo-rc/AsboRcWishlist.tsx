@@ -2,7 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addWishlistItem, removeWishlistItem, updateWishlistItem } from "@/actions/asbo-rc-wishlist";
+import { addWishlistItem, removeWishlistItem, requestWishlistItem, updateWishlistItem } from "@/actions/asbo-rc-wishlist";
 import { WISHLIST_LIMITS, type WishlistItem } from "@/lib/asbo-rc-wishlist";
 
 const inputCls =
@@ -25,12 +25,15 @@ const EMPTY: FormState = { name: "", url: "", description: "", quantity: "" };
 /** The add / edit form. `item` is set when editing. */
 function WishlistForm({
   item,
+  request = false,
   onDone,
   onCancel,
 }: {
   item?: WishlistItem;
+  /** A member asking for an item from the marketplace, rather than an admin editing the list. */
+  request?: boolean;
   onDone: () => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }) {
   const id = useId();
   const [form, setForm] = useState<FormState>(
@@ -47,7 +50,11 @@ function WishlistForm({
     startTransition(async () => {
       // An empty quantity is a general request, with no set amount.
       const payload = { ...form, quantity: form.quantity.trim() === "" ? null : Number(form.quantity) };
-      const res = item ? await updateWishlistItem(item.id, payload) : await addWishlistItem(payload);
+      const res = request
+        ? await requestWishlistItem(payload)
+        : item
+          ? await updateWishlistItem(item.id, payload)
+          : await addWishlistItem(payload);
       if (res.success) onDone();
       else setError(res.error);
     });
@@ -127,11 +134,13 @@ function WishlistForm({
       )}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={isPending} className={primaryBtn}>
-          {isPending ? "Saving…" : item ? "Save changes" : "Add to wishlist"}
+          {isPending ? "Saving…" : request ? "Send request" : item ? "Save changes" : "Add to wishlist"}
         </button>
-        <button type="button" onClick={onCancel} disabled={isPending} className={secondaryBtn}>
-          Cancel
-        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} disabled={isPending} className={secondaryBtn}>
+            Cancel
+          </button>
+        )}
       </div>
     </form>
   );
@@ -243,6 +252,11 @@ export function AsboRcWishlist({ items, readOnly = false }: { items: WishlistIte
                     {item.description && (
                       <p className="mt-0.5 whitespace-pre-line break-words text-xs text-zinc-600 dark:text-zinc-400">{item.description}</p>
                     )}
+                    {item.requestedBy && (
+                      <p className="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                        Requested by {item.requestedBy.name} in the marketplace
+                      </p>
+                    )}
                     {item.url && (
                       <a
                         href={item.url}
@@ -286,4 +300,20 @@ export function AsboRcWishlist({ items, readOnly = false }: { items: WishlistIte
       </div>
     </section>
   );
+}
+
+/** The "Request an item" form in the marketplace. Adds the request to the ASBO-RC customer wishlist. */
+export function WishlistRequestForm() {
+  const [sent, setSent] = useState(false);
+  if (sent)
+    return (
+      <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50/50 p-4 text-sm dark:border-teal-900/50 dark:bg-teal-950/20">
+        <p className="font-bold text-teal-800 dark:text-teal-200">Thanks, your request has been sent.</p>
+        <p className="text-zinc-600 dark:text-zinc-400">We&apos;ll look at getting it in. You can request another item if you need to.</p>
+        <button type="button" onClick={() => setSent(false)} className={`${secondaryBtn} min-h-10 px-4 text-xs`}>
+          Request another item
+        </button>
+      </div>
+    );
+  return <WishlistForm request onDone={() => setSent(true)} />;
 }

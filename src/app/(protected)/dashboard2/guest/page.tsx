@@ -1,10 +1,12 @@
+import { PaymentPending } from "@/components/PaymentPending";
+import { clearBuyerCheckout } from "@/lib/wallet-payment";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
 import { getWallet } from "@/actions/wallet";
 import { getSelfCheckInStatus } from "@/actions/admin/checkins";
-import { getCheckoutStatus } from "@/lib/sumup";
+import { getBuyerCheckout } from "@/lib/buyer-checkout";
 import { processSuccessfulPaymentReference } from "@/lib/membership-activation";
 import { parseDiscounts, priceFor, formatGBP } from "@/lib/pricing";
 import { GuestCheckInClient } from "@/components/dashboard2/GuestCheckInClient";
@@ -12,7 +14,7 @@ import { GuestCheckInClient } from "@/components/dashboard2/GuestCheckInClient";
 export const dynamic = "force-dynamic";
 
 interface Dashboard2GuestPageProps {
-  searchParams: Promise<{ checkout_id?: string; guestName?: string; guestPassType?: string }>;
+  searchParams: Promise<{ passReturn?: string; checkout_id?: string; guestName?: string; guestPassType?: string }>;
 }
 
 /**
@@ -34,19 +36,25 @@ export default async function Dashboard2GuestPage({ searchParams }: Dashboard2Gu
   let message: string | null = null;
   let prefillName = (params.guestName ?? "").trim().slice(0, 60);
   let prefillType: "day_pass" | "rental" = params.guestPassType === "rental" ? "rental" : "day_pass";
-  let targetCheckoutId = params.checkout_id;
+  const returnedId = params.passReturn
+    ? await redis.get<string>(`pass-return:${userId}:${params.passReturn}`)
+    : null;
+  let targetCheckoutId = returnedId || params.checkout_id;
   if (!targetCheckoutId) {
     targetCheckoutId =
       ((await redis.get(`pending_wallet_checkout:${userId}`)) as string) ||
       ((await redis.get(`pending_checkout:${userId}`)) as string);
   }
   if (targetCheckoutId) {
-    const checkout = await getCheckoutStatus(targetCheckoutId);
+    const checkout = await getBuyerCheckout(userId, targetCheckoutId);
+    if (returnedId && (!checkout || checkout.status.toUpperCase() === "PENDING")) {
+      return <PaymentPending home="/dashboard2/guest" />;
+    }
     const statusUpper = (checkout?.status || "").toUpperCase();
     if (checkout && (statusUpper === "PAID" || statusUpper === "SUCCESSFUL")) {
       const payRes = await processSuccessfulPaymentReference(checkout.checkout_reference, checkout.id);
-      await redis.del(`pending_wallet_checkout:${userId}`);
-      await redis.del(`pending_checkout:${userId}`);
+      if (returnedId) await redis.del(`pass-return:${userId}:${params.passReturn}`);
+      await clearBuyerCheckout(userId, checkout.id, payRes.itemType);
 
       // Prefer the guest name stored server-side with the checkout; the query
       // param is only a fallback (matches the classic flow).

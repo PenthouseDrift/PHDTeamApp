@@ -76,7 +76,7 @@ function Spinner({ className = "" }: { className?: string }) {
   );
 }
 
-type State = "loading" | "ready" | "finalising" | "wallet_pending" | "paid" | "error";
+type State = "loading" | "ready" | "finalising" | "wallet_pending" | "paid" | "unconfirmed" | "error";
 
 export function EmbeddedCheckout({
   checkoutId,
@@ -92,6 +92,7 @@ export function EmbeddedCheckout({
   doneHref = "/dashboard",
   doneLabel = "Continue",
   autoDoneLabel,
+  autoReturn = false,
   onPaid,
 }: {
   checkoutId: string;
@@ -116,6 +117,8 @@ export function EmbeddedCheckout({
   autoDoneLabel?: string;
   /** Where the success button sends the buyer. */
   doneHref?: string;
+  /** Pass purchases return immediately after the server confirms the credit. */
+  autoReturn?: boolean;
   /** Success button text. */
   doneLabel?: string;
 }) {
@@ -162,15 +165,20 @@ export function EmbeddedCheckout({
       return;
     }
     stopWalletPolling();
-    pollTimerRef.current = setInterval(async () => {
+    let checking = false;
+    const timer = setInterval(async () => {
+      if (checking) return;
+      checking = true;
       try {
         const res = await fetch(finalizeUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ checkoutId }),
+          signal: AbortSignal.timeout(10000),
         });
         const data = await res.json();
-        if (data && data.status === "paid") {
+        if (pollTimerRef.current !== timer) return;
+        if (res.ok && data?.status === "paid") {
           stopWalletPolling();
           if (popupRef.current && !popupRef.current.closed) {
             try {
@@ -178,6 +186,10 @@ export function EmbeddedCheckout({
             } catch {
               /* ignore */
             }
+          }
+          if (autoReturn) {
+            window.location.replace(doneHref);
+            return;
           }
           setOrderRef(data.orderRef || data.ref || null);
           setAutoCheckedIn(Boolean(data.autoCheckedIn));
@@ -188,8 +200,11 @@ export function EmbeddedCheckout({
         }
       } catch {
         /* retry next poll interval */
+      } finally {
+        checking = false;
       }
     }, 1800);
+    pollTimerRef.current = timer;
   }
 
   function cancelWalletPay() {
@@ -228,34 +243,37 @@ export function EmbeddedCheckout({
 
     async function finalise() {
       setState("finalising");
-      try {
-        const res = await fetch(finalizeUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ checkoutId }),
-        });
-        const data = await res.json();
+      for (const delay of [0, 1000, 2000, 3500]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         if (cancelled) return;
-        if (res.ok && data.status === "paid") {
-          // Marketplace endpoint returns `orderRef`; the generic one returns `ref`.
-          setOrderRef(data.orderRef || data.ref || null);
-          setAutoCheckedIn(Boolean(data.autoCheckedIn));
-        } else {
-          setOrderRef(null);
-        }
-        setState("paid");
-        onPaid?.();
-        cardRef.current?.unmount();
-        router.refresh();
-      } catch {
-        if (!cancelled) {
-          // Even on a network error here, the payment may have gone through and
-          // the webhook will record it. Treat as paid-but-unconfirmed.
-          setOrderRef(null);
-          setState("paid");
-          onPaid?.();
+        try {
+          const res = await fetch(finalizeUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ checkoutId }),
+            signal: AbortSignal.timeout(10000),
+          });
+          const data = await res.json();
+          if (cancelled) return;
+          if (res.ok && data.status === "paid") {
+            if (autoReturn) {
+              window.location.replace(doneHref);
+              return;
+            }
+            setOrderRef(data.orderRef || data.ref || null);
+            setAutoCheckedIn(Boolean(data.autoCheckedIn));
+            setState("paid");
+            onPaid?.();
+            cardRef.current?.unmount();
+            router.refresh();
+            return;
+          }
+          if (data.status === "failed" || data.status === "expired") break;
+        } catch {
+          // A network error doesn't tell us whether the buyer was charged.
         }
       }
+      if (!cancelled) setState("unconfirmed");
     }
 
     // Fallback: if the SDK's onLoad never fires (older SDK builds), reveal the
@@ -326,7 +344,7 @@ export function EmbeddedCheckout({
         // ignore unmount errors on teardown
       }
     };
-  }, [mounted, checkoutId, amount, currency, email, finalizeUrl, router, onPaid]);
+  }, [mounted, checkoutId, amount, currency, email, finalizeUrl, router, onPaid, autoReturn, doneHref]);
 
 
   const showSpinnerOverlay = state === "loading" || state === "finalising";
@@ -384,7 +402,17 @@ export function EmbeddedCheckout({
 
         {/* Body — min height so the panel never collapses to an empty strip */}
         <div className="relative flex-1 p-5" style={{ minHeight: 260 }}>
-          {state === "paid" ? (
+          {state === "unconfirmed" ? (
+            <div role="status" className="space-y-4 py-6 text-center">
+              <h3 className="font-bold">Payment not yet confirmed</h3>
+              <p>Don’t pay again. Check your account or ask the track team for help.</p>
+              <button type="button" className="font-bold underline" onClick={() => {
+                onCancel?.();
+                router.push(doneHref);
+                router.refresh();
+              }}>Check my account</button>
+            </div>
+          ) : state === "paid" ? (
             <div className="space-y-4 py-6 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10">
                 <svg className="h-7 w-7 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>

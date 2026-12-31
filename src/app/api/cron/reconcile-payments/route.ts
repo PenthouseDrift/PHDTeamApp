@@ -7,7 +7,7 @@ import { processSuccessfulPaymentReference } from "@/lib/membership-activation";
  * Reconciliation safety net for SumUp payments.
  *
  * The payment webhook and the customer-return fallback are both best-effort: a
- * webhook can silently fail inside `after()`, and an Apple Pay buyer frequently
+ * webhook can exhaust delivery retries, and an Apple Pay buyer frequently
  * never returns to the site. Either failure leaves a payment that was taken at
  * SumUp but never credited in the app (no wallet pass, no activity log entry).
  *
@@ -83,6 +83,8 @@ export async function GET(request: Request) {
     if (reconciled > 0) {
       const { revalidatePath } = await import("next/cache");
       revalidatePath("/dashboard");
+      revalidatePath("/dashboard2");
+      revalidatePath("/dashboard2/passes");
       revalidatePath("/wallet");
       revalidatePath("/cards");
       revalidatePath("/membership");

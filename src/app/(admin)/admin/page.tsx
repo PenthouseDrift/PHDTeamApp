@@ -6,7 +6,6 @@ import { getTodayCheckIns, getSelfCheckInStatus } from "@/actions/admin/checkins
 import { getActiveRentals } from "@/actions/admin/rentals";
 import { getUpcomingEvents } from "@/actions/events";
 import { Suspense } from "react";
-import { getCurrentWeekWinnerInfo } from "@/actions/admin/showcase";
 import { getEventTiming } from "@/lib/event-utils";
 import { excludeAdminCheckIns } from "@/lib/checkin-stats";
 import { getActiveShopOrders } from "@/actions/orders";
@@ -50,17 +49,11 @@ export default async function AdminDashboardPage() {
 }
 
 async function AdminDashboardData({ session, isModerator }: { session: any, isModerator: boolean }) {
-  // Check weekend status & current week winner
-  const day = new Date().getDay();
-  const isSunday = day === 0;
-  const isSaturday = day === 6;
-
   // Fetch overview metrics in parallel
-  const [members, todayCheckins, events, currentWinnerInfo, selfCheckInActive, activeRentals, clickCollectOrders, reservedListings, unpaidGroups] = await Promise.all([
+  const [members, todayCheckins, events, selfCheckInActive, activeRentals, clickCollectOrders, reservedListings, unpaidGroups] = await Promise.all([
     getAllMembers(),
     getTodayCheckIns(),
     getUpcomingEvents(),
-    getCurrentWeekWinnerInfo(),
     getSelfCheckInStatus(),
     getActiveRentals(),
     // Admin-only: pending Click & Collect orders awaiting collection. Returns []
@@ -77,7 +70,6 @@ async function AdminDashboardData({ session, isModerator }: { session: any, isMo
   // Total units held across all reserved listings (for the summary card).
   const reservedUnitCount = reservedListings.reduce((sum, l) => sum + l.reservedCount, 0);
 
-  const winnerChosenThisWeek = Boolean(currentWinnerInfo.shellId);
   const activeMemberships = members.filter((m) => m.membership?.status === "active").length;
   // Admins are auto checked in, so they're left out of both check-in counts.
   const attendeeCheckins = await excludeAdminCheckIns(todayCheckins);
@@ -106,18 +98,6 @@ async function AdminDashboardData({ session, isModerator }: { session: any, isMo
 
   // Build Actions Needed
   const actionsNeeded: { title: string; desc: string; href: string; icon: string; urgent: boolean }[] = [];
-  
-  if (!isModerator && (isSunday || isSaturday) && !winnerChosenThisWeek) {
-    actionsNeeded.push({
-      title: "Weekly Winner Selection",
-      desc: isSunday 
-        ? "Select this week's community showcase winner from member submissions before the week resets."
-        : "Voting is closed! You can now select this week's community showcase winner.",
-      href: "/admin/showcase-winners",
-      icon: "🏆",
-      urgent: isSunday, // Critical on Sunday, Warning on Saturday
-    });
-  }
 
   const overdueRentals = activeRentals.filter(r => r.status === "active" && r.sessionEndsAt && Date.now() > r.sessionEndsAt);
   if (overdueRentals.length > 0) {
@@ -315,7 +295,6 @@ async function AdminDashboardData({ session, isModerator }: { session: any, isMo
           </div>
         )}
 
-        {/* High Priority Sunday Winner Highlight Banner (Admin only) - Kept for legacy/fallback if not urgent, but we moved it to Actions */}
         {/* Fast Action Buttons */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Link

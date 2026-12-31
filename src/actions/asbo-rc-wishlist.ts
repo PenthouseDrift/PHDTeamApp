@@ -8,34 +8,40 @@ import { cleanWishlistInput, parseWishlistItem, WISHLIST_LIMITS, type WishlistIt
 import type { ActionResult } from "@/types";
 
 /**
- * The customer wishlist on the ASBO-RC pages. Admins add, edit and remove items; the ASBO-RC partner can only read it. Every
- * action checks the signed-in role on the server.
+ * The customer wishlist on the ASBO-RC pages. Admins add, edit and remove items; the ASBO-RC partner can only read it; any
+ * signed-in member can request an item from the marketplace, which adds it to the same list. Every action checks the
+ * signed-in user on the server.
  *
- *   asbo-rc:wishlist   one hash; the field is an item id, the value is that item as JSON
+ *   asbo-rc:wishlist                    one hash; the field is an item id, the value is that item as JSON
+ *   asbo-rc:wishlist:requests:<userId>  how many requests a member has made in the last day (expires after a day)
  */
 const WISHLIST_KEY = "asbo-rc:wishlist";
 const ID_PATTERN = /^[a-z0-9-]{8,64}$/i;
+/** A member can request this many items a day, so the list can't be flooded. */
+const REQUESTS_PER_DAY = 5;
 
 async function requireAdmin(): Promise<boolean> {
   const session = await auth();
   return session?.user?.role === "admin";
 }
 
-/** Admins can read and change the wishlist; the ASBO-RC partner can read it (it is what customers are asking them for). */
-async function canRead(): Promise<boolean> {
-  const role = (await auth())?.user?.role;
-  return role === "admin" || role === "asbo-rc";
-}
 
 /** Every item, oldest first, so a new request goes to the bottom of the list. Returns [] for anyone but an admin or the ASBO-RC partner. */
 export async function getWishlist(): Promise<WishlistItem[]> {
-  if (!(await canRead())) return [];
+  const role = (await auth())?.user?.role;
+  if (role !== "admin" && role !== "asbo-rc") return [];
   try {
     const raw = ((await redis.hgetall(WISHLIST_KEY)) ?? {}) as Record<string, unknown>;
-    return Object.values(raw)
-      .map(parseWishlistItem)
-      .filter((item): item is WishlistItem => item !== null)
-      .sort((a, b) => a.createdAt - b.createdAt);
+    return (
+      Object.values(raw)
+        .map(parseWishlistItem)
+        .filter((item): item is WishlistItem => item !== null)
+        // Who asked is for admins only; the partner sees that it was a member request, not who.
+        .map((item) =>
+          role === "admin" || !item.requestedBy ? item : { ...item, requestedBy: { userId: "", name: "A member" } }
+        )
+        .sort((a, b) => a.createdAt - b.createdAt)
+    );
   } catch (error) {
     console.error("[asbo-rc-wishlist] could not load the wishlist:", error);
     return [];
@@ -59,6 +65,36 @@ export async function addWishlistItem(input: unknown): Promise<ActionResult<Wish
   } catch (error) {
     console.error("[asbo-rc-wishlist] could not add an item:", error);
     return { success: false, error: "Could not add that item. Please try again." };
+  }
+}
+
+/** A member asks for an item from the marketplace. It goes on the wishlist with their name, for admins to follow up. */
+export async function requestWishlistItem(input: unknown): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await auth();
+    const userId = session?.user?.id;
+    if (!userId) return { success: false, error: "Sign in to request an item." };
+    const clean = cleanWishlistInput(input);
+    if (!clean.ok) return { success: false, error: clean.error };
+    const limitKey = `${WISHLIST_KEY}:requests:${userId}`;
+    const used = await redis.incr(limitKey);
+    if (used === 1) await redis.expire(limitKey, 60 * 60 * 24);
+    if (used > REQUESTS_PER_DAY) {
+      return { success: false, error: `You can request up to ${REQUESTS_PER_DAY} items a day. Try again tomorrow.` };
+    }
+    if ((await redis.hlen(WISHLIST_KEY)) >= WISHLIST_LIMITS.maxItems) {
+      return { success: false, error: "The wishlist is full right now. Please ask at the track instead." };
+    }
+    const now = Date.now();
+    const name = (session.user.name ?? "").trim().slice(0, 80) || "A member";
+    const item: WishlistItem = { id: randomUUID(), ...clean.value, createdAt: now, updatedAt: now, requestedBy: { userId, name } };
+    await redis.hset(WISHLIST_KEY, { [item.id]: JSON.stringify(item) });
+    revalidatePath("/admin/asbo-rc");
+    revalidatePath("/asbo-rc");
+    return { success: true, data: { id: item.id } };
+  } catch (error) {
+    console.error("[asbo-rc-wishlist] could not record a member request:", error);
+    return { success: false, error: "Could not send your request. Please try again." };
   }
 }
 

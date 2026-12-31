@@ -1,4 +1,5 @@
 import { DriftRush } from "@/tcg/tandem/DriftRush";
+import { isOwnerEmail } from "@/lib/owner";
 import { SmokeShow } from "@/tcg/tandem/SmokeShow";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -66,7 +67,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
 
   const userId = session.user.id;
   const params = await searchParams;
-  const allowRush = session.user.email?.trim().toLowerCase() === "ashleysmth791@gmail.com";
+  const allowRush = isOwnerEmail(session.user.email);
   if (params.tab === "drift-rush") {
     if (!allowRush) redirect("/cards?tab=play");
     return <DriftRush key={userId} userId={userId} cards={await listMyCards()} />;
@@ -184,7 +185,8 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
         <TcgApp
           userId={userId}
           allowRush={allowRush}
-          knockoutSlot={session.user.email?.trim().toLowerCase() === "ashleysmth791@gmail.com" ? <PrivateKnockout /> : null}
+          isOwner={allowRush}
+          knockoutSlot={allowRush ? <PrivateKnockout /> : null}
           isAdmin={session.user.role === "admin"}
           initialTab={initialTab}
           initialCards={slimCards}

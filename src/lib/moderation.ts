@@ -12,7 +12,7 @@ export interface FlaggedIncident {
   userName: string;
   userEmail: string;
   imageUrl: string;
-  context: string; // e.g. "Car Profile Photo", "Shell Showcase Submission", "Profile Avatar", "Feedback Attachment"
+  context: string; // e.g. "Car Profile Photo", "Marketplace Listing Photo", "Profile Avatar", "Feedback Attachment"
   reason: string;
   createdAt: number;
 }

@@ -5,17 +5,12 @@ import { createPortal } from "react-dom";
 import ImageUploader from "@/components/ui/ImageUploader";
 import { PhdCard } from "@/components/cards/PhdCard";
 import { ImageAdjuster } from "@/components/cards/ImageAdjuster";
-import {
-  deleteCard,
-  listShowcaseImages,
-  saveCard,
-  type ShowcaseImage,
-} from "@/actions/admin/cards";
+import { deleteCard, saveCard } from "@/actions/admin/cards";
 import { AiArtPanel } from "@/components/cards/AiArtPanel";
 import { ART_PRESETS, DEFAULT_HEADER_TEXT, HEADER_STYLES, MEDALLION_POSITIONS, MEDALLION_SHAPES, MEDALLION_SIZES, THEME_PRESETS, emptyCard, isHexColour, type CardData, type CardTheme } from "@/lib/card-maker";
 
 type PrintMode = "single" | "sheet" | null;
-type ImageTab = "upload" | "showcase" | "ai";
+type ImageTab = "upload" | "ai";
 
 const subscribe = () => () => {};
 const useIsClient = () =>
@@ -74,7 +69,6 @@ export function CardMaker({ initialSaved }: { initialSaved: CardData[] }) {
   const [card, setCard] = useState<CardData>(emptyCard);
   const [saved, setSaved] = useState<CardData[]>(initialSaved);
   const [imageTab, setImageTab] = useState<ImageTab>("upload");
-  const [showcase, setShowcase] = useState<ShowcaseImage[] | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [printMode, setPrintMode] = useState<PrintMode>(null);
   // Touch only drags the picture while this is on, so the page can still be scrolled with a finger.
@@ -84,18 +78,6 @@ export function CardMaker({ initialSaved }: { initialSaved: CardData[] }) {
   const setStat = (key: keyof CardData["stats"], value: string) =>
     setCard((c) => ({ ...c, stats: { ...c.stats, [key]: value.slice(0, 3) } }));
   const setTheme = (patch: Partial<CardTheme>) => setCard((c) => ({ ...c, theme: { ...c.theme, ...patch } }));
-
-  // Load the showcase photos only when that tab is first opened.
-  useEffect(() => {
-    if (imageTab !== "showcase" || showcase !== null) return;
-    let cancelled = false;
-    listShowcaseImages().then((images) => {
-      if (!cancelled) setShowcase(images);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [imageTab, showcase]);
 
   // Print: render the print layer, open the dialog, then remove the layer.
   useEffect(() => {
@@ -271,7 +253,7 @@ export function CardMaker({ initialSaved }: { initialSaved: CardData[] }) {
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Image</h2>
             <div className="flex rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800" role="tablist">
-              {(["upload", "ai", "showcase"] as const).map((t) => (
+              {(["upload", "ai"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -282,45 +264,19 @@ export function CardMaker({ initialSaved }: { initialSaved: CardData[] }) {
                     imageTab === t ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-400"
                   }`}
                 >
-                  {t === "upload" ? "Upload" : t === "ai" ? "AI art" : "From showcase"}
+                  {t === "upload" ? "Upload" : "AI art"}
                 </button>
               ))}
             </div>
           </div>
 
-          {imageTab === "upload" ? (
+          {imageTab === "upload" && (
             <ImageUploader
               maxFiles={1}
               label="Upload card image"
               initialUrls={card.imageUrl ? [card.imageUrl] : []}
               onUploadComplete={(urls) => set("imageUrl", urls[0] ?? "")}
             />
-          ) : imageTab !== "showcase" ? null : showcase === null ? (
-            <p className="py-6 text-center text-sm text-zinc-500">Loading showcase photos…</p>
-          ) : showcase.length === 0 ? (
-            <p className="py-6 text-center text-sm text-zinc-500">No showcase photos yet.</p>
-          ) : (
-            <ul className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4" aria-label="Showcase photos">
-              {showcase.map((s) => {
-                const active = s.imageUrl === card.imageUrl;
-                return (
-                  <li key={s.shellId}>
-                    <button
-                      type="button"
-                      onClick={() => set("imageUrl", s.imageUrl)}
-                      aria-pressed={active}
-                      title={s.description || "Showcase photo"}
-                      className={`relative block aspect-square w-full overflow-hidden rounded-lg border-2 ${
-                        active ? "border-amber-500" : "border-transparent hover:border-zinc-300 dark:hover:border-zinc-600"
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={s.imageUrl} alt={s.description || "Showcase photo"} loading="lazy" className="h-full w-full object-cover" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
           )}
 
           {/* Always mounted (just hidden) so the prompt and session list survive switching tabs. */}

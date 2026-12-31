@@ -17,6 +17,8 @@ interface PassesClientProps {
   userId: string;
   isStaff: boolean;
   isDev: boolean;
+  checkInOpen: boolean;
+  autoPrefs: { dayPass: boolean | null; rental: boolean | null };
   membership: {
     active: boolean;
     remainingDays: number;
@@ -61,6 +63,8 @@ export function PassesClient({
   userId,
   isStaff,
   isDev,
+  checkInOpen,
+  autoPrefs,
   membership,
   wallet,
   pricing,
@@ -81,6 +85,16 @@ export function PassesClient({
   return (
     <div className="space-y-5">
       {overlay}
+
+      {checkInOpen && (
+        isStaff || membership.active || wallet.dayPasses > 0 || wallet.rentalHours > 0 ? (
+          <Link href="/dashboard2" className={`${primaryBtn} block text-center`}>Check in with existing access →</Link>
+        ) : (
+          <button className={primaryBtn} type="button" disabled={busy !== null} onClick={() => start("daypass", 1, true)}>
+            {busy === "daypass" ? "Starting payment…" : `Buy day pass & check in · ${formatGBP(pricing.daypass.final)}`}
+          </button>
+        )
+      )}
 
       {/* Membership status */}
       {isStaff ? (
@@ -168,6 +182,7 @@ export function PassesClient({
           <div>
             <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">Day pass</h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">Full track access for one day.</p>
+            {checkInOpen && autoPrefs.dayPass && <p className="text-xs font-semibold">Auto check-in will use one pass today.</p>}
           </div>
           <Price price={pricing.daypass} perUnit="each" />
         </div>
@@ -188,6 +203,7 @@ export function PassesClient({
           <div>
             <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">Rental hour</h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">Rent a track car by the hour.</p>
+            {checkInOpen && autoPrefs.rental && <p className="text-xs font-semibold">Auto check-in will start your rental now.</p>}
           </div>
           <Price price={pricing.rental} perUnit="each" />
         </div>

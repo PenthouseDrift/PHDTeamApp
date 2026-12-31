@@ -88,20 +88,11 @@ export async function performSelfCheckIn(
         ? `[DEV] Checked in as impersonated member (membership) 🏎️`
         : `Checked in with 28-Day Membership! Have a great track session 🏎️`;
     } else if (method === "day_pass") {
-      const redeemRes = await redeemDayPass(userId, skipRevalidate);
-      if (!redeemRes.success) {
-        return { success: false, error: redeemRes.error || "No Day Passes left in wallet" };
-      }
       checkInMethod = "day_pass_wallet";
-      successMessage = `Day Pass redeemed! Checked in for today 🎫 (${redeemRes.data.remaining} passes remaining)`;
     } else if (method === "rental") {
-      const redeemRes = await redeemRentalHour(userId, skipRevalidate);
-      if (!redeemRes.success) {
-        return { success: false, error: redeemRes.error || "No Car Rental Hours left in wallet" };
-      }
-      await createRentalSession(userId, displayName);
       checkInMethod = "rental_wallet";
-      successMessage = `Car Rental Started! Checked in for today 🏎️ (${redeemRes.data.remaining} hrs remaining)`;
+    } else {
+      return { success: false, error: "Unknown check-in method" };
     }
 
     const entry = JSON.stringify({
@@ -112,8 +103,38 @@ export async function performSelfCheckIn(
       memberName: displayName,
     });
 
-    await redis.rpush(`checkins:${today}`, entry);
-    await redis.set(`checkin:dedup:${userId}`, "1", { ex: checkInDedupTtlSeconds() });
+    // A manual tap can race the payment webhook. Redeem and record the
+    // visit together so a second request cannot consume another pass.
+    const field = method === "day_pass" ? "dayPasses" : method === "rental" ? "rentalHours" : "";
+    const remaining = await redis.eval<(string | number)[], number>(
+      `
+        if redis.call("EXISTS", KEYS[1]) == 1 then return -1 end
+        local balance = 0
+        if ARGV[1] ~= "" then
+          balance = tonumber(redis.call("HGET", KEYS[2], ARGV[1]) or "0")
+          if balance < 1 then return -2 end
+        end
+        redis.call("RPUSH", KEYS[3], ARGV[2])
+        redis.call("SET", KEYS[1], "1", "EX", ARGV[3])
+        if ARGV[1] ~= "" then
+          balance = redis.call("HINCRBY", KEYS[2], ARGV[1], -1)
+          redis.call("HSET", KEYS[2], "updatedAt", ARGV[4])
+        end
+        return balance
+      `,
+      [`checkin:dedup:${userId}`, `wallet:${userId}`, `checkins:${today}`],
+      [field, entry, checkInDedupTtlSeconds(), now],
+    );
+    if (remaining === -1) return { success: false, error: "You are already checked in for today!" };
+    if (remaining === -2) {
+      return { success: false, error: method === "day_pass" ? "No Day Passes available" : "No Rental Hours available" };
+    }
+    if (method === "day_pass") {
+      successMessage = `Day Pass redeemed! Checked in for today 🎫 (${remaining} passes remaining)`;
+    } else if (method === "rental") {
+      await createRentalSession(userId, displayName);
+      successMessage = `Car Rental Started! Checked in for today 🏎️ (${remaining} hrs remaining)`;
+    }
     await recordCheckInCount(userId, now);
 
     await logActivity({
@@ -129,6 +150,8 @@ export async function performSelfCheckIn(
 
     if (!skipRevalidate) {
       try {
+        revalidatePath("/dashboard2");
+        revalidatePath("/wallet");
         revalidatePath("/track-checkin");
         revalidatePath("/admin/members");
         revalidatePath("/admin/check-in");
@@ -205,6 +228,8 @@ export async function performGuestSelfCheckIn(
 
     if (!skipRevalidate) {
       try {
+        revalidatePath("/dashboard2");
+        revalidatePath("/wallet");
         revalidatePath("/track-checkin");
         revalidatePath("/admin/members");
         revalidatePath("/admin/check-in");

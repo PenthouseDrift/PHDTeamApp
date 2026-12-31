@@ -13,9 +13,7 @@ export interface AppNotification {
   type: "like" | "comment" | "reply" | "comment_like" | "global" | "event_reminder" | "card_gift" | "card_offer" | "card_offer_result";
   fromUserId: string;
   fromUserName: string;
-  shellId?: string;
   postId?: string;
-  targetType?: "post" | "shell";
   url?: string;
   message: string;
   read: boolean;
@@ -43,9 +41,7 @@ export async function createNotification(params: {
   type: AppNotification["type"];
   fromUserId: string;
   fromUserName: string;
-  shellId?: string;
   postId?: string;
-  targetType?: "post" | "shell";
   url?: string;
   message: string;
   dedupKey?: string;
@@ -59,7 +55,7 @@ export async function createNotification(params: {
     // 2. Action deduplication check: Prevent rapid misclick spam (15s for comments/replies, 60s for likes)
     const ttl = (params.type === "comment" || params.type === "reply") ? 15 : 60;
     const windowBucket = Math.floor(Date.now() / (ttl * 1000));
-    const dedupKey = params.dedupKey || `notification:dedup:${params.type}:${params.fromUserId}:${params.shellId || params.postId || "global"}:${params.userId}:${windowBucket}`;
+    const dedupKey = params.dedupKey || `notification:dedup:${params.type}:${params.fromUserId}:${params.postId || "global"}:${params.userId}:${windowBucket}`;
     const alreadyNotified = await redis.get(dedupKey);
 
     if (alreadyNotified) {
@@ -77,10 +73,8 @@ export async function createNotification(params: {
       type: params.type,
       fromUserId: params.fromUserId,
       fromUserName: params.fromUserName,
-      shellId: params.shellId || params.postId || "",
       postId: params.postId || "",
-      targetType: params.targetType || (params.postId ? "post" : "shell"),
-      url: params.url || (params.shellId ? `/showcase?open=${params.shellId}` : "/notifications"),
+      url: params.url || "/notifications",
       message: params.message,
       read: false,
       createdAt: now,
@@ -97,12 +91,8 @@ export async function createNotification(params: {
     sendPushToUser(params.userId, {
       title: getNotificationTitle(params.type),
       body: params.message,
-      // A link inside the app (for example a card offer) opens straight to it; otherwise the showcase post, or the list.
-      url: params.shellId
-        ? `/showcase?open=${params.shellId}`
-        : params.url && params.url.startsWith("/") && !params.url.startsWith("//")
-          ? params.url
-          : "/notifications",
+      // A link inside the app (for example a card offer) opens straight to it; otherwise the list.
+      url: params.url && params.url.startsWith("/") && !params.url.startsWith("//") ? params.url : "/notifications",
     }).catch(() => {});
 
     return true;
@@ -147,7 +137,6 @@ export async function sendGlobalNotification(
         type: "global",
         fromUserId: adminId,
         fromUserName: adminName,
-        shellId: "",
         message: `${params.title.trim()}: ${params.message.trim()}`,
         read: false,
         createdAt: Date.now(),
@@ -262,7 +251,6 @@ export async function sendTestNotificationToAdmin(
       type: "global",
       fromUserId: adminId,
       fromUserName: "Admin Test",
-      shellId: "",
       message: `[TEST ALERT] ${title}: ${message}`,
       read: false,
       createdAt: Date.now(),
@@ -429,6 +417,17 @@ function getNotificationTitle(type: AppNotification["type"]): string {
   }
 }
 
+/**
+ * Older notifications (likes and comments on the removed shell showcase) point at
+ * /showcase, which no longer exists, so they open the notifications list instead.
+ */
+function notificationUrl(stored: string | undefined): string {
+  if (!stored || stored === "/showcase" || stored.startsWith("/showcase?") || stored.startsWith("/showcase/")) {
+    return "/notifications";
+  }
+  return stored;
+}
+
 export async function getNotifications(userId: string, limit = 30): Promise<AppNotification[]> {
   try {
     const ids = await redis.lrange(`notifications:${userId}`, 0, limit - 1);
@@ -443,10 +442,8 @@ export async function getNotifications(userId: string, limit = 30): Promise<AppN
           type: data.type as AppNotification["type"],
           fromUserId: (data.fromUserId as string) || "",
           fromUserName: (data.fromUserName as string) || "Someone",
-          shellId: (data.shellId as string) || "",
           postId: (data.postId as string) || "",
-          targetType: (data.targetType as "post" | "shell") || (data.postId ? "post" : "shell"),
-          url: (data.url as string) || (data.shellId ? `/showcase?open=${data.shellId}` : "/notifications"),
+          url: notificationUrl(data.url as string | undefined),
           message: (data.message as string) || "",
           read: String(data.read) === "true",
           createdAt: Number(data.createdAt),
