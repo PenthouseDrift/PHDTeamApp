@@ -1,23 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { TrackEvent, EventRSVPData } from "@/actions/events";
-import { getEventTiming } from "@/lib/event-utils";
+import { getEventTiming, SELF_CHECKIN_LEAD_MINUTES } from "@/lib/event-utils";
 import { QuickRSVPButton } from "@/components/QuickRSVPButton";
-
-/**
- * Event UI for the /dashboard2 option. Reuses the real timing logic
- * (getEventTiming) and the real RSVP control (QuickRSVPButton) so behaviour
- * matches the classic dashboard — only the presentation is new:
- *  - EventCard: large card (used for the featured "next event" + the full page)
- *  - EventRow: compact one-line row for the rest of the list
- *  - EventsSection: the dashboard home block (next event + a short list)
- */
 
 function eventDateParts(date: string) {
   const d = new Date(`${date}T12:00:00Z`);
   if (Number.isNaN(d.getTime())) return { day: "", month: "", weekday: "" };
-  const fmt = (opts: Intl.DateTimeFormatOptions) =>
-    d.toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
+  const fmt = (opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
   return {
     day: fmt({ day: "numeric" }),
     month: fmt({ month: "short" }),
@@ -63,8 +53,8 @@ export function EventCard({ event, rsvp }: { event: TrackEvent; rsvp?: EventRSVP
     timing.state === "happening_now"
       ? "border-emerald-400 ring-1 ring-emerald-400/40 dark:border-emerald-500"
       : timing.state === "today"
-      ? "border-amber-400 dark:border-amber-500"
-      : "border-zinc-200 dark:border-zinc-800";
+        ? "border-amber-400 dark:border-amber-500"
+        : "border-zinc-200 dark:border-zinc-800";
 
   return (
     <article
@@ -91,13 +81,9 @@ export function EventCard({ event, rsvp }: { event: TrackEvent; rsvp?: EventRSVP
           </span>
         </div>
         <h3 className="text-base font-black leading-tight text-zinc-900 dark:text-zinc-100">{event.title}</h3>
-        {timeLabel && (
-          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{timeLabel}</p>
-        )}
+        {timeLabel && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{timeLabel}</p>}
         {event.description && (
-          <p className="line-clamp-2 text-xs leading-snug text-zinc-600 dark:text-zinc-400">
-            {event.description}
-          </p>
+          <p className="line-clamp-2 text-xs leading-snug text-zinc-600 dark:text-zinc-400">{event.description}</p>
         )}
         {canRsvp && (
           <div className="pt-1">
@@ -109,95 +95,66 @@ export function EventCard({ event, rsvp }: { event: TrackEvent; rsvp?: EventRSVP
   );
 }
 
-export function EventRow({ event, rsvp }: { event: TrackEvent; rsvp?: EventRSVPData }) {
-  const timing = getEventTiming(event);
-  const { day, month } = eventDateParts(event.date);
-  const canRsvp = timing.state !== "finished" && timing.state !== "cancelled";
-  const timeLabel = eventTimeLabel(event);
-
-  return (
-    <li
-      className={`flex items-center gap-3 px-3 py-2.5 ${
-        timing.state === "finished" || timing.state === "cancelled" ? "opacity-60" : ""
-      }`}
-    >
-      <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-        <span className="text-sm font-black leading-none text-zinc-900 dark:text-zinc-100">{day}</span>
-        <span className="text-[9px] font-bold uppercase text-zinc-500 dark:text-zinc-400">{month}</span>
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">{event.title}</p>
-        <p className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-          {timeLabel && <span>{timeLabel}</span>}
-          {(timing.state === "cancelled" || timing.state === "happening_now" || timing.state === "today") && (
-            <TimingBadge event={event} />
-          )}
-        </p>
-      </div>
-      {canRsvp && <QuickRSVPButton eventId={event.eventId} initialRsvpData={rsvp} />}
-    </li>
-  );
-}
-
-/** Dashboard home block: the next event up front, then a short compact list. */
-export function EventsSection({
-  events,
-  rsvps,
-  maxListed = 3,
+export function SessionBanner({
+  event,
+  rsvp,
+  checkInOpen,
 }: {
-  events: TrackEvent[];
-  rsvps: Record<string, EventRSVPData>;
-  maxListed?: number;
+  event: TrackEvent | null;
+  rsvp?: EventRSVPData;
+  checkInOpen: boolean;
 }) {
-  const featured = pickNextEvent(events);
-  const rest = events.filter((e) => e.eventId !== featured?.eventId);
-  const listed = rest.slice(0, maxListed);
-  const hiddenCount = rest.length - listed.length;
-
+  const live = event && getEventTiming(event).state === "happening_now";
+  const date = event && eventDateParts(event.date);
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-          Track events
-        </h2>
-        {events.length > 0 && (
+    <section
+      aria-label="Track session"
+      className="relative isolate overflow-hidden rounded-2xl bg-zinc-950 text-white shadow-sm"
+    >
+      {event?.imageUrl && (
+        <Image
+          src={event.imageUrl}
+          alt=""
+          fill
+          sizes="(max-width: 768px) 100vw, 736px"
+          className="-z-20 object-cover"
+        />
+      )}
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black via-black/80 to-black/40" />
+      <div className="flex min-h-44 flex-col justify-between gap-5 p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-400">
+            <span aria-hidden className="h-4 w-1.5 -skew-x-[24deg] bg-amber-400" />
+            {live ? "On track now" : "Next session"}
+          </span>
           <Link
             href="/dashboard2/events"
-            className="text-xs font-semibold text-amber-600 hover:text-amber-500 dark:text-amber-400"
+            className="rounded-full bg-black/60 px-3 py-2 text-xs font-bold hover:underline"
           >
-            View all →
+            All events →
           </Link>
-        )}
-      </div>
-
-      {events.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-200 bg-white p-5 text-center dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">No upcoming events scheduled</p>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Check back soon for new track sessions.
-          </p>
         </div>
-      ) : (
-        <>
-          {featured && <EventCard event={featured} rsvp={rsvps[featured.eventId]} />}
-          {listed.length > 0 && (
-            <ul className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-              {listed.map((e) => (
-                <EventRow key={e.eventId} event={e} rsvp={rsvps[e.eventId]} />
-              ))}
-              {hiddenCount > 0 && (
-                <li className="px-3 py-2 text-center">
-                  <Link
-                    href="/dashboard2/events"
-                    className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-                  >
-                    +{hiddenCount} more
-                  </Link>
-                </li>
-              )}
-            </ul>
-          )}
-        </>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="break-words text-2xl font-black tracking-tight sm:text-3xl">
+              {event?.title || "No upcoming sessions"}
+            </h2>
+            {date && event && (
+              <p className="mt-1 text-sm font-semibold">
+                {date.weekday} {date.day} {date.month}
+                {eventTimeLabel(event) && ` · ${eventTimeLabel(event)}`}
+              </p>
+            )}
+          </div>
+          {event && <QuickRSVPButton eventId={event.eventId} initialRsvpData={rsvp} className="min-h-11 px-4" />}
+        </div>
+      </div>
+      {!checkInOpen && (
+        <p className="border-t border-white/10 bg-zinc-900 px-5 py-3 text-xs font-medium text-zinc-200 sm:px-6">
+          {event && !live
+            ? `Self check-in opens here ${SELF_CHECKIN_LEAD_MINUTES} minutes before the session.`
+            : "Self check-in is closed."}
+        </p>
       )}
     </section>
   );

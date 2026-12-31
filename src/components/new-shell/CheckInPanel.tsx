@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { performSelfCheckIn } from "@/actions/self-checkin";
 import { submitSelfCheckIn } from "@/actions/admin/checkins";
-import { QRPopover } from "@/components/QRPopover";
 import { useCheckoutFlow, type Product } from "./useCheckoutFlow";
 
 /**
@@ -74,7 +73,7 @@ export function CheckInPanel({
   autoCheckedIn = false,
 }: Props) {
   const router = useRouter();
-    const [checkedIn, setCheckedIn] = useState(alreadyCheckedIn);
+  const [checkedIn, setCheckedIn] = useState(alreadyCheckedIn);
   const [dayPasses, setDayPasses] = useState(initialDayPasses);
   const [rentalHours, setRentalHours] = useState(initialRentalHours);
   // When the page re-renders with fresh data (a refresh after the app was reopened), take the
@@ -144,7 +143,6 @@ export function CheckInPanel({
         <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Track check-in</h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">{subtitle}</p>
       </div>
-      <QRPopover userId={userId} variant="icon" />
     </div>
   );
 
@@ -170,7 +168,6 @@ export function CheckInPanel({
               </p>
             </div>
           </div>
-          <QRPopover userId={userId} variant="icon" />
         </div>
         <Link
           href="/dashboard2/guest"
@@ -184,25 +181,20 @@ export function CheckInPanel({
   }
 
   // ── Staff ────────────────────────────────────────────────────────────────
-  if (isStaff) {
+  if (isStaff && !selfCheckInActive && !justPaid) return null;
+  if (isStaff && selfCheckInActive) {
     return (
       <section className={card}>
-        {header(selfCheckInActive ? "Check-in is open" : "Check-in opens during track events")}
+        {header("Check-in is open")}
         {feedbackBox}
-        {selfCheckInActive ? (
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={staffCheckIn}
-            className="w-full rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 px-5 py-5 text-lg font-black text-white shadow-md transition-transform active:scale-[0.99] disabled:opacity-50"
-          >
-            {isPending ? "Checking in…" : "Check in"}
-          </button>
-        ) : (
-          <p className="rounded-xl bg-zinc-50 px-4 py-3 text-xs text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
-            Staff have unlimited access. Check-in opens automatically during a live track event.
-          </p>
-        )}
+        <button
+          type="button"
+          disabled={isPending}
+          onClick={staffCheckIn}
+          className="w-full rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 px-5 py-5 text-lg font-black text-white shadow-md transition-transform active:scale-[0.99] disabled:opacity-50"
+        >
+          {isPending ? "Checking in…" : "Check myself in"}
+        </button>
       </section>
     );
   }
@@ -289,26 +281,15 @@ export function CheckInPanel({
   if (!selfCheckInActive) {
     return (
       <section className={card}>
-        {header("Check-in opens during track events")}
         {paidBanner}
-        <div className="flex flex-wrap items-center gap-2">
-          {isMembershipActive && !footer && (
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-              Membership · {membershipDaysLeft} day{membershipDaysLeft === 1 ? "" : "s"} left
+        <Link href="/dashboard2/passes" className="flex min-h-11 items-center justify-between gap-3 hover:underline">
+          <span>
+            <span className="block text-sm font-bold">My passes</span>
+            <span className="text-xs text-zinc-600 dark:text-zinc-400">
+              {dayPasses} day pass{dayPasses === 1 ? "" : "es"} · {rentalHours} rental hour{rentalHours === 1 ? "" : "s"}
             </span>
-          )}
-          <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-            {dayPasses} day pass{dayPasses === 1 ? "" : "es"}
           </span>
-          <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-            {rentalHours} rental hr{rentalHours === 1 ? "" : "s"}
-          </span>
-        </div>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          You can check yourself in here once a track event opens, or show your QR code to an admin at the gate.
-        </p>
-        <Link href="/dashboard2/passes" className="block text-center text-xs font-bold text-amber-600 hover:underline dark:text-amber-400">
-          Get passes ahead of time →
+          <span className="text-sm font-bold text-amber-700 dark:text-amber-400">View passes →</span>
         </Link>
         {footer}
       </section>

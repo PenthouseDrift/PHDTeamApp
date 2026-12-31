@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useBasket } from "@/components/marketplace/BasketProvider";
 import { NotificationsPopover } from "@/components/NotificationsPopover";
-import { QRPopover } from "@/components/QRPopover";
 import { ThemeAppIcon } from "@/components/ThemeAppIcon";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { GAME_TAB, NEW_TABS, backFor, chipsFor, isRootPath, tabForPath, titleFor } from "@/lib/new-nav";
@@ -20,7 +19,7 @@ import { ShellIcon, TabIcon, type ShellIconName } from "./shell-icons";
  *     sidebar on desktop, with the DriftClash game as a raised round button in the
  *     middle of the mobile bar
  *   - a top bar with a deterministic Back button on deeper pages, the page
- *     title, and the always-needed actions (basket, notifications, QR, profile)
+ *     title, and the always-needed actions (basket, notifications, profile)
  *   - section chips on Garage and Market top-level pages
  * It reuses the classic shell's PWA safe-area classes (pwa-*), PullToRefresh and
  * scroll container, so the app behaves the same on iOS/Android installs.
@@ -132,7 +131,6 @@ function TopBarContent({
           </Link>
         )}
         <NotificationsPopover userId={user.id} initialUnreadCount={unreadNotifications} />
-        <QRPopover userId={user.id} variant="icon" />
         {isDev ? (
           // The floating dev-tools cog sits in the top-right corner; keep clear of it.
           <span className="w-10 shrink-0" aria-hidden />

@@ -17,16 +17,22 @@ import { AsboRcReportsSummary } from "@/components/asbo-rc/AsboRcReportsSummary"
 import { CheckInPanel } from "@/components/new-shell/CheckInPanel";
 import { MembershipCard } from "@/components/new-shell/MembershipCard";
 import type { Product } from "@/components/new-shell/useCheckoutFlow";
-import { EventsSection } from "@/components/dashboard2/EventCards";
-import { ShareAppCard } from "@/components/dashboard2/ShareAppCard";
-import { CardsPromo } from "@/components/dashboard2/CardsPromo";
+import { SessionBanner, pickNextEvent } from "@/components/dashboard2/EventCards";
+import { Directory } from "@/components/navigation/Directory";
+import { memberDirectory } from "@/lib/directory";
+import { loadBattlePassConfig } from "@/tcg/battle-pass/store";
+import { ShellIcon } from "@/components/new-shell/shell-icons";
 import { getCardCredits } from "@/lib/card-credits";
-import { StaffQuickAccess } from "@/components/dashboard2/StaffQuickAccess";
 
 export const dynamic = "force-dynamic";
 
 const shortDate = (ts: number) =>
-  new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
+  new Date(ts).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Europe/London",
+  });
 
 interface HomePageProps {
   searchParams: Promise<{ checkout_id?: string }>;
@@ -40,7 +46,7 @@ interface HomePageProps {
  *     silently spend the pass for them.
  *  2. Show the check-in panel (one big action when they own an entry, clear buy
  *     options when they don't).
- *  3. Then what's on: events, and an invite card.
+ *  3. Show the next session and shortcuts to the rest of the app.
  * Everything else (cars, market, passes, menu) is one tap away in the shell.
  */
 export default async function HomePage({ searchParams }: HomePageProps) {
@@ -62,7 +68,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     // Both pointers in one command (this runs on every Home view).
     const [walletPending, checkoutPending] = await redis.mget<[string | null, string | null]>(
       `pending_wallet_checkout:${userId}`,
-      `pending_checkout:${userId}`
+      `pending_checkout:${userId}`,
     );
     pendingId = walletPending || checkoutPending || undefined;
   }
@@ -86,30 +92,39 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     }
   }
 
-  const [membershipRes, walletRes, memberData, alreadyCheckedIn, selfCheckInActive, upcomingEvents, winnerInfo, asboRcReport] =
-    await Promise.all([
-      getMembership(userId),
-      getWallet(userId),
-      getMemberHash(userId),
-      isUserCheckedInToday(userId),
-      getSelfCheckInStatus(),
-      // Cached for 60s inside getUpcomingEvents, so this adds no DB load per view.
-      getUpcomingEvents(),
-      sessionStaff ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
-      isAsboRc ? getAsboRcReport() : Promise.resolve(null),
-    ]);
+  const [
+    membershipRes,
+    walletRes,
+    memberData,
+    alreadyCheckedIn,
+    selfCheckInActive,
+    upcomingEvents,
+    winnerInfo,
+    asboRcReport,
+    battlePass,
+  ] = await Promise.all([
+    getMembership(userId),
+    getWallet(userId),
+    getMemberHash(userId),
+    isUserCheckedInToday(userId),
+    getSelfCheckInStatus(),
+    // Cached for 60s inside getUpcomingEvents, so this adds no DB load per view.
+    getUpcomingEvents(),
+    sessionStaff ? getCurrentWeekWinnerInfo() : Promise.resolve(null),
+    isAsboRc ? getAsboRcReport() : Promise.resolve(null),
+    loadBattlePassConfig(),
+  ]);
 
   // Always trust the live Redis role (unless dev impersonation is active) so demoted moderators lose staff check-in immediately.
   const isImpersonating = Boolean((session.user as { realRole?: string }).realRole);
-  const liveRole = isImpersonating
-    ? session.user.role
-    : ((memberData?.role as string) || session.user.role);
+  const liveRole = isImpersonating ? session.user.role : (memberData?.role as string) || session.user.role;
   const isStaff = liveRole === "admin" || liveRole === "moderator";
   const isModerator = liveRole === "moderator";
-  const eventRsvps = await getBulkEventRSVPs(
-    upcomingEvents.map((e) => e.eventId),
-    userId
-  );
+  const featured = pickNextEvent(upcomingEvents);
+  const [rsvps, cardCredits] = await Promise.all([
+    getBulkEventRSVPs(featured ? [featured.eventId] : [], userId),
+    getCardCredits(userId),
+  ]);
 
   // getMembership already applies the dev "member with membership" tool.
   const membership = membershipRes.success ? membershipRes.data : null;
@@ -138,10 +153,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const statusLine = isStaff
     ? `${isModerator ? "Moderator" : "Admin"} · unlimited access`
     : isActive
-    ? daysLeft === 0
-      ? "Membership · last day today"
-      : `Membership · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
-    : "No active membership";
+      ? daysLeft === 0
+        ? "Membership · last day today"
+        : `Membership · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
+      : "No active membership";
 
   // One component, two placements: inside the check-in card while the
   // membership is active, or as its own card to join / renew.
@@ -159,21 +174,45 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       membershipDays={MEMBERSHIP_DURATION_DAYS}
     />
   );
-  // Read after the check-in above has run, so a credit earned just now is counted.
-  const cardCredits = await getCardCredits(userId);
   const membershipActiveBlock = !isStaff && membershipState === "active" ? membershipCard(true) : undefined;
 
+  const sections = memberDirectory(liveRole, false, winnerSelectionPending, battlePass.enabled);
+  const pages = sections.flatMap((group) => group.items);
+  const shortcuts = [
+    "/dashboard2/guest",
+    liveRole === "admin" ? "/liveries" : "/cars",
+    "/showcase",
+    "/cards?tab=store",
+  ];
+  const sessionBanner = (
+    <SessionBanner
+      event={featured}
+      rsvp={featured ? rsvps[featured.eventId] : undefined}
+      checkInOpen={selfCheckInActive}
+    />
+  );
+  const prioritiseCheckIn = selfCheckInActive || alreadyCheckedIn || Boolean(justPaid);
+
   return (
-    <div className="min-h-full bg-zinc-50 px-4 py-6 dark:bg-zinc-950 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-2xl space-y-5">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100">Hey {firstName}</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">{statusLine}</p>
-        </div>
+    <div className="min-h-full bg-zinc-50 px-4 py-5 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-black tracking-tight">Hey {firstName}</h1>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">{statusLine}</p>
+          </div>
+          {isStaff && (
+            <Link
+              href="/admin/check-in"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-400 px-3 text-sm font-bold text-black hover:bg-amber-300"
+            >
+              <ShellIcon name="checkin" className="size-5" />
+              Check in a driver
+            </Link>
+          )}
+        </header>
 
-        {isAsboRc && asboRcReport && <AsboRcReportsSummary report={asboRcReport} detailHref="/asbo-rc" />}
-
-        {isStaff && <StaffQuickAccess winnerSelectionPending={winnerSelectionPending} />}
+        <Directory sections={sections} searchOnly />
 
         {/* A pass bought FOR A GUEST: ask the member to check the guest in now. */}
         {guestPaid && (
@@ -185,7 +224,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               <div>
                 <h2 className="text-base font-black text-emerald-900 dark:text-emerald-200">Payment received</h2>
                 <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
-                  Your {guestPaid.type === "rental" ? "rental hour" : "day pass"} for {guestPaid.name} is ready. Check them in now.
+                  Your {guestPaid.type === "rental" ? "rental hour" : "day pass"} for {guestPaid.name} is ready. Check
+                  them in now.
                 </p>
               </div>
             </div>
@@ -198,6 +238,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </section>
         )}
 
+        {!prioritiseCheckIn && sessionBanner}
         <CheckInPanel
           footer={membershipActiveBlock}
           userId={userId}
@@ -216,20 +257,60 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             autoCheckedIn ||
             Boolean(
               justPaid &&
-                alreadyCheckedIn &&
-                ((justPaid === "daypass" && autoPrefs.dayPass === true) || (justPaid === "rental" && autoPrefs.rental === true))
+              alreadyCheckedIn &&
+              ((justPaid === "daypass" && autoPrefs.dayPass === true) ||
+                (justPaid === "rental" && autoPrefs.rental === true)),
             )
           }
         />
 
-        <CardsPromo credits={cardCredits} />
-        {/* Join / renew prompts get their own card. (Active members see their
-            time-left bar inside the check-in card above.) */}
+        {prioritiseCheckIn && sessionBanner}
+
+        {liveRole === "admin" && winnerSelectionPending && (
+          <Link
+            href="/admin/showcase-winners"
+            className="block rounded-xl bg-amber-100 p-4 text-sm font-bold text-amber-950"
+          >
+            Choose this week’s showcase winner →
+          </Link>
+        )}
+        {isAsboRc && asboRcReport && <AsboRcReportsSummary report={asboRcReport} detailHref="/asbo-rc" />}
+
+        <nav aria-label="Shortcuts">
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold">Shortcuts</h2>
+            <Link
+              href="/dashboard2/menu"
+              className="py-3 text-sm font-semibold text-amber-700 hover:underline dark:text-amber-400"
+            >
+              Full menu →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {shortcuts.map((href) => {
+              const page = pages.find((item) => item.href === href);
+              if (!page) return null;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  prefetch={false}
+                  className="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 bg-white p-3 text-sm font-bold transition-colors hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-400"
+                >
+                  <ShellIcon name={page.icon} className="size-5 text-amber-700 dark:text-amber-400" />
+                  {page.label}
+                  {href === "/cards?tab=store" && cardCredits > 0 && (
+                    <span className="text-xs font-medium">
+                      {cardCredits} pack credit{cardCredits === 1 ? "" : "s"}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+
         {!isStaff && membershipState !== "active" && membershipCard()}
-
-        <EventsSection events={upcomingEvents} rsvps={eventRsvps} />
-
-        <ShareAppCard />
       </div>
     </div>
   );
