@@ -20,3 +20,22 @@ export function validateGearInput(spur: number, pinion: number): GearValidationR
 
   return { valid: errors.length === 0, errors };
 }
+
+export type GearSetup = { spur: number; pinion: number; internal: number; chassis: string };
+
+export function validSetup(value: unknown): value is GearSetup {
+  if (!value || typeof value !== "object") return false;
+  const setup = value as GearSetup;
+  return validateGearInput(setup.spur, setup.pinion).valid &&
+    Number.isFinite(setup.internal) && setup.internal > 0 && setup.internal <= 100 &&
+    typeof setup.chassis === "string" && setup.chassis.length <= 120;
+}
+
+/** Keep the full precision of the first stage until the final display or save. */
+export function finalDrive(spur: number, pinion: number, internal: number) {
+  return spur / pinion * internal;
+}
+
+export function centreDistance(spur: number, pinion: number) {
+  return (spur + pinion) * 25.4 / (2 * 48);
+}

@@ -1,5 +1,6 @@
 "use server";
 
+import { gearKind, gearStock } from "@/lib/gear-stock";
 import { listingMatcher, searchEntry } from "@/lib/marketplace-search";
 import { redis } from "@/lib/redis";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
@@ -593,6 +594,20 @@ const getBrowsePage = unstable_cache(
 const getMatchedRows = unstable_cache(loadPageRows, ["marketplace-matches-v1"], {
   revalidate: 600, tags: [MARKETPLACE_TAG],
 });
+
+/** Reuse the marketplace index and its stock invalidation. Send only buyable gear options. */
+export async function getGearStock() {
+  if (!(await auth())?.user?.id) return null;
+  try {
+    const ids = (await getSearchEntries())
+      .filter(({ item, soldByPhd }) => soldByPhd && item.status === "available" && gearKind(item.title))
+      .map(({ item }) => item.listingId);
+    return ids.length ? gearStock(await getMatchedRows(ids)) : [];
+  } catch (error) {
+    console.error("[calculator] stock unavailable", error);
+    return null;
+  }
+}
 
 export async function getListingsPage(
   page = 1,

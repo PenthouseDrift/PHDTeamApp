@@ -7,6 +7,7 @@ import { ListingDetailActions } from "@/components/marketplace/ListingDetailActi
 import { ListingGallery } from "@/components/marketplace/ListingGallery";
 import { listingSellerName } from "@/lib/marketplace-seller";
 import { ListingVariantPricing } from "@/components/marketplace/ListingVariantPricing";
+import { VariantSelection } from "@/components/marketplace/VariantSelection";
 import { BuyAndCollect } from "@/components/marketplace/BuyAndCollect";
 import { isListingReserved } from "@/lib/marketplace-reserved";
 import { ShareButton } from "@/components/ShareButton";
@@ -22,6 +23,7 @@ const APP_BASE_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://app.penthoused
 
 interface ListingDetailPageProps {
   params: Promise<{ listingId: string }>;
+  searchParams: Promise<{ variant?: string }>;
 }
 
 function formatDate(ts: number): string {
@@ -81,8 +83,9 @@ function ContactButton({ method, value }: { method: string; value: string }) {
   );
 }
 
-export default async function ListingDetailPage({ params }: ListingDetailPageProps) {
+export default async function ListingDetailPage({ params, searchParams }: ListingDetailPageProps) {
   const { listingId } = await params;
+  const { variant } = await searchParams;
 
   const [session, listing] = await Promise.all([auth(), getListingById(listingId)]);
 
@@ -152,7 +155,17 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
     />
   );
 
+  const buyOptions = listing.variants.map((v) => ({
+    id: v.id,
+    name: v.name,
+    price: v.price,
+    available: Math.max(0, v.quantity - v.soldCount - Math.max(0, v.reservedCount ?? 0)) + myHeldFor(v.id),
+  }));
+  const requested = typeof variant === "string" ? variant : undefined;
+  const initialId = requested ?? buyOptions.find(v => v.available > 0 && v.price > 0)?.id ?? buyOptions[0]?.id ?? "";
+
   return (
+    <VariantSelection initialId={initialId} key={JSON.stringify([listingId, requested])}>
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 pb-6 pt-2 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl space-y-3">
         <nav aria-label="Breadcrumb">
@@ -209,7 +222,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                   available={Math.max(0, listing.quantity - listing.soldCount)}
                   showAvailable
                   variationLabel={listing.variationLabel}
-                  variants={listing.hasVariations ? listing.variants : []}
+                  variants={listing.hasVariations ? buyOptions : []}
                 />
               </div>
             </div>
@@ -256,12 +269,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                 }
                 hasVariations={listing.hasVariations}
                 variationLabel={listing.variationLabel}
-                variants={listing.variants.map((v) => ({
-                  id: v.id,
-                  name: v.name,
-                  price: v.price,
-                  available: Math.max(0, v.quantity - v.soldCount - Math.max(0, v.reservedCount ?? 0)) + myHeldFor(v.id),
-                }))}
+                variants={buyOptions}
               />
             )}
 
@@ -448,5 +456,6 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
         </div>
       </div>
     </div>
+    </VariantSelection>
   );
 }

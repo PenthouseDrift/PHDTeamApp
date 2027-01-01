@@ -137,6 +137,7 @@ export function GarageTab({
           <p className="text-sm text-zinc-500 dark:text-zinc-400">Calculate and save gear ratios for your cars.</p>
         </div>
         <GearCalculator
+          cars={cars}
           userId={userId}
           initialCarId={view.carId}
           onAddCar={() => setView({ kind: "add" })}

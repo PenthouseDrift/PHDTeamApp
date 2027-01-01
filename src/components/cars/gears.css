@@ -1,0 +1,164 @@
+.gear-tool {
+  container-type: inline-size;
+  --gear-line: #e2e4ea;
+  --gear-muted: #52525b;
+  --gear-bg: white;
+}
+.dark .gear-tool {
+  --gear-line: #3f3f46;
+  --gear-muted: #c0c0ca;
+  --gear-bg: #18181b;
+}
+.gear-card {
+  padding: clamp(0.85rem, 3cqw, 1.5rem);
+  background: var(--gear-bg);
+  border: 1px solid var(--gear-line);
+  border-radius: 1.25rem;
+  box-shadow: 0 4px 20px #10102006;
+}
+.gear-card h2 {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.gear-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+@container (min-width: 43rem) {
+  .gear-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+}
+.gear-card label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.gear-card input:not([type="range"]),
+.gear-card select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  min-height: 2.625rem;
+  background: var(--gear-bg);
+  border: 1px solid var(--gear-line);
+  border-radius: 0.65rem;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.gear-card label :is(input, select) {
+  margin-top: 0.3rem;
+}
+.gear-card input:is(#Spur, #Pinion) {
+  width: 5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+.gear-card input[type="range"] {
+  height: 2.65rem;
+  accent-color: #e89b09;
+  cursor: pointer;
+}
+.gear-card button:not([aria-pressed]) {
+  border: 1px solid var(--gear-line);
+  border-radius: 0.7rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.gear-card button[aria-label^="Increase"],
+.gear-card button[aria-label^="Decrease"] {
+  width: 2.75rem;
+  font-size: 1.125rem;
+}
+.gear-card button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.gear-card .gear-primary {
+  background: #ffbb15;
+  color: #191400;
+  font-weight: 750;
+  font-size: 0.875rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+}
+.gear-card button.gear-primary:not([aria-pressed]) {
+  border-color: #f7b816;
+}
+.gear-card button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px #e99b16;
+}
+.gear-note {
+  font-size: 0.78rem;
+  color: var(--gear-muted);
+  font-weight: 450;
+  line-height: 1.5;
+}
+.gear-diagram,
+.gear-result {
+  background: radial-gradient(ellipse at top, #23334a, #101622 80%);
+  color: white;
+  border-radius: 1rem;
+  padding: 1rem;
+  align-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.gear-preview {
+  background: radial-gradient(#ffffff1c 0.85px, transparent 1px) center / 14px 14px;
+  border-bottom: 1px solid #ffffff24;
+  padding-bottom: 0.6rem;
+}
+
+.gear-setup label,
+.gear-setup .gear-note {
+  font-size: 0.75rem;
+}
+.gear-setup .gear-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+.gear-setup label select,
+.gear-setup label input[type="number"] {
+  min-height: 2.375rem;
+  padding: 0.3rem 0.5rem;
+  margin-top: 0.125rem;
+  text-overflow: ellipsis;
+}
+.gear-setup .gear-profile select {
+  margin-top: 0;
+}
+
+/* Narrow screens follow the document order. On desktop the diagram and
+   recommendation form one panel alongside the controls. */
+@container (min-width: 43rem) {
+  .gear-layout {
+    row-gap: 0;
+    grid-template-rows: auto 1fr auto;
+  }
+  .gear-setup {
+    grid-area: 1 / 1;
+    padding-bottom: 1rem;
+  }
+  .gear-layout .gear-inputs {
+    grid-area: 2 / 1 / 4 / 2;
+  }
+  .gear-diagram {
+    grid-area: 1 / 2 / 3 / 3;
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: 0;
+  }
+  .gear-result {
+    grid-area: 3 / 2;
+    background: #101622;
+    border-radius: 0 0 1rem 1rem;
+  }
+}

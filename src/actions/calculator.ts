@@ -1,5 +1,6 @@
 "use server";
 
+import { computeGearRatio, finalDrive } from "@/lib/calculator";
 import { redis } from "@/lib/redis";
 import { isSessionUser, NOT_SIGNED_IN } from "@/lib/session-user";
 import { gearRatioSchema } from "@/lib/validators";
@@ -20,7 +21,7 @@ export async function saveGearRatio(
     }
 
     const parsed = gearRatioSchema.safeParse({ spur: data.spur, pinion: data.pinion });
-    if (!parsed.success) {
+    if (!parsed.success || (data.internalRatio !== undefined && (!Number.isFinite(data.internalRatio) || data.internalRatio <= 0 || data.internalRatio > 100))) {
       return { success: false, error: "Invalid gear ratio values" };
     }
 
@@ -29,8 +30,8 @@ export async function saveGearRatio(
       JSON.stringify({
         spur: data.spur,
         pinion: data.pinion,
-        ratio: data.ratio,
-        fdr: data.fdr,
+        ratio: computeGearRatio(data.spur, data.pinion),
+        fdr: data.internalRatio ? Number(finalDrive(data.spur, data.pinion, data.internalRatio).toFixed(2)) : undefined,
         internalRatio: data.internalRatio,
       })
     );
@@ -56,9 +57,9 @@ export async function getMemberCarsForSelect(
     }
 
     const cars: Pick<CarProfile, "carId" | "name" | "chassis">[] = [];
-    for (const carId of carIds) {
-      const carData = await redis.hgetall(`car:${carId}`);
-      if (carData && Object.keys(carData).length > 0) {
+    const records = await Promise.all(carIds.map(id => redis.hmget<Record<string, unknown>>(`car:${id}`, "carId", "name", "chassis")));
+    for (const carData of records) {
+      if (carData?.carId && carData.name) {
         cars.push({
           carId: carData.carId as string,
           name: carData.name as string,

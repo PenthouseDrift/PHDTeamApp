@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { ListingVariant } from "@/types";
+import { useVariantSelection } from "./VariantSelection";
+
 
 function formatPrice(price: number): string {
   if (price <= 0) return "Free / Offers";
@@ -21,7 +21,7 @@ interface ListingVariantPricingProps {
   /** Whether to show the "N available" line at all for the non-variant case. */
   showAvailable: boolean;
   variationLabel: string;
-  variants: ListingVariant[];
+  variants: { id: string; name: string; price: number; available: number }[];
 }
 
 /**
@@ -37,12 +37,12 @@ export function ListingVariantPricing({
   variationLabel,
   variants,
 }: ListingVariantPricingProps) {
-  const [idx, setIdx] = useState(0);
+  const [selectedId, select] = useVariantSelection();
   const hasVariants = variants.length > 0;
-  const selected = hasVariants ? variants[idx] : null;
+  const selected = variants.find(v => v.id === selectedId);
 
   const shownPrice = selected ? selected.price : price;
-  const shownAvailable = selected ? Math.max(0, selected.quantity - selected.soldCount) : available;
+  const shownAvailable = selected ? selected.available : available;
 
   return (
     <div className="space-y-3">
@@ -54,7 +54,7 @@ export function ListingVariantPricing({
           <p className="mt-1 text-sm font-semibold text-red-500 dark:text-red-400">Sold out</p>
         ) : hasVariants ? (
           <p className="mt-1 text-sm font-semibold text-zinc-600 dark:text-zinc-300">
-            {shownAvailable} available
+            {selected ? shownAvailable + " available" : "Choose an option"}
           </p>
         ) : (
           showAvailable && (
@@ -71,14 +71,14 @@ export function ListingVariantPricing({
             {variationLabel || "Options"}
           </h2>
           <div className="flex flex-wrap gap-2">
-            {variants.map((v, i) => {
-              const soldOut = v.quantity - v.soldCount <= 0;
-              const isSelected = i === idx;
+            {variants.map((v) => {
+              const soldOut = v.available <= 0;
+              const isSelected = v.id === selectedId;
               return (
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() => setIdx(i)}
+                  onClick={() => select(v.id)}
                   aria-pressed={isSelected}
                   className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
                     isSelected

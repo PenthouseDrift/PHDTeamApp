@@ -1,5 +1,6 @@
 "use client";
 
+import { useVariantSelection } from "./VariantSelection";
 import { useState, useTransition } from "react";
 import { createMarketplaceCheckout } from "@/actions/marketplace-checkout";
 import { EmbeddedCheckout } from "@/components/marketplace/EmbeddedCheckout";
@@ -51,7 +52,7 @@ export function BuyAndCollect({
   // `available` is already the buyable count (stock minus sold minus holds),
   // so a fully-held variant drops out here.
   const sellable = variants.filter((v) => v.available > 0 && v.price > 0);
-  const [selectedId, setSelectedId] = useState<string>(sellable[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useVariantSelection();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // Set when the embedded widget is active, holding the created checkout.
@@ -74,7 +75,7 @@ export function BuyAndCollect({
 
   function handleBuy() {
     setError(null);
-    if (hasVariations && !selectedId) {
+    if (hasVariations && !selectedVariant) {
       setError("Please choose an option first.");
       return;
     }
@@ -118,10 +119,11 @@ export function BuyAndCollect({
         <label className="block text-xs font-semibold text-amber-900 dark:text-amber-200">
           <span>{variationLabel || "Option"}</span>
           <select
-            value={selectedId}
+            value={selectedVariant?.id ?? ""}
             onChange={(e) => setSelectedId(e.target.value)}
             className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-zinc-900 dark:border-amber-500/40 dark:bg-zinc-950 dark:text-zinc-100"
           >
+            {!selectedVariant && <option disabled value="">Choose an available option</option>}
             {sellable.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name} — {formatGBP(v.price)}
@@ -156,10 +158,10 @@ export function BuyAndCollect({
           <button
             type="button"
             onClick={handleBuy}
-            disabled={pending || (hasVariations && !selectedId)}
+            disabled={pending || (hasVariations && !selectedVariant)}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3.5 text-sm font-black text-black transition-colors hover:bg-amber-400 active:bg-amber-600 disabled:opacity-60"
           >
-            {pending ? "Starting checkout…" : `Buy & Collect · ${formatGBP(displayPrice)}`}
+            {pending ? "Starting checkout…" : hasVariations && !selectedVariant ? "Option unavailable" : `Buy & Collect · ${formatGBP(displayPrice)}`}
           </button>
           {/* Add to basket — buy this alongside other items in one payment.
               Disabled until a valid (priced, in-stock) option is chosen. */}
