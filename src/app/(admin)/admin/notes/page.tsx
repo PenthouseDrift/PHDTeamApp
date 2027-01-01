@@ -1,3 +1,4 @@
+import { ShellIcon } from "@/components/new-shell/shell-icons";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -21,7 +22,7 @@ export default async function AdminNotesPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-6">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center text-3xl font-black shadow-sm shrink-0">
-              📝
+              <ShellIcon name="orders" className="mx-auto size-6" />
             </div>
             <div>
               <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">

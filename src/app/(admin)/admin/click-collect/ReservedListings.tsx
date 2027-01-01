@@ -91,7 +91,7 @@ export function ReservedListings({ listings, holders = {} }: ReservedListingsPro
                 )}
                 {(l.soldByPhd || l.soldByAsboRc) && (
                   <span className="rounded bg-teal-100 px-1.5 py-0.5 font-bold uppercase tracking-wide text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
-                    Sold by PHD
+                    {l.soldByAsboRc ? "Facilitated by PHD" : "Sold by PHD"}
                   </span>
                 )}
                 {l.facilitatedByPhd && !l.soldByPhd && !l.soldByAsboRc && (

@@ -5,7 +5,9 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { NotificationsPopover } from "@/components/NotificationsPopover";
 import { QRPopover } from "@/components/QRPopover";
+import { cardTools } from "@/lib/directory";
 import { StudioLinks } from "@/components/navigation/StudioLinks";
+import { ClubBrand } from "@/components/new-shell/ClubBrand";
 import { ThemeAppIcon } from "@/components/ThemeAppIcon";
 import { ShellIcon, type ShellIconName } from "@/components/new-shell/shell-icons";
 import {
@@ -61,7 +63,7 @@ function Avatar({ user, size }: { user: ShellUser; size: number }) {
     />
   ) : (
     <span
-      className="flex items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white"
+      className="flex items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-zinc-950"
       style={{ width: size, height: size }}
     >
       {initials(user.name)}
@@ -83,21 +85,21 @@ function TopBarContent({
   const atRoot = isAdminRoot(pathname);
   return (
     <>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         {atRoot ? (
-          <ThemeAppIcon size={28} className="h-7 w-7 shrink-0 overflow-hidden rounded-md" priority />
+          <ThemeAppIcon size={28} className="h-7 w-7 shrink-0 overflow-hidden rounded-md md:hidden" priority />
         ) : (
           <Link href={adminBackFor(pathname)} aria-label="Back" className={iconButton}>
             <ShellIcon name="back" className="h-5 w-5" />
           </Link>
         )}
-        <span className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">{adminTitleFor(pathname)}</span>
-        <span className="shrink-0 rounded-full border border-purple-500/30 bg-purple-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
+        <span className="line-clamp-2 text-xs font-bold leading-tight min-[400px]:text-sm text-zinc-900 dark:text-zinc-100">{adminTitleFor(pathname)}</span>
+        <span className="hidden rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600 sm:inline dark:bg-zinc-800 dark:text-zinc-300">
           {roleLabel}
         </span>
         <Link
           href="/dashboard2"
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-700 transition-colors hover:bg-amber-500/25 dark:text-amber-300"
+          className="club-switch"
           title="Switch to Member dashboard"
         >
           <span aria-hidden>⇄</span> Member
@@ -126,36 +128,25 @@ export function NewAdminShell({
   const pathname = usePathname() ?? "/admin";
   const activeTab = adminTabForPath(pathname);
   const tabs = adminTabsFor(user.role);
+  const activeSidebarTab = user.owner && (pathname === "/admin/driftclash" ||
+    cardTools.some(({ href }) => pathname === href || pathname.startsWith(href + "/"))) ? null : activeTab;
   const roleLabel = user.role === "moderator" ? "Mod" : "Admin";
 
-  const sidebarLink = (active: boolean) =>
-    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-      active
-        ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"
-        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-    }`;
+  const sidebarLink = (active: boolean) => active ? "club-link is-active" : "club-link";
 
   return (
     <div className="new-shell fixed inset-0 flex bg-zinc-50 dark:bg-zinc-950">
       {/* ── Desktop / tablet sidebar ─────────────────────────────────────── */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:flex">
-        <div className="flex items-center gap-2.5 border-b border-zinc-200 p-4 dark:border-zinc-800">
-          <ThemeAppIcon size={32} className="h-8 w-8 overflow-hidden rounded-lg" />
-          <div className="min-w-0">
-            <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">Penthouse Drift</p>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-              {user.role === "moderator" ? "Moderator portal" : "Admin portal"}
-            </p>
-          </div>
-        </div>
+      <aside className="club-sidebar hidden w-60 shrink-0 flex-col md:flex xl:w-64">
+        <ClubBrand portal={user.role === "moderator" ? "Moderator portal" : "Admin portal"} />
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Staff">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Staff">
           {tabs.map((tab) => (
             <Link
               key={tab.key}
-              href={tab.href}
-              aria-current={activeTab === tab.key ? "page" : undefined}
-              className={sidebarLink(activeTab === tab.key)}
+              href={tab.href} prefetch={false}
+              aria-current={activeSidebarTab === tab.key ? "page" : undefined}
+              className={sidebarLink(activeSidebarTab === tab.key)}
             >
               <ShellIcon name={TAB_ICONS[tab.key]} className="h-5 w-5" />
               {tab.label}
@@ -164,10 +155,10 @@ export function NewAdminShell({
           {user.owner && <StudioLinks pathname={pathname}/>}
         </nav>
 
-        <div className="space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">
+        <div className="space-y-1 border-t border-white/10 p-3">
           <Link
             href="/dashboard2"
-            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30"
+            className="club-link club-accent"
           >
             <ShellIcon name="back" className="h-5 w-5" />
             Member app
@@ -181,14 +172,11 @@ export function NewAdminShell({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Top bar: fixed on mobile (PWA safe-area aware), in-flow on desktop */}
-        <header className="pwa-mobile-header fixed left-0 right-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-zinc-200 bg-white/95 px-3 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95 md:hidden">
-          <TopBarContent user={user} unreadNotifications={unreadNotifications} pathname={pathname} roleLabel={roleLabel} />
-        </header>
-        <header className="hidden items-center justify-between gap-3 border-b border-zinc-200 bg-white px-6 py-2.5 dark:border-zinc-800 dark:bg-zinc-900 md:flex">
+        <header className="club-header pwa-mobile-header fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3 dark:border-zinc-800 dark:bg-zinc-900 md:static md:px-6">
           <TopBarContent user={user} unreadNotifications={unreadNotifications} pathname={pathname} roleLabel={roleLabel} />
         </header>
 
-        <main className="pwa-protected-content flex min-h-0 flex-1 flex-col overflow-y-auto md:pt-0">
+        <main className="club-workspace pwa-protected-content flex min-h-0 flex-1 flex-col overflow-y-auto md:pt-0">
           <div className="pwa-protected-bottom flex flex-1 flex-col md:pb-0">{children}</div>
         </main>
 
@@ -202,9 +190,9 @@ export function NewAdminShell({
             return (
               <Link
                 key={tab.key}
-                href={tab.href}
+                href={tab.href} prefetch={false}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold transition-colors ${
+                className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${
                   active ? "text-amber-600 dark:text-amber-400" : "text-zinc-500 dark:text-zinc-400"
                 }`}
               >

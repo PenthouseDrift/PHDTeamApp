@@ -40,6 +40,32 @@ const trackDesk: Section = {
 };
 
 const reports = item("/admin/activity", "Reports", "Revenue, activity and history", "reports");
+export const reportGroups: Section[] = [
+  {
+    label: "Activity & attendance",
+    items: [
+      item("/admin/activity/log", "Activity log", "Find purchases, check-ins and unpaid visits", "orders"),
+      item("/admin/history", "Check-in history", "Look up who attended on a particular day", "events"),
+    ],
+  },
+  {
+    label: "Revenue & accounts",
+    items: [
+      item("/admin/activity/revenue", "Today’s revenue", "Daily takings, club balances and transfers", "cash"),
+      item("/admin/activity/revenue/monthly", "Monthly revenue", "Compare cash and online sales by day", "reports"),
+      item("/admin/activity/revenue/concessions", "Drinks & snacks", "Review unit costs, profit and margins", "basket"),
+      item("/admin/activity/drift-clash", "DriftClash sales", "Track P-Credit sales by month and bundle", "game"),
+    ],
+  },
+  {
+    label: "Stock & payouts",
+    items: [
+      item("/admin/asbo-rc", "ASBO-RC", "Consignment stock, sales and settlements", "market"),
+      item("/admin/facilitated-sales", "Owner payouts", "Settle marketplace sales with each owner", "members"),
+    ],
+  },
+];
+
 const profile = item("/profile", "Profile & settings", "Personal details, theme and dashboard", "profile");
 const registrations = item(
   "/admin/driftclash/registrations",
@@ -56,8 +82,7 @@ const studio: Section = {
   label: "DriftClash",
   items: [
     item("/admin/driftclash", "Game management", "All DriftClash tools and rewards", "game"),
-    ...cardTools,
-    challenges,
+    ...driftClashDirectory(0).flatMap(group => group.items),
   ],
 };
 
@@ -72,10 +97,11 @@ export function staffDirectory(role: string | undefined, classic = false, owner 
     items: [
       item("/marketplace", "Marketplace", "Browse listings and mark sales", "market"),
       ...(admin
-        ? [item("/admin/click-collect", "Click & Collect", "Orders awaiting collection", "basket"), reports]
+        ? [item("/admin/click-collect", "Click & Collect", "Orders awaiting collection", "basket")]
         : []),
     ],
   });
+  if (admin) groups.push({ label: "Reports", items: [reports, ...reportGroups.flatMap(group => group.items)] });
   if (admin)
     groups.push({
       label: "Publishing",

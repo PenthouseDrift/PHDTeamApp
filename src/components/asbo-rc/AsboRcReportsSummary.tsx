@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { formatGBP } from "@/lib/pricing";
+import { formatGBP } from "@/lib/activity-pricing";
+import type { wishlistTotals } from "@/lib/asbo-rc-wishlist";
 import type { AsboRcReport } from "@/lib/asbo-rc";
 
 interface AsboRcReportsSummaryProps {
   report: AsboRcReport;
-  /** Where the "view full report" link points. ASBO-RC members have no admin
-   * portal access, so by default this is omitted. */
-  detailHref?: string;
+  requests: ReturnType<typeof wishlistTotals> | null;
+  detailHref: string;
 }
 
 function Stat({
@@ -46,7 +46,7 @@ function Stat({
  * overview — a couple of headline numbers plus a link to the full report. All
  * the detail (per-item stock, RRP, settlement) lives on the full report page.
  */
-export function AsboRcReportsSummary({ report, detailHref }: AsboRcReportsSummaryProps) {
+export function AsboRcReportsSummary({ report, requests, detailHref }: AsboRcReportsSummaryProps) {
   const { inStockTotals, outstandingToAsboRc, paidToAsboRc, draftTotals } = report;
 
   return (
@@ -72,7 +72,7 @@ export function AsboRcReportsSummary({ report, detailHref }: AsboRcReportsSummar
       </div>
 
       {/* Quick numbers — always shown (zeros when there's no stock yet). */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {/* The big number is how many different products are in stock; the small one is every unit across them. */}
         <Stat
           label="In stock"
@@ -80,6 +80,21 @@ export function AsboRcReportsSummary({ report, detailHref }: AsboRcReportsSummar
           sub={`${inStockTotals.unitCount.toLocaleString("en-GB")} ${inStockTotals.unitCount === 1 ? "unit" : "units"} in stock`}
           tone="teal"
         />
+        <Link
+          href={`${detailHref}#wishlist`}
+          prefetch={false}
+          className="rounded-xl transition-colors hover:ring-1 hover:ring-teal-500 focus-visible:outline-2 focus-visible:outline-teal-500 [&>div]:h-full"
+        >
+          <Stat
+            label="Requested items"
+            value={requests ? String(requests.count) : "—"}
+            sub={requests ? [
+              requests.totalWanted > 0 && `${requests.totalWanted.toLocaleString("en-GB")} ${requests.totalWanted === 1 ? "unit" : "units"}`,
+              requests.generalCount > 0 && `${requests.generalCount} general`,
+            ].filter(Boolean).join(" · ") || "No requests" : "Count unavailable"}
+            tone="amber"
+          />
+        </Link>
         <Stat label="Outstanding" value={formatGBP(outstandingToAsboRc)} tone="red" />
         <Stat label="Paid to you" value={formatGBP(paidToAsboRc)} tone="emerald" />
       </div>
@@ -107,14 +122,25 @@ export function AsboRcReportsSummary({ report, detailHref }: AsboRcReportsSummar
         </p>
       )}
 
-      {detailHref && (
+      <div className="grid grid-cols-2 gap-2.5">
         <Link
           href={detailHref}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-teal-700 dark:text-teal-400 hover:text-teal-600 transition-colors"
+          prefetch={false}
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-700 px-2 py-2 text-center text-xs font-bold text-white transition-colors hover:bg-teal-800 sm:text-sm"
         >
-          View full report →
+          View full report
         </Link>
-      )}
+        <Link
+          href={`${detailHref}?tab=trends#report-tabs`}
+          prefetch={false}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-teal-300 px-2 py-2 text-center text-xs font-bold text-teal-800 transition-colors hover:bg-teal-100 sm:text-sm dark:border-teal-700 dark:text-teal-300 dark:hover:bg-teal-950"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m3 17 6-6 4 4 8-9m-6 0h6v6" />
+          </svg>
+          View trends
+        </Link>
+      </div>
     </section>
   );
 }

@@ -39,7 +39,7 @@ export async function MemberDirectory({ classic = false }: { classic?: boolean }
       <div className="mx-auto max-w-4xl space-y-6">
         <Link
           href="/profile"
-          className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/50"
+          className="flex items-center gap-4 rounded-2xl bg-zinc-950 p-5 shadow-sm transition-colors hover:bg-zinc-900 dark:ring-1 dark:ring-zinc-800"
         >
           {avatar ? (
             <Image
@@ -50,18 +50,18 @@ export async function MemberDirectory({ classic = false }: { classic?: boolean }
               className="h-14 w-14 rounded-full object-cover ring-2 ring-zinc-200 dark:ring-zinc-700"
             />
           ) : (
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-500 text-lg font-bold text-white">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-400 text-lg font-bold text-zinc-950">
               {displayName.slice(0, 2).toUpperCase()}
             </span>
           )}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-lg font-bold text-zinc-900 dark:text-zinc-100">{displayName}</span>
-            <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{user.email}</span>
+            <span className="block truncate text-lg font-bold text-white">{displayName}</span>
+            <span className="block truncate text-xs text-zinc-300">{user.email}</span>
             <span className="mt-1 inline-block rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold uppercase text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
               {roleLabel}
             </span>
           </span>
-          <span className="shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400">Edit</span>
+          <span className="shrink-0 text-xs font-semibold text-amber-400">Edit</span>
         </Link>
 
         <Directory sections={memberDirectory(user.role, classic, pass.enabled, isOwner)} />

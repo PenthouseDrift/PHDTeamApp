@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { listingCategoryPath } from "@/lib/marketplace-categories";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getListingById, getListingAuthorName, canViewDraft } from "@/actions/marketplace";
@@ -96,9 +97,9 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
   }
 
   const [memberName, reservationCtx] = await Promise.all([
-    getListingAuthorName(listing.userId),
+    listing.soldByPhd || listing.soldByAsboRc ? "" : getListingAuthorName(listing.userId),
     // Viewer-specific: your own holds, plus every holder for admins only.
-    getReservationContext(),
+    getReservationContext(listingId),
   ]);
   // "Sold by PHD" items show Penthouse Drift, not the admin who created the listing.
   const authorName = listingSellerName(listing, memberName);
@@ -152,15 +153,30 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
   );
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Back */}
-        <Link data-page-back
-          href="/marketplace"
-          className="inline-flex items-center gap-1 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-        >
-          <span>←</span> Back to Marketplace
-        </Link>
+    <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 pb-6 pt-2 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-3">
+        <nav aria-label="Breadcrumb">
+          <ol className="flex flex-wrap items-center gap-x-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300 sm:text-sm">
+            <li>
+              <Link prefetch={false} href="/marketplace" className="inline-flex min-h-9 items-center hover:underline">
+                Marketplace
+              </Link>
+            </li>
+            {listingCategoryPath(listing.category, listing.title).map((label) => (
+              <li key={label} className="flex items-center gap-1.5">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                  strokeWidth="1.8" className="shrink-0 text-amber-600 dark:text-amber-400">
+                  <path d="m6 3 5 5-5 5" />
+                </svg>
+                <Link prefetch={false} href={`/marketplace?${new URLSearchParams({ category: label })}`}
+                  className="inline-flex min-h-9 items-center hover:underline">
+                  {label}
+                </Link>
+              </li>
+            ))}
+            <li aria-current="page" className="sr-only">{listing.title}</li>
+          </ol>
+        </nav>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
           {/* Images */}
@@ -256,18 +272,19 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                 top so staff can record sales without scrolling. Hidden for
                 regular buyers. */}
             {canManage && (
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  {viewerId === listing.userId ? "Manage your listing" : "Moderator controls"}
-                </p>
+              <section aria-label="Listing management" className="min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
                 <ListingDetailActions
+                  heading={viewerId === listing.userId ? "Manage your listing" : "Moderator controls"}
+                  soldByPhd={listing.soldByPhd}
+                  price={listing.price}
+                  reservedCount={listing.reservedCount}
                   listingId={listing.listingId}
                   initialStatus={listing.status}
                   quantity={listing.quantity}
                   initialSoldCount={listing.soldCount}
                   soldByAsboRc={listing.soldByAsboRc}
                   facilitatedByPhd={listing.facilitatedByPhd}
-                                    hasVariations={listing.hasVariations}
+                  hasVariations={listing.hasVariations}
                   variationLabel={listing.variationLabel}
                   variants={listing.variants.map((v) => ({
                     id: v.id,
@@ -275,10 +292,11 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                     price: v.price,
                     quantity: v.quantity,
                     soldCount: v.soldCount,
+                    reservedCount: v.reservedCount,
                   }))}
                 />
                 {canReserve && (
-                  <div className="mt-3">
+                  <div className="px-4 pb-4">
                     <MemberReservations
                       listingId={listing.listingId}
                       hasVariations={listing.hasVariations}
@@ -298,7 +316,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
                     />
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
             <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
@@ -317,7 +335,7 @@ export default async function ListingDetailPage({ params }: ListingDetailPagePro
               {(listing.soldByPhd || listing.soldByAsboRc) && (
                 <div className="inline-flex items-center gap-2 rounded-lg border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800 dark:border-teal-500/40 dark:bg-teal-500/10 dark:text-teal-300">
                   <span>🏷️</span>
-                  <span>Sold by PHD</span>
+                  <span>{listing.soldByAsboRc ? "Facilitated by PHD" : "Sold by PHD"}</span>
                 </div>
               )}
               {listing.facilitatedByPhd && !listing.soldByPhd && !listing.soldByAsboRc && (

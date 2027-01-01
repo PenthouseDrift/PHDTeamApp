@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import {
   cancelReservation,
   listMembersForReservation,
@@ -48,7 +47,6 @@ export function MemberReservations({
   variants = [],
   reservations,
 }: MemberReservationsProps) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,8 +59,7 @@ export function MemberReservations({
     startTransition(async () => {
       const res = await cancelReservation(id);
       setConfirmId(null);
-      if (res.success) router.refresh();
-      else setError(res.error);
+      if (!res.success) setError(res.error);
     });
   }
 
@@ -72,8 +69,7 @@ export function MemberReservations({
       const res = variantId
         ? await setVariantReservedCount(listingId, variantId, 0)
         : await setListingReservedCount(listingId, 0);
-      if (res.success) router.refresh();
-      else setError(res.error);
+      if (!res.success) setError(res.error);
     });
   }
 
@@ -172,7 +168,6 @@ export function MemberReservations({
           onClose={() => setOpen(false)}
           onDone={() => {
             setOpen(false);
-            router.refresh();
           }}
         />
       )}
@@ -200,7 +195,6 @@ export function ReserveForMemberButton({
   variants?: ReservableVariant[];
   className?: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const totalFree = hasVariations ? variants.reduce((s, v) => s + v.free, 0) : free;
   const disabled = totalFree <= 0;
@@ -233,7 +227,6 @@ export function ReserveForMemberButton({
           onClose={() => setOpen(false)}
           onDone={() => {
             setOpen(false);
-            router.refresh();
           }}
         />
       )}

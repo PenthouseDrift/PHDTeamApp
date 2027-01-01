@@ -176,7 +176,7 @@ export async function adjustHeldStock(listingId: string, variantId: string | und
 
 export function bustMarketplaceTag(): void {
   try {
-    revalidateTag("marketplace", "max");
+    revalidateTag("marketplace", { expire: 0 });
   } catch {
     // Only valid in a request/render context.
   }

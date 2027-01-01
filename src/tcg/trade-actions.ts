@@ -1,5 +1,6 @@
 "use server";
 
+import { auth } from "@/lib/auth";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redis } from "@/lib/redis";
@@ -9,6 +10,7 @@ import { getMemberRoster } from "@/lib/member-roster";
 import { createNotification } from "@/actions/notifications";
 import type { ActionResult } from "@/types";
 import {
+  listActiveMarketListings,
   TCG_MARKET_ACTIVE_KEY,
   TCG_MARKET_BY_CARD_KEY,
   getPCredits,
@@ -154,13 +156,30 @@ export async function giftCard(
 
 // ── Trade offers ────────────────────────────────────────────────────────────
 
+/** Load the market in the same server request as the tab's existing offers refresh. */
+export async function openCardMarket() {
+  const user = (await auth())?.user;
+  if (!user?.id) throw new Error("Please sign in to view the marketplace.");
+  const [listings, offers] = await Promise.all([listActiveMarketListings(), readOffers(user.id)]);
+  return { listings, offers };
+}
+
+async function readOffers(userId: string): Promise<MyTradeOffers> {
+  try {
+    const [received, sent] = await Promise.all([offersForSeller(userId), offersForBuyer(userId)]);
+    return { received, sent };
+  } catch (error) {
+    console.error("[trade] could not read offers:", error);
+    return { received: [], sent: [] };
+  }
+}
+
 /** All the offers on my listings, and all the offers I have made. */
 export async function getMyTradeOffers(): Promise<MyTradeOffers> {
   try {
-    const user = await tradeUser();
-    if (!user) return { received: [], sent: [] };
-    const [received, sent] = await Promise.all([offersForSeller(user.id), offersForBuyer(user.id)]);
-    return { received, sent };
+    const user = (await auth())?.user;
+    if (!user?.id) return { received: [], sent: [] };
+    return readOffers(user.id);
   } catch (error) {
     console.error("[trade] getMyTradeOffers failed:", error);
     return { received: [], sent: [] };

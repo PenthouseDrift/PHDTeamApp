@@ -17,18 +17,18 @@ export async function CardsPromo({ credits }: { credits: number }) {
   const balance = credits.toLocaleString("en-GB");
   const primary = "bg-amber-400 text-black hover:bg-amber-300";
   const secondary = "border border-white/30 text-white hover:bg-white/10";
-  const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-black sm:px-4";
+  const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-black @lg:px-4";
 
   return (
     <section
       aria-label="DriftClash"
-      className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-3 overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-r from-zinc-950 via-zinc-900 to-amber-950 p-4 text-white sm:gap-x-5 sm:p-5"
+      className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-3 overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-r from-zinc-950 via-zinc-900 to-amber-950 p-4 text-white @lg:gap-x-5 @lg:p-5"
     >
       <div>
-        <h2 className="text-xl font-black italic uppercase tracking-tight sm:text-2xl">
+        <h2 className="text-xl font-black italic uppercase tracking-tight @lg:text-2xl">
           Drift<span className="text-amber-400">Clash</span>
         </h2>
-        <p className={`mt-2 flex items-center gap-2 font-bold ${credits > 0 ? "text-base text-amber-400 sm:text-lg" : "text-sm text-zinc-300"}`}>
+        <p className={`mt-2 flex items-center gap-2 font-bold ${credits > 0 ? "text-base text-amber-400 @lg:text-lg" : "text-sm text-zinc-300"}`}>
           <svg aria-hidden="true" className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
             <path d="M5 3h14v18H5zM5 6h14M5 18h14M12 8.5l3 3.5-3 3.5L9 12z" />
           </svg>
@@ -56,9 +56,9 @@ export async function CardsPromo({ credits }: { credits: number }) {
         alt=""
         loading="lazy"
         decoding="async"
-        className="h-auto w-24 sm:row-span-2 sm:w-44"
+        className="h-auto w-24 @lg:row-span-2 @lg:w-44"
       />
-      <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1">
+      <div className="col-span-2 flex flex-wrap items-center gap-2 @lg:col-span-1">
         {canOpen && (
           <Link href="/cards?tab=store" className={`${button} ${primary}`}>
             Open a pack

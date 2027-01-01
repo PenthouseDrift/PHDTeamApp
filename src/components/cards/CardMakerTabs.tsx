@@ -69,11 +69,11 @@ export function CardMakerTabs({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 xl:flex-row">
         <div
           role="tablist"
           aria-label="Card maker and store tabs"
-          className="grid flex-1 grid-cols-2 gap-1 rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800 sm:grid-cols-4"
+          className="studio-tabs grid flex-1 grid-cols-2 gap-1.5 lg:grid-cols-4"
         >
           {TABS.map((t) => {
             const active = kind === t.id;
@@ -101,7 +101,7 @@ export function CardMakerTabs({
                 >
                   {t.label}
                 </span>
-                <span className="hidden text-xs font-medium text-zinc-500 dark:text-zinc-400 sm:block">
+                <span className="hidden text-xs font-medium text-zinc-500 dark:text-zinc-400 lg:block">
                   {t.hint}
                 </span>
               </button>

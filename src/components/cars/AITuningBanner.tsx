@@ -1,61 +1,70 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 
-export function AITuningBanner() {
-  const [dismissed, setDismissed] = useState(false);
+const preferenceKey = "phd_hide_ai_tuning_banner";
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isHidden = localStorage.getItem("phd_hide_ai_tuning_banner");
-      if (isHidden === "true") {
-        setDismissed(true);
-      }
-    }
-  }, []);
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+function isHidden() {
+  try {
+    return localStorage.getItem(preferenceKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function AITuningBanner() {
+  const hidden = useSyncExternalStore(subscribe, isHidden, () => true);
+  const [dismissed, setDismissed] = useState(false);
 
   function handleDismiss() {
     setDismissed(true);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("phd_hide_ai_tuning_banner", "true");
+    try {
+      localStorage.setItem(preferenceKey, "true");
+    } catch {
+      // Dismiss for this visit even when storage is disabled.
     }
   }
 
-  if (dismissed) return null;
+  if (hidden || dismissed) return null;
 
   return (
-    <div className="relative rounded-2xl bg-gradient-to-r from-purple-900/30 via-indigo-900/20 to-purple-950/30 border border-purple-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+    <div className="relative rounded-2xl bg-zinc-950 border border-zinc-800 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm">
       <button
         type="button"
         onClick={handleDismiss}
         aria-label="Dismiss AI Tuning prompt"
-        className="absolute top-2.5 right-2.5 p-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-purple-500/20 transition-colors"
+        className="absolute top-2.5 right-2.5 p-2 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
 
-      <div className="flex items-center gap-3 pr-6 sm:pr-0">
-        <div className="p-2.5 rounded-xl bg-purple-500/20 border border-purple-500/30 text-purple-400 shrink-0">
+      <div className="flex items-center gap-3 pr-6 lg:pr-0">
+        <div className="p-2.5 rounded-xl bg-amber-400/15 text-amber-400 shrink-0">
           <TuningIcon className="w-6 h-6" />
         </div>
         <div>
-          <h3 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 sm:text-sm">
-            Have you created your AI tuning setup?
+          <h3 className="text-sm font-bold text-white">
+            Tune for P-Tile
           </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Use our AI Tuning Advisor to tailor suspension, gearing & electronics for PHD P-Tile track dynamics.
+          <p className="text-xs leading-relaxed text-zinc-300">
+            Get AI suggestions for suspension, gearing and electronics.
           </p>
         </div>
       </div>
 
       <Link
         href="/tuning-advisor"
-        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-500 hover:bg-purple-400 px-4 py-2 text-xs font-bold text-black transition-colors shrink-0 shadow-sm"
+        className="inline-flex items-center justify-center gap-1.5 rounded-xl min-h-11 bg-amber-400 hover:bg-amber-300 lg:mr-8 px-4 py-2 text-xs font-bold text-black transition-colors shrink-0 shadow-sm"
       >
-        Launch Tuning Advisor →
+        Open tuning advisor →
       </Link>
     </div>
   );

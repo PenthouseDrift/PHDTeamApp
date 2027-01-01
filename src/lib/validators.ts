@@ -263,3 +263,9 @@ export const facebookPostSchema = z.object({
     .optional()
     .default([]),
 });
+
+// Editing a sold-out ASBO listing must not silently restock it. The action
+// checks the existing listing and authorised supplier before accepting zero.
+export const marketplaceEditSchema = marketplaceListingSchema.safeExtend({
+  quantity: z.number().int().min(0).max(10000).optional().default(1),
+});

@@ -1,9 +1,8 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { addWishlistItem, removeWishlistItem, requestWishlistItem, updateWishlistItem } from "@/actions/asbo-rc-wishlist";
-import { WISHLIST_LIMITS, type WishlistItem } from "@/lib/asbo-rc-wishlist";
+import { wishlistTotals, WISHLIST_LIMITS, type WishlistItem } from "@/lib/asbo-rc-wishlist";
 
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100";
@@ -151,7 +150,6 @@ function WishlistForm({
  * add, edit and remove items here. `readOnly` is the ASBO-RC partner's view: the same list, with nothing to change.
  */
 export function AsboRcWishlist({ items, readOnly = false }: { items: WishlistItem[]; readOnly?: boolean }) {
-  const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -161,7 +159,6 @@ export function AsboRcWishlist({ items, readOnly = false }: { items: WishlistIte
   const done = () => {
     setAdding(false);
     setEditingId(null);
-    router.refresh();
   };
 
   const remove = (item: WishlistItem) => {
@@ -171,19 +168,17 @@ export function AsboRcWishlist({ items, readOnly = false }: { items: WishlistIte
     startTransition(async () => {
       const res = await removeWishlistItem(item.id);
       setBusyId(null);
-      if (res.success) router.refresh();
-      else setError(res.error);
+      if (!res.success) setError(res.error);
     });
   };
 
-  // Only requests with a set quantity add to the total; general ones ("any") have no amount to add.
-  const totalWanted = items.reduce((sum, i) => sum + (i.quantity ?? 0), 0);
-  const generalCount = items.filter((i) => i.quantity === null).length;
+  const { totalWanted, generalCount } = wishlistTotals(items);
 
   return (
     <section
+      id="wishlist"
       aria-label="Customer wishlist"
-      className="overflow-hidden rounded-xl border border-teal-200 bg-white shadow-sm dark:border-teal-900/50 dark:bg-zinc-900"
+      className="scroll-mt-24 overflow-hidden rounded-xl border border-teal-200 bg-white shadow-sm dark:border-teal-900/50 dark:bg-zinc-900"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-teal-200 bg-teal-50 px-4 py-3 dark:border-teal-900/50 dark:bg-teal-950/30">
         <div className="flex items-center gap-2">

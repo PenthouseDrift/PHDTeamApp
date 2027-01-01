@@ -102,10 +102,10 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
           <h2 id="club-accounts-heading" className="text-lg font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
             Club accounts
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Where the club&apos;s money is: SumUp bank, cash and the kitty.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Select an account to filter the entries below.</p>
         </div>
         <div className="text-right">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Total</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Total balance</p>
           <p className={`text-2xl font-black tracking-tight ${total < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}>
             {formatPence(total)}
           </p>
@@ -113,7 +113,7 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
       </div>
 
       {/* One card per account. Tap one to see only its entries. */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {CLUB_ACCOUNTS.map((a) => {
           const balance = ledger.balances[a.id];
           const active = filter === a.id;
@@ -123,15 +123,15 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
               type="button"
               onClick={() => setFilter((f) => (f === a.id ? "all" : a.id))}
               aria-pressed={active}
-              className={`rounded-2xl border bg-white px-4 py-4 text-left transition-colors dark:bg-zinc-900 ${
+              className={`min-w-0 rounded-2xl border bg-white px-2 py-3 text-left sm:px-4 sm:py-4 transition-colors dark:bg-zinc-900 ${
                 active ? "border-emerald-500/60 ring-1 ring-emerald-500/30" : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
               }`}
             >
-              <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                <span aria-hidden className="text-base">{a.icon}</span>
+              <span className="flex items-center gap-2 text-[11px] font-semibold sm:text-xs text-zinc-500 dark:text-zinc-400">
+                <span aria-hidden className="hidden text-base lg:inline">{a.icon}</span>
                 {a.label}
               </span>
-              <span className={`mt-1.5 block text-2xl font-black tracking-tight ${balance < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-900 dark:text-zinc-100"}`}>
+              <span className={`mt-1.5 block text-sm font-black tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-xl ${balance < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-900 dark:text-zinc-100"}`}>
                 {formatPence(balance)}
               </span>
             </button>
@@ -139,14 +139,14 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
         })}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => open("entry")}
           aria-expanded={mode === "entry"}
-          className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-black hover:bg-emerald-400"
+          className="min-h-11 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-black hover:bg-amber-300"
         >
-          + Add money in / out
+          + Add entry
         </button>
         <button
           type="button"
@@ -154,7 +154,7 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
           aria-expanded={mode === "transfer"}
           className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-xs font-black text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
         >
-          ⇄ Move between accounts
+          Transfer funds
         </button>
       </div>
 
@@ -176,7 +176,7 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
                       className={`rounded-lg border px-3 py-2.5 text-sm font-black ${
                         direction === d
                           ? d === "in"
-                            ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            ? "border-amber-400 bg-amber-400 text-black"
                             : "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300"
                           : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
                       }`}
@@ -250,7 +250,7 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
 
       {/* The ledger */}
       <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <div role="group" aria-label="Filter entries by account" className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <h3 className="mr-auto text-sm font-black text-zinc-900 dark:text-zinc-100">Entries</h3>
           {(["all", ...CLUB_ACCOUNTS.map((a) => a.id)] as const).map((id) => (
             <button
@@ -258,9 +258,9 @@ export default function ClubAccountsClient({ ledger, chart, today }: { ledger: C
               type="button"
               onClick={() => setFilter(id)}
               aria-pressed={filter === id}
-              className={`rounded-full border px-3 py-1 text-[11px] font-bold ${
+              className={`min-h-10 rounded-xl border px-3 py-1 text-xs font-bold ${
                 filter === id
-                  ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  ? "border-amber-400 bg-amber-400 text-black"
                   : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
               }`}
             >
@@ -327,7 +327,7 @@ function AccountPicker({ label, value, onChange }: { label: string; value: ClubA
             aria-pressed={value === a.id}
             className={`rounded-lg border px-2 py-2.5 text-xs font-bold ${
               value === a.id
-                ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                ? "border-amber-400 bg-amber-400 text-black"
                 : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
             }`}
           >

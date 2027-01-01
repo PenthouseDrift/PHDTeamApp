@@ -1,3 +1,4 @@
+import { departmentFor, productTypeFor } from "@/lib/marketplace-categories";
 import { NextResponse } from "next/server";
 import { getWebsiteListings, getListingAuthorName } from "@/actions/marketplace";
 import { listingSellerName } from "@/lib/marketplace-seller";
@@ -47,6 +48,7 @@ type PublicListing = {
   description: string;
   /** Product category (one of MARKETPLACE_CATEGORIES); "" if uncategorised. */
   category: string;
+  productType: string;
   price: number;
   priceLabel: string;
   images: string[];
@@ -126,7 +128,7 @@ export async function GET(request: Request) {
     const listings = await getWebsiteListings(limit);
 
     // Resolve seller display names in parallel (de-duped by userId).
-    const uniqueUserIds = [...new Set(listings.map((l) => l.userId))];
+    const uniqueUserIds = [...new Set(listings.filter(l => !l.soldByPhd && !l.soldByAsboRc).map(l => l.userId))];
     const nameEntries = await Promise.all(
       uniqueUserIds.map(async (uid) => [uid, await getListingAuthorName(uid)] as [string, string])
     );
@@ -138,7 +140,8 @@ export async function GET(request: Request) {
         id: l.listingId,
         title: l.title,
         description: l.description,
-        category: l.category,
+        category: departmentFor(l.category)?.name ?? l.category,
+        productType: productTypeFor(l.category, l.title),
         price: l.price,
         priceLabel: priceLabel(l.price),
         images: l.images,
@@ -171,7 +174,7 @@ export async function GET(request: Request) {
         // Sold-by-PHD and Facilitated-by-PHD items are bought in person at the
         // track (PHD handles the sale), so expose no seller contact — the
         // website shows a "come to the track" note instead.
-        contact: l.soldByPhd || l.facilitatedByPhd
+        contact: l.soldByPhd || l.soldByAsboRc || l.facilitatedByPhd
           ? { name: "", method: "other" as const, value: "" }
           : {
               name: l.contactName || names.get(l.userId) || "Member",

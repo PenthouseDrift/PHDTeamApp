@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useCallback } from "react";
 import Link from "next/link";
 import ImageUploader from "@/components/ui/ImageUploader";
@@ -59,7 +60,7 @@ export default function AdminFacebookPage() {
   return (
     <div className="p-4 md:p-8 max-w-4xl mx-auto">
       <div className="mb-6">
-        <Link
+        <Link data-page-back
           href="/admin"
           className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 dark:text-zinc-400 hover:text-amber-500 transition-colors mb-1"
         >
@@ -181,7 +182,7 @@ export default function AdminFacebookPage() {
                         }`}
                       >
                         {imageUrls.map((url, i) => (
-                          <img
+                          <Image unoptimized width={480} height={480}
                             key={i}
                             src={url}
                             alt={`Attached image ${i + 1}`}

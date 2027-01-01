@@ -189,20 +189,8 @@ export interface ListingVariant {
   reservedCount?: number;
 }
 
-/**
- * Fixed set of marketplace product categories. Single source of truth for the
- * listing form <select>, the browse/filter UIs, and validation. Keep the order
- * stable — it drives how filter chips render.
- */
-export const MARKETPLACE_CATEGORIES = [
-  "Body shells",
-  "Wheels & tyres",
-  "Electronics & Lighting",
-  "Chassis Parts",
-  "Accessories",
-] as const;
-
-export type MarketplaceCategory = (typeof MARKETPLACE_CATEGORIES)[number];
+import type { MarketplaceCategory } from "../lib/marketplace-categories";
+export { MARKETPLACE_CATEGORIES, type MarketplaceCategory } from "../lib/marketplace-categories";
 
 export interface MarketplaceListing {
   listingId: string;

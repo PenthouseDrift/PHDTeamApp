@@ -23,7 +23,7 @@ function loadIndex() {
   return indexRequest;
 }
 
-export function Directory({ sections, searchOnly = false }: { sections: Section[]; searchOnly?: boolean }) {
+export function Directory({ sections, searchOnly = false, tools = false }: { sections: Section[]; searchOnly?: boolean; tools?: boolean }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const term = query.trim();
@@ -54,9 +54,9 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
   const visible = searchOnly && !searching ? [] : filterDirectory(sections, query, category);
   const pageCount = visible.reduce((n, group) => n + group.items.length, 0);
   return (
-    <nav className="space-y-5" aria-label={marketplace ? "Find a page or listing" : "Find a page"}>
+    <nav className={tools ? "staff-directory space-y-6" : "space-y-5"} aria-label={marketplace ? "Find a page or listing" : "Find a page"}>
       <div className="space-y-3">
-        <div className="relative flex items-center rounded-2xl bg-white pl-4 ring-1 ring-inset ring-zinc-200 focus-within:ring-2 focus-within:ring-amber-500 dark:bg-zinc-900 dark:ring-zinc-700">
+        <div className="relative flex items-center rounded-2xl bg-white pl-4 shadow-sm ring-1 ring-inset ring-zinc-200 focus-within:ring-2 focus-within:ring-amber-500 dark:bg-zinc-900 dark:ring-zinc-700">
           <svg
             className="size-5 shrink-0 text-zinc-500"
             aria-hidden
@@ -71,7 +71,7 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
           <input
             type="search"
             aria-label={marketplace ? "Search pages and marketplace" : "Search pages"}
-            placeholder={marketplace ? "Search pages and marketplace" : "Search pages and tools"}
+            placeholder={tools ? "Find a tool or report" : marketplace ? "Search pages and marketplace" : "Search pages and tools"}
             maxLength={120}
             value={query}
             onKeyDown={(event) => {
@@ -84,7 +84,7 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
           />
         </div>
         {!searchOnly && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by section">
+          <div className={tools ? "staff-filters" : "flex flex-wrap gap-1.5"} role="group" aria-label="Filter by section">
             {["", ...sections.map((s) => s.label)].map((label) => (
               <button
                 type="button"
@@ -94,6 +94,9 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
                 className="min-h-11 rounded-full border border-zinc-200 px-3 text-xs font-bold text-zinc-700 transition-colors aria-pressed:border-amber-400 aria-pressed:bg-amber-400 aria-pressed:text-black dark:border-zinc-700 dark:text-zinc-200 dark:aria-pressed:text-black"
               >
                 {label || "All"}
+                {tools && <span aria-hidden="true" className="ml-1.5 tabular-nums opacity-75">
+                  {label ? sections.find(section => section.label === label)?.items.length : sections.reduce((sum, section) => sum + section.items.length, 0)}
+                </span>}
               </button>
             ))}
           </div>
@@ -133,7 +136,7 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
               View all ({products.total}) →
             </Link>
           </div>
-          <div className="grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800">
+          <div className="club-panel grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800">
             {products.items.map((item) => (
               <Link key={item.listingId} href={`/marketplace/${encodeURIComponent(item.listingId)}`} prefetch={false}
                 onClick={() => { if (searchOnly) setQuery(""); }}
@@ -160,7 +163,7 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
           <h2 className="px-1 text-xs font-bold uppercase tracking-widest text-zinc-600 dark:text-zinc-400">
             {section.label}
           </h2>
-          <div className="grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800">
+          <div className="club-panel grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800">
             {section.items.map(({ href, icon, label, detail, badge }) => (
               <Link
                 key={href}
@@ -169,7 +172,7 @@ export function Directory({ sections, searchOnly = false }: { sections: Section[
                 }}
                 prefetch={false}
                 href={href}
-                className="group flex min-w-0 items-center gap-3 bg-white p-3 transition-colors sm:last:odd:col-span-2 hover:bg-amber-50 focus-visible:outline-offset-[-3px] dark:bg-zinc-900 dark:hover:bg-zinc-800"
+                className="directory-destination group flex min-w-0 items-center gap-3 bg-white p-3 transition-colors sm:last:odd:col-span-2 hover:bg-amber-50 focus-visible:outline-offset-[-3px] dark:bg-zinc-900 dark:hover:bg-zinc-800"
               >
                 <span
                   className={`rounded-xl p-2.5 ${section.label === "DriftClash" ? "bg-amber-400 text-zinc-950" : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"}`}

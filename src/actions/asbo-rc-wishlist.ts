@@ -1,10 +1,10 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { auth } from "@/lib/auth";
 import { redis } from "@/lib/redis";
-import { cleanWishlistInput, parseWishlistItem, WISHLIST_LIMITS, type WishlistItem } from "@/lib/asbo-rc-wishlist";
+import { cleanWishlistInput, parseWishlistItem, wishlistTotals, WISHLIST_LIMITS, type WishlistItem } from "@/lib/asbo-rc-wishlist";
 import type { ActionResult } from "@/types";
 
 /**
@@ -26,21 +26,35 @@ async function requireAdmin(): Promise<boolean> {
 }
 
 
+const readWishlist = unstable_cache(async () => {
+  const raw = await redis.hgetall<Record<string, unknown>>(WISHLIST_KEY);
+  return Object.values(raw ?? {})
+    .map(parseWishlistItem)
+    .filter((item): item is WishlistItem => item !== null)
+    .sort((a, b) => a.createdAt - b.createdAt);
+}, ["asbo-wishlist"], { revalidate: 300, tags: [WISHLIST_KEY] });
+
+/** Reuse the report cache and return only numbers to the dashboard. */
+export async function getWishlistTotals() {
+  const role = (await auth())?.user?.role;
+  if (role !== "asbo-rc" && role !== "admin") return null;
+  try {
+    return wishlistTotals(await readWishlist());
+  } catch (error) {
+    console.error("[asbo-rc-wishlist] could not load request totals:", error);
+    return null;
+  }
+}
+
 /** Every item, oldest first, so a new request goes to the bottom of the list. Returns [] for anyone but an admin or the ASBO-RC partner. */
 export async function getWishlist(): Promise<WishlistItem[]> {
   const role = (await auth())?.user?.role;
   if (role !== "admin" && role !== "asbo-rc") return [];
   try {
-    const raw = ((await redis.hgetall(WISHLIST_KEY)) ?? {}) as Record<string, unknown>;
-    return (
-      Object.values(raw)
-        .map(parseWishlistItem)
-        .filter((item): item is WishlistItem => item !== null)
-        // Who asked is for admins only; the partner sees that it was a member request, not who.
-        .map((item) =>
-          role === "admin" || !item.requestedBy ? item : { ...item, requestedBy: { userId: "", name: "A member" } }
-        )
-        .sort((a, b) => a.createdAt - b.createdAt)
+    const items = await readWishlist();
+    // Apply permissions outside the shared cache.
+    return items.map(item =>
+      role === "admin" || !item.requestedBy ? item : { ...item, requestedBy: { userId: "", name: "A member" } }
     );
   } catch (error) {
     console.error("[asbo-rc-wishlist] could not load the wishlist:", error);
@@ -59,6 +73,7 @@ export async function addWishlistItem(input: unknown): Promise<ActionResult<Wish
     const now = Date.now();
     const item: WishlistItem = { id: randomUUID(), ...clean.value, createdAt: now, updatedAt: now };
     await redis.hset(WISHLIST_KEY, { [item.id]: JSON.stringify(item) });
+    revalidateTag(WISHLIST_KEY, { expire: 0 });
     revalidatePath("/admin/asbo-rc");
     revalidatePath("/asbo-rc");
     return { success: true, data: item };
@@ -89,6 +104,7 @@ export async function requestWishlistItem(input: unknown): Promise<ActionResult<
     const name = (session.user.name ?? "").trim().slice(0, 80) || "A member";
     const item: WishlistItem = { id: randomUUID(), ...clean.value, createdAt: now, updatedAt: now, requestedBy: { userId, name } };
     await redis.hset(WISHLIST_KEY, { [item.id]: JSON.stringify(item) });
+    revalidateTag(WISHLIST_KEY, { expire: 0 });
     revalidatePath("/admin/asbo-rc");
     revalidatePath("/asbo-rc");
     return { success: true, data: { id: item.id } };
@@ -108,6 +124,7 @@ export async function updateWishlistItem(id: string, input: unknown): Promise<Ac
     if (!existing) return { success: false, error: "That item no longer exists. It may have been removed." };
     const item: WishlistItem = { ...existing, ...clean.value, updatedAt: Date.now() };
     await redis.hset(WISHLIST_KEY, { [id]: JSON.stringify(item) });
+    revalidateTag(WISHLIST_KEY, { expire: 0 });
     revalidatePath("/admin/asbo-rc");
     revalidatePath("/asbo-rc");
     return { success: true, data: item };
@@ -122,6 +139,7 @@ export async function removeWishlistItem(id: string): Promise<ActionResult<null>
     if (!(await requireAdmin())) return { success: false, error: "Only admins can change the wishlist." };
     if (!ID_PATTERN.test(String(id))) return { success: false, error: "That item no longer exists." };
     await redis.hdel(WISHLIST_KEY, id);
+    revalidateTag(WISHLIST_KEY, { expire: 0 });
     revalidatePath("/admin/asbo-rc");
     revalidatePath("/asbo-rc");
     return { success: true, data: null };

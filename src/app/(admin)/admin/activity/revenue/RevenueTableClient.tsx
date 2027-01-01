@@ -7,13 +7,13 @@ import type { MonthlyRevenue, Attendance } from "@/actions/admin/activity";
 function AttendanceBadges({ attendance }: { attendance: Attendance }) {
   if (attendance.onTrack === 0 && attendance.rentals === 0) return null;
   return (
-    <span className="ml-2 inline-flex items-center gap-1.5 align-middle">
+    <span className="flex flex-wrap items-center gap-1.5 mt-1 align-middle">
       {attendance.onTrack > 0 && (
         <span
           title="People on track (day passes + members)"
           className="inline-flex items-center gap-1 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold px-1.5 py-0.5"
         >
-          👥 {attendance.onTrack}
+          {attendance.onTrack} on track
         </span>
       )}
       {attendance.rentals > 0 && (
@@ -21,7 +21,7 @@ function AttendanceBadges({ attendance }: { attendance: Attendance }) {
           title="Car rentals"
           className="inline-flex items-center gap-1 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 text-[10px] font-bold px-1.5 py-0.5"
         >
-          🏎️ {attendance.rentals}
+          {attendance.rentals} rental{attendance.rentals === 1 ? "" : "s"}
         </span>
       )}
     </span>
@@ -63,8 +63,8 @@ export default function RevenueTableClient({ months }: { months: MonthlyRevenue[
 
   return (
     <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="report-frame overflow-x-auto">
+        <table className="report-table revenue-table w-full text-sm">
           <thead className="bg-zinc-50 dark:bg-zinc-950/40 border-b border-zinc-200 dark:border-zinc-800 text-left">
             <tr>
               <th className="px-4 sm:px-6 py-4 font-semibold text-zinc-500 dark:text-zinc-400">
@@ -114,8 +114,8 @@ function MonthRows({
         className="cursor-pointer hover:bg-zinc-50/50 dark:hover:bg-zinc-800/20 transition-colors"
         aria-expanded={isOpen}
       >
-        <td className="px-4 sm:px-6 py-4 font-bold text-zinc-900 dark:text-zinc-100">
-          <span className="inline-flex items-center gap-2">
+        <td data-title="" className="px-4 sm:px-6 py-4 font-bold text-zinc-900 dark:text-zinc-100">
+          <button type="button" aria-expanded={isOpen} className="inline-flex min-h-10 items-center gap-2 rounded-lg text-left">
             <span
               className={`text-zinc-400 transition-transform duration-200 ${
                 isOpen ? "rotate-90" : ""
@@ -125,19 +125,19 @@ function MonthRows({
               ▶
             </span>
             {m.label}
-          </span>
+          </button>
           <AttendanceBadges attendance={m.attendance} />
         </td>
-        <td className="px-4 sm:px-6 py-4 text-right font-medium text-indigo-600 dark:text-indigo-400">
+        <td data-label="Online" className="px-4 sm:px-6 py-4 text-right font-medium text-indigo-600 dark:text-indigo-400">
           {formatGBP(m.breakdown.online)}
         </td>
-        <td className="px-4 sm:px-6 py-4 text-right font-medium text-amber-600 dark:text-amber-400">
+        <td data-label="Cash" className="px-4 sm:px-6 py-4 text-right font-medium text-amber-600 dark:text-amber-400">
           {formatGBP(m.breakdown.door)}
         </td>
-        <td className="px-4 sm:px-6 py-4 text-right font-black text-emerald-600 dark:text-emerald-400 text-base">
+        <td data-label="Total" className="px-4 sm:px-6 py-4 text-right font-black text-emerald-600 dark:text-emerald-400 text-base">
           {formatGBP(m.breakdown.total)}
         </td>
-        <td className="hidden sm:table-cell px-4 sm:px-6 py-4 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400">
+        <td data-label="Entries" className="hidden sm:table-cell px-4 sm:px-6 py-4 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400">
           {m.count}
         </td>
       </tr>
@@ -145,20 +145,20 @@ function MonthRows({
       {isOpen &&
         m.days.map((d) => (
           <tr key={d.day} className="bg-zinc-50/60 dark:bg-zinc-950/30 text-xs">
-            <td className="px-4 sm:px-6 py-2.5 pl-10 sm:pl-14 text-zinc-600 dark:text-zinc-400 font-medium">
+            <td data-title="" className="px-4 sm:px-6 py-2.5 pl-10 sm:pl-14 text-zinc-600 dark:text-zinc-400 font-medium">
               {d.label}
               <AttendanceBadges attendance={d.attendance} />
             </td>
-            <td className="px-4 sm:px-6 py-2.5 text-right text-indigo-600/90 dark:text-indigo-400/90">
+            <td data-label="Online" className="px-4 sm:px-6 py-2.5 text-right text-indigo-600/90 dark:text-indigo-400/90">
               {formatGBP(d.breakdown.online)}
             </td>
-            <td className="px-4 sm:px-6 py-2.5 text-right text-amber-600/90 dark:text-amber-400/90">
+            <td data-label="Cash" className="px-4 sm:px-6 py-2.5 text-right text-amber-600/90 dark:text-amber-400/90">
               {formatGBP(d.breakdown.door)}
             </td>
-            <td className="px-4 sm:px-6 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
+            <td data-label="Total" className="px-4 sm:px-6 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
               {formatGBP(d.breakdown.total)}
             </td>
-            <td className="hidden sm:table-cell px-4 sm:px-6 py-2.5 text-right text-zinc-400 dark:text-zinc-500">
+            <td data-label="Entries" className="hidden sm:table-cell px-4 sm:px-6 py-2.5 text-right text-zinc-400 dark:text-zinc-500">
               {d.count}
             </td>
           </tr>

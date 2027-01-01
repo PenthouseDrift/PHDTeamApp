@@ -1,3 +1,4 @@
+import Image from "next/image";
 import {getDashboardVersion} from "@/lib/dashboard-pref";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
@@ -23,22 +24,22 @@ export default async function CarsPage() {
  </nav>}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">My Cars</h1>
+            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">My garage</h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Manage your RC drift car profiles and setup calibrations
+              Your cars, parts and saved setups.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/tuning-advisor"
-              className="inline-flex items-center gap-2 rounded-xl bg-purple-500/15 border border-purple-500/30 px-3.5 py-2 text-xs font-bold text-purple-600 dark:text-purple-400 hover:bg-purple-500/25 transition-colors"
+              className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-zinc-300 px-3.5 py-2 text-xs font-bold text-zinc-800 dark:border-zinc-700 dark:text-zinc-100 hover:border-amber-400 transition-colors"
             >
               <TuningIcon className="w-4 h-4" />
-              <span>AI Tuning Advisor</span>
+              <span>AI tuning</span>
             </Link>
             <Link
               href="/cars/new"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black transition-colors hover:bg-amber-400 shadow-sm"
+              className="inline-flex items-center gap-2 min-h-11 rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-black transition-colors hover:bg-amber-400 shadow-sm"
             >
               <svg
                 className="h-4 w-4"
@@ -54,7 +55,7 @@ export default async function CarsPage() {
                   d="M12 4.5v15m7.5-7.5h-15"
                 />
               </svg>
-              Add New Car
+              Add car
             </Link>
           </div>
         </div>
@@ -85,13 +86,13 @@ export default async function CarsPage() {
             </p>
             <Link
               href="/cars/new"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-black transition-colors hover:bg-amber-400 shadow-md"
+              className="mt-4 inline-flex items-center gap-2 min-h-11 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-black transition-colors hover:bg-amber-400 shadow-md"
             >
               Add Your First Car
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {await Promise.all(
               cars.map(async (car) => {
                 const calibrationCount = await getCarCalibrationCount(car.carId);
@@ -104,7 +105,7 @@ export default async function CarsPage() {
                     {/* Thumbnail */}
                     <div className="aspect-video w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 relative">
                       {car.images[0] ? (
-                        <img
+                        <Image unoptimized fill
                           src={car.images[0]}
                           alt={car.name}
                           className="h-full w-full object-cover transition-transform group-hover:scale-105"

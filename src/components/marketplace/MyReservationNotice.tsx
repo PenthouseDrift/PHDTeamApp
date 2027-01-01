@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { cancelReservation, type ReservationView } from "@/actions/marketplace-reservations";
 
 /**
@@ -9,7 +8,6 @@ import { cancelReservation, type ReservationView } from "@/actions/marketplace-r
  * reservation; creating or restoring one is an admin job.
  */
 export function MyReservationNotice({ reservations }: { reservations: ReservationView[] }) {
-  const router = useRouter();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -21,8 +19,7 @@ export function MyReservationNotice({ reservations }: { reservations: Reservatio
     startTransition(async () => {
       const res = await cancelReservation(id);
       setConfirmId(null);
-      if (res.success) router.refresh();
-      else setError(res.error);
+      if (!res.success) setError(res.error);
     });
   }
 

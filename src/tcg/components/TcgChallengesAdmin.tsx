@@ -71,31 +71,26 @@ export function TcgChallengesAdmin({
 
   const [isPending, startTransition] = useTransition();
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [chRes, candRes] = await Promise.all([
-        listTandemClashChallengesAction(),
-        listAdminChallengeCandidateCardsAction(),
-      ]);
+  const loadData = () =>
+    Promise.all([
+      listTandemClashChallengesAction(),
+      listAdminChallengeCandidateCardsAction(),
+    ]).then(([chRes, candRes]) => {
       if (chRes.success && chRes.data) {
         setChallenges(chRes.data.challenges);
       }
       if (candRes.success && candRes.data) {
         setCandidateCards(candRes.data);
       }
-    } catch (err) {
+    }).catch(err => {
       console.error("loadData error:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    }).finally(() => setLoading(false));
 
   useEffect(() => {
     if (initialChallenges.length === 0) {
-      loadData();
+      void loadData();
     }
-  }, []);
+  }, [initialChallenges.length]);
 
   const openModal = (ch?: TandemClashChallenge) => {
     if (ch) {
@@ -203,6 +198,7 @@ export function TcgChallengesAdmin({
       const res = await saveAdminChallengeAction(input);
       if (res.success) {
         setShowModal(false);
+        setLoading(true);
         await loadData();
       } else {
         alert(res.error || "Failed to save challenge.");
@@ -217,6 +213,7 @@ export function TcgChallengesAdmin({
     if (!confirm(msg)) return;
     const res = await deleteAdminChallengeAction(id);
     if (res.success) {
+      setLoading(true);
       await loadData();
     } else {
       alert(res.error || "Failed to update challenge.");
@@ -249,7 +246,7 @@ export function TcgChallengesAdmin({
   return (
     <div className="space-y-6">
       {/* Top Stats Overview Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 shadow-sm">
           <span className="block text-[10px] font-black uppercase text-zinc-500">
             Total Challenges
@@ -290,9 +287,9 @@ export function TcgChallengesAdmin({
           <button
             type="button"
             onClick={() => openModal()}
-            className="w-full rounded-xl bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 py-2.5 px-3 text-xs font-black uppercase tracking-wider text-white shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all"
+            className="min-h-12 w-full rounded-xl bg-amber-400 p-2 text-sm font-bold text-black hover:bg-amber-300"
           >
-            ➕ Create Challenge
+            Create challenge
           </button>
         </div>
       </div>
@@ -353,7 +350,7 @@ export function TcgChallengesAdmin({
           <p className="text-sm font-bold text-zinc-500">No challenges match this filter.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {displayedChallenges.map((ch) => {
             const theme = CHALLENGE_THEME_CONFIGS[ch.themeStyle] || CHALLENGE_THEME_CONFIGS.cyber;
             return (

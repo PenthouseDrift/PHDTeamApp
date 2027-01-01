@@ -121,7 +121,7 @@ export function CheckInPanel({
     });
   }
 
-  const card = "space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900";
+  const card = "club-panel space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900";
   const feedbackBox = feedback && (
     <div
       role={feedback.type === "error" ? "alert" : "status"}

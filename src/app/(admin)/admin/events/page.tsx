@@ -11,7 +11,7 @@ export default function AdminEventsPage() {
     <PullToRefresh>
       <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6">
       <div>
-        <Link
+        <Link data-page-back
           href="/admin"
           className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-amber-500 transition-colors mb-1"
         >

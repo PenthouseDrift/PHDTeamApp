@@ -1,3 +1,6 @@
+import { listingCardData } from "@/lib/marketplace-card";
+import { MarketplaceCategories } from "@/components/marketplace/MarketplaceCategories";
+import { ShellIcon } from "@/components/new-shell/shell-icons";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { getListingsPage, getListingAuthorName, getDraftListings } from "@/actions/marketplace";
@@ -41,7 +44,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
     getListingsPage(requestedPage, PER_PAGE, { query, category, soldByPhd }),
     // Drafts only show on the first page of an unfiltered view, so they don't
     // clutter search results or deeper pages. Empty for non-admin/ASBO-RC.
-    !isFiltered && requestedPage === 1 ? getDraftListings() : Promise.resolve([]),
+    canManageDrafts && !isFiltered && requestedPage === 1 ? getDraftListings() : Promise.resolve([]),
     // Viewer-specific: your own reservations, plus holders for admins only.
     getReservationContext(),
   ]);
@@ -61,7 +64,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
 
   // Resolve author display names in parallel (de-duped by userId) for this page
   // only, including any drafts shown above the grid.
-  const uniqueUserIds = [...new Set([...listings, ...drafts].map((l) => l.userId))];
+  const uniqueUserIds = [...new Set([...listings, ...drafts].filter(l => !l.soldByPhd && !l.soldByAsboRc).map(l => l.userId))];
   const authorNamesArr = await Promise.all(
     uniqueUserIds.map(async (uid) => [uid, await getListingAuthorName(uid)] as [string, string])
   );
@@ -73,14 +76,14 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
       title: "My Listings",
       description: "Items you're selling",
       href: "/marketplace/mine",
-      icon: "🏷️",
+      icon: "market" as const,
       color: "border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
     },
     {
       title: "My Orders",
       description: "Click & Collect orders",
       href: "/orders",
-      icon: "📦",
+      icon: "orders" as const,
       color: "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
     },
   ];
@@ -89,7 +92,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Marketplace</h1>
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -102,9 +105,9 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
                 </>
               ) : (
                 <>
-                  Buy and sell gear with the Penthouse Drift community
+                  Buy and sell RC gear
                   {total > 0 && (
-                    <span className="text-zinc-400 dark:text-zinc-500">
+                    <span className="text-zinc-600 dark:text-zinc-300">
                       {" "}· {total} item{total === 1 ? "" : "s"}
                     </span>
                   )}
@@ -113,21 +116,21 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
             </p>
           </div>
           {/* Full-width actions on mobile, inline on larger screens */}
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="grid grid-cols-2 gap-2 sm:flex">
           <Link
             href="/marketplace/request"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 transition-colors hover:border-amber-500 hover:text-amber-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto sm:rounded-lg sm:py-2"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 transition-colors hover:border-amber-500 hover:text-amber-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto sm:py-2.5"
           >
-            Request an Item
+            Request an item
           </Link>
           <Link
             href="/marketplace/submit"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-amber-400 active:bg-amber-600 sm:w-auto sm:rounded-lg sm:py-2"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-amber-400 active:bg-amber-600 sm:w-auto sm:py-2.5"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
-            List an Item
+            List an item
           </Link>
           </div>
         </div>
@@ -143,7 +146,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
               className="group flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm transition-all hover:border-amber-500/50 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900 sm:p-4"
             >
               <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-xl ${s.color}`}>
-                {s.icon}
+                <ShellIcon name={s.icon} className="size-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-zinc-900 transition-colors group-hover:text-amber-600 dark:text-zinc-100 dark:group-hover:text-amber-500">
@@ -163,14 +166,15 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
           soldByPhd={soldByPhd}
         />
 
-                {/* Filter chips. Each preserves the active search query and the other filters
-            and resets to page 1. "Sold by PHD" is an on/off toggle; "All" clears the category. */}
-        <div data-chip-row className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <MarketplaceCategories category={category} query={query} soldByPhd={soldByPhd} />
           <Link
             href={withParams({ soldByPhd: !soldByPhd, page: 1 })}
             role="switch"
+            prefetch={false}
+            scroll={false}
             aria-checked={soldByPhd}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
               soldByPhd
                 ? "border-teal-600 bg-teal-600 text-white"
                 : "border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -190,29 +194,6 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
             </span>
             Sold by PHD
           </Link>
-          <Link
-            href={withParams({ category: null, page: 1 })}
-            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              !category
-                ? "border-amber-500 bg-amber-500 text-black"
-                : "border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            }`}
-          >
-            All
-          </Link>
-          {MARKETPLACE_CATEGORIES.map((c) => (
-            <Link
-              key={c}
-              href={withParams({ category: category === c ? null : c, page: 1 })}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                category === c
-                  ? "border-amber-500 bg-amber-500 text-black"
-                  : "border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              }`}
-            >
-              {c}
-            </Link>
-          ))}
         </div>
 
         {/* Drafts — staff-only (admin sees all, ASBO-RC sees their own). Stocked
@@ -231,11 +212,11 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
               Only you and staff can see these. Publish an item to make it live for members and
               the website.
             </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {drafts.map((draft) => (
                 <ListingCard
                   key={draft.listingId}
-                  listing={draft}
+                  listing={listingCardData(draft, viewerId, isAdmin)}
                   authorName={authorNames.get(draft.userId) || "Member"}
                   viewerId={viewerId}
                   isStaff={canManageDrafts}
@@ -283,11 +264,11 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
           )
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {listings.map((listing) => (
                 <ListingCard
                   key={listing.listingId}
-                  listing={listing}
+                  listing={listingCardData(listing, viewerId, isAdmin)}
                   authorName={authorNames.get(listing.userId) || "Member"}
                   viewerId={viewerId}
                   isStaff={isStaff}
@@ -305,6 +286,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
               >
                 {page > 1 ? (
                   <Link
+                    prefetch={false}
                     href={pageHref(page - 1)}
                     scroll
                     className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -323,6 +305,7 @@ export default async function MarketplacePage({ searchParams }: MarketplacePageP
 
                 {page < totalPages ? (
                   <Link
+                    prefetch={false}
                     href={pageHref(page + 1)}
                     scroll
                     className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"

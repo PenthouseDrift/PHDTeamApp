@@ -17,6 +17,17 @@ export interface WishlistItem {
   requestedBy?: { userId: string; name: string };
 }
 
+/** A general request counts as an item but has no quantity to add. */
+export function wishlistTotals(items: readonly Pick<WishlistItem, "quantity">[]) {
+  let totalWanted = 0;
+  let generalCount = 0;
+  for (const item of items) {
+    if (item.quantity === null) generalCount++;
+    else totalWanted += item.quantity;
+  }
+  return { count: items.length, totalWanted, generalCount };
+}
+
 /** What an admin fills in for one item. */
 export interface WishlistInput {
   name: string;

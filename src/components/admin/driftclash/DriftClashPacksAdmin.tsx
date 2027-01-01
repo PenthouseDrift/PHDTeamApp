@@ -108,7 +108,7 @@ export function DriftClashPacksAdmin({
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Card packs sections" className="inline-flex flex-wrap gap-1 rounded-2xl bg-zinc-100 p-1.5 dark:bg-zinc-800">
+      <div role="tablist" aria-label="Card packs sections" className="studio-tabs grid grid-cols-3 gap-1.5">
         <button type="button" role="tab" aria-selected={tab === "packs"} className={tabBtn(tab === "packs")} onClick={() => setTab("packs")}>
           Packs
         </button>

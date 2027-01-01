@@ -19,7 +19,7 @@ export default async function GlobalNotificationsPage() {
       <div className="mx-auto max-w-4xl space-y-6">
         {/* Header */}
         <div>
-          <Link
+          <Link data-page-back
             href="/admin"
             className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-amber-500 transition-colors mb-1"
           >

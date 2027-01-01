@@ -1,20 +1,23 @@
 "use client";
 
+import "./report.css";
 import { Fragment, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatGBP } from "@/lib/pricing";
-import { setAsboRcSalePaid, deleteAsboRcSale, getPaidAsboRcSales } from "@/actions/asbo-rc";
+import { markAllAsboRcSalesPaid, setAsboRcSalePaid, deleteAsboRcSale, getPaidAsboRcSales } from "@/actions/asbo-rc";
 import { setListingQuantity } from "@/actions/marketplace";
 import { AsboRcTrends } from "@/components/asbo-rc/AsboRcTrends";
+import { sumTotals } from "@/lib/asbo-rc";
 import type { AsboRcReport, AsboRcReportItem, AsboRcSoldOutItem, AsboRcTotals } from "@/lib/asbo-rc";
 
 interface AsboRcReportClientProps {
+  initialTab?: Tab;
   report: AsboRcReport;
   /**
    * Read-only mode for the ASBO-RC partner's own view: hides the settlement
    * checkbox/column (only Penthouse Drift admins mark items as paid). Sold
-   * items that have been settled are still shown struck through.
+   * items that have been settled are marked as paid.
    */
   readOnly?: boolean;
 }
@@ -36,20 +39,20 @@ function TotalsBar({
 }) {
   return (
     <div
-      className={`grid grid-cols-2 gap-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-3 sm:p-4 ${
+      className={`asbo-totals grid grid-cols-2 gap-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-3 sm:p-4 ${
         settlement ? "sm:grid-cols-3" : readOnly ? "sm:grid-cols-2" : "sm:grid-cols-5"
       }`}
     >
       <Cell label={label} value={`${totals.itemCount} (${totals.unitCount} units)`} />
-      {/* Product value figures (Total RRP, Avg unit RRP) + Penthouse's cut are
+      {/* Product value figures (Consignment, Avg. unit base) + Penthouse's cut are
           internal — hidden from the ASBO-RC partner view. They only see what
           they're owed. */}
-      {!readOnly && <Cell label="Total RRP" value={formatGBP(totals.totalRrp)} />}
-      {!readOnly && <Cell label="Penthouse 7%" value={formatGBP(totals.penthouseCut)} tone="amber" />}
+      {!readOnly && <Cell label="Consignment" value={formatGBP(totals.totalRrp)} />}
+      {!readOnly && <Cell label="Penthouse share" value={formatGBP(totals.penthouseCut)} tone="amber" />}
       {/* On the sold tab the owed total is split into sent and still to send below, so it isn't shown a third time. */}
       {!settlement && <Cell label="To ASBO-RC" value={formatGBP(totals.owedToAsboRc)} tone="teal" />}
       {!readOnly && (
-        <Cell label="Avg unit RRP" value={formatGBP(totals.unitCount ? totals.totalRrp / totals.unitCount : 0)} />
+        <Cell label="Avg. unit base" value={formatGBP(totals.unitCount ? totals.totalRrp / totals.unitCount : 0)} />
       )}
       {settlement && <Cell label="Sent to ASBO-RC" value={formatGBP(settlement.sent)} tone="green" />}
       {settlement && <Cell label="Still to send" value={formatGBP(settlement.remaining)} tone="red" />}
@@ -81,10 +84,19 @@ function Cell({
   );
 }
 
-export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportClientProps) {
+export function AsboRcReportClient({ report, readOnly = false, initialTab = "sold" }: AsboRcReportClientProps) {
   const router = useRouter();
   // Opens on what has sold and what is owed, which is what the report is mostly used for.
-  const [tab, setTab] = useState<Tab>("sold");
+  const [lowStock, setLowStock] = useState(false);
+  const [stockSearch, setStockSearch] = useState("");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  // The report can stream in after the browser has tried to follow the dashboard fragment.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash !== "#report-tabs" && hash !== "#wishlist") return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [initialTab]);
   const [isPending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   // The settlement controls (Paid checkbox + delete) only appear on the sold
@@ -113,17 +125,45 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
   const paidLoading = paidOpen && paidLoaded?.key !== paidKey;
   const paidRows = paidLoaded?.key === paidKey ? paidLoaded.rows : null;
 
+  const [settling, setSettling] = useState(false);
+  const [settlementNotice, setSettlementNotice] = useState<{ message: string; error: boolean } | null>(null);
+  function handleSettleAll() {
+    if (readOnly || isPending || settling || !report.sold.length) return;
+    setSettling(true);
+    setSettlementNotice(null);
+    startTransition(async () => {
+      try {
+        const result = await markAllAsboRcSalesPaid(report.sold.map(item => item.rowKey));
+        if (!result.success) {
+          router.refresh();
+          setSettlementNotice({ message: result.error, error: true });
+        } else {
+          const { count, amount } = result.data;
+          if (!count) router.refresh();
+          setSettlementNotice({
+            message: count
+              ? `Marked ${count} ${count === 1 ? "sale" : "sales"} paid to ASBO-RC · ${formatGBP(amount)}`
+              : "No sales needed updating. The report has been refreshed.",
+            error: false,
+          });
+        }
+      } catch {
+        router.refresh();
+        setSettlementNotice({ message: "Could not confirm settlement. Check the report before retrying.", error: true });
+      } finally {
+        setSettling(false);
+      }
+    });
+  }
+
   const handleTogglePaid = (item: AsboRcReportItem) => {
-    if (!item.saleId) return;
+    if (!item.saleId || settling) return;
+    setSettlementNotice(null);
     setBusyId(item.rowKey);
     startTransition(async () => {
       const res = await setAsboRcSalePaid(item.saleId!, !item.paid);
       setBusyId(null);
-      if (res.success) {
-        router.refresh();
-      } else {
-        alert(res.error);
-      }
+      if (!res.success) alert(res.error);
     });
   };
 
@@ -136,16 +176,13 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
     startTransition(async () => {
       const res = await setListingQuantity(item.listingId, clamped);
       setBusyId(null);
-      if (res.success) {
-        router.refresh();
-      } else {
-        alert(res.error);
-      }
+      if (!res.success) alert(res.error);
     });
   };
 
   const handleDeleteSale = (item: AsboRcReportItem) => {
-    if (!item.saleId) return;
+    if (!item.saleId || settling) return;
+    setSettlementNotice(null);
     if (
       !confirm(
         `Delete this sale of "${item.title}"? This removes it from the settlement ledger permanently (use only to correct a mistake). It does not change the listing's stock.`
@@ -157,23 +194,23 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
     startTransition(async () => {
       const res = await deleteAsboRcSale(item.saleId!);
       setBusyId(null);
-      if (res.success) {
-        router.refresh();
-      } else {
-        alert(res.error);
-      }
+      if (!res.success) alert(res.error);
     });
   };
 
   // The sold tab lists only what is still to be sent; what has been sent is in the dropdown under it.
-  const items = tab === "stock" ? report.inStock : report.sold;
+  const query = tab === "stock" ? stockSearch.trim().toLowerCase() : "";
+  const filtered = tab === "stock" && (lowStock || !!query);
+  const items = tab !== "stock" ? report.sold : filtered
+    ? report.inStock.filter(item => (!lowStock || item.quantity <= 2) && item.title.toLowerCase().includes(query))
+    : report.inStock;
   // The headline figures cover every sale, sent or not. The table's own total row covers the rows in the table.
   const totals = tab === "stock" ? report.inStockTotals : report.soldTotals;
-  const tableTotals = tab === "stock" ? report.inStockTotals : report.unpaidTotals;
+  const tableTotals = filtered ? sumTotals(items) : tab === "stock" ? report.inStockTotals : report.unpaidTotals;
 
   // Column span of the data columns after the Product cell — used for date
-  // section rows. Read-only (ASBO): Qty, RRP, To ASBO-RC = 3 (Total RRP and
-  // Penthouse 7% hidden). Admin: Qty, RRP, Total RRP, Penthouse 7%, To ASBO = 5.
+  // section rows. Read-only (ASBO): Qty, RRP, To ASBO-RC = 3 (Consignment and
+  // Penthouse share hidden). Admin: Qty, RRP, Consignment, Penthouse share, To ASBO = 5.
   const dataColSpan = readOnly ? 3 : 5;
 
   // Group sold rows into date sections (newest day first). Each group carries a
@@ -209,32 +246,35 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
   const paidGroups = tab === "sold" && paidRows ? groupByDay(paidRows) : [];
 
   const renderRow = (item: AsboRcReportItem) => {
-    const struck = tab === "sold" && item.paid;
+    const settled = tab === "sold" && item.paid;
     return (
       <tr
         key={item.rowKey}
-        className={`transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40 ${
-          struck ? "opacity-60" : ""
+        className={`asbo-line transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40 ${
+          settled ? "asbo-paid" : ""
         }`}
       >
         {showManageColumn && (
-          <td className="px-3 py-3">
+          <td data-manage="" className="px-3 py-3">
             <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={item.paid}
-                disabled={isPending && busyId === item.rowKey}
-                onChange={() => handleTogglePaid(item)}
-                title={item.paid ? "Mark as unpaid" : "Mark as paid to ASBO-RC"}
-                className="h-5 w-5 rounded border-zinc-300 text-emerald-500 focus:ring-emerald-500 dark:border-zinc-600 cursor-pointer disabled:opacity-50"
-              />
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={item.paid}
+                  disabled={settling || (isPending && busyId === item.rowKey)}
+                  onChange={() => handleTogglePaid(item)}
+                  title={item.paid ? "Mark as unpaid" : "Mark as paid to ASBO-RC"}
+                  className="h-5 w-5 rounded border-zinc-300 text-emerald-500 focus:ring-emerald-500 dark:border-zinc-600 cursor-pointer disabled:opacity-50"
+                />
+                <span className="asbo-control-label">{item.paid ? "Paid to ASBO-RC" : "Mark as paid to ASBO-RC"}</span>
+              </label>
               <button
                 type="button"
                 onClick={() => handleDeleteSale(item)}
-                disabled={isPending && busyId === item.rowKey}
+                disabled={settling || (isPending && busyId === item.rowKey)}
                 title="Delete this sale record (correct a mistake)"
                 aria-label="Delete sale record"
-                className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                className="flex size-10 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/40 dark:hover:text-red-400"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
@@ -243,33 +283,31 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
             </div>
           </td>
         )}
-        <td className="px-3 py-3">
+        <td data-title="" className="px-3 py-3">
           <div className="flex items-center gap-2.5">
             {item.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={item.image}
-                alt={item.title}
+                alt="" loading="lazy"
                 className="h-9 w-9 rounded-md object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
               />
             ) : (
               <div className="h-9 w-9 rounded-md bg-zinc-100 dark:bg-zinc-800 shrink-0" />
             )}
             <span
-              className={`font-medium text-zinc-900 dark:text-zinc-100 ${
-                struck ? "line-through" : ""
-              }`}
+              className="font-medium text-zinc-900 dark:text-zinc-100"
             >
               {item.title}
-              {struck && (
-                <span className="ml-2 inline-flex items-center rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 no-underline">
-                  Sent to ASBO-RC
+              {settled && (
+                <span className="asbo-paid-tag ml-2 inline-flex items-center rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 no-underline">
+                  Paid
                 </span>
               )}
             </span>
           </div>
         </td>
-        <td className={`px-3 py-3 text-right tabular-nums ${struck ? "line-through" : ""}`}>
+        <td data-qty="" data-label={tab === "stock" ? "Stock" : "Quantity"} className="px-3 py-3 text-right tabular-nums">
           {tab === "stock" && !readOnly ? (
             <div className="flex items-center justify-end gap-1.5">
               <button
@@ -280,7 +318,7 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
                   (isPending && busyId === item.rowKey) ||
                   (item.totalQuantity ?? 1) <= Math.max(1, item.soldCount ?? 0)
                 }
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 −
               </button>
@@ -295,7 +333,7 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
                 aria-label="Increase total quantity"
                 onClick={() => handleSetQuantity(item, (item.totalQuantity ?? 0) + 1)}
                 disabled={isPending && busyId === item.rowKey}
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 +
               </button>
@@ -304,21 +342,21 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
             item.quantity
           )}
         </td>
-        <td className={`px-3 py-3 text-right tabular-nums ${struck ? "line-through" : ""}`}>
+        <td data-label={tab === "stock" ? "Avg. base" : "Base"} data-short={tab === "stock" ? "Avg. base" : "Base"} className="px-3 py-3 text-right tabular-nums">
           {formatGBP(item.rrp)}
         </td>
         {/* Total value column is internal — hidden from the ASBO partner view. */}
         {!readOnly && (
-          <td className={`px-3 py-3 text-right tabular-nums font-semibold ${struck ? "line-through" : ""}`}>
+          <td data-label="Consignment" data-short="Total" className="px-3 py-3 text-right tabular-nums font-semibold">
             {formatGBP(item.totalRrp)}
           </td>
         )}
         {!readOnly && (
-          <td className={`px-3 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400 ${struck ? "line-through" : ""}`}>
+          <td data-label="Penthouse share" data-short="Penthouse" className="px-3 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400">
             {formatGBP(item.penthouseCut)}
           </td>
         )}
-        <td
+        <td data-label="To ASBO-RC" data-short="ASBO-RC"
           className={`px-3 py-3 text-right tabular-nums font-bold ${
             // Sold rows: green once it has been sent to ASBO-RC, red while it is still to send.
             tab === "sold"
@@ -326,7 +364,7 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
                 ? "text-emerald-600 dark:text-emerald-400"
                 : "text-red-600 dark:text-red-400"
               : "text-teal-600 dark:text-teal-400"
-          } ${struck ? "line-through" : ""}`}
+          }`}
         >
           {formatGBP(item.owedToAsboRc)}
         </td>
@@ -340,9 +378,9 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
         {showManageColumn && <th className="px-3 py-3 font-medium w-20">Paid</th>}
         <th className="px-3 py-3 font-medium">Product</th>
         <th className="px-3 py-3 font-medium text-right">{tab === "stock" ? "Stock" : "Qty"}</th>
-        <th className="px-3 py-3 font-medium text-right">RRP</th>
-        {!readOnly && <th className="px-3 py-3 font-medium text-right">Total RRP</th>}
-        {!readOnly && <th className="px-3 py-3 font-medium text-right">Penthouse 7%</th>}
+        <th className="px-3 py-3 font-medium text-right">{tab === "stock" ? "Avg. base" : "Base"}</th>
+        {!readOnly && <th className="px-3 py-3 font-medium text-right">Consignment</th>}
+        {!readOnly && <th className="px-3 py-3 font-medium text-right">Penthouse share</th>}
         <th className="px-3 py-3 font-medium text-right">To ASBO-RC</th>
       </tr>
     </thead>
@@ -354,26 +392,23 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
       <Fragment key={`grp-${group.sortKey}`}>
         {/* Date section header */}
         <tr className="bg-zinc-100/80 dark:bg-zinc-800/70">
-          {showManageColumn && <td className="px-3 py-2" />}
-          <td colSpan={1} className="px-3 py-2 text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
-            📅 Sold {group.label}
+          {showManageColumn && <td data-spacer="" className="px-3 py-2" />}
+          <td data-date="" colSpan={1} className="px-3 py-2 text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+            Sold {group.label}
           </td>
-          <td colSpan={dataColSpan - 1} className="px-3 py-2 text-right text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          <td data-units="" colSpan={dataColSpan - 1} className="px-3 py-2 text-right text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             {group.unitCount} unit{group.unitCount === 1 ? "" : "s"}
           </td>
-          <td className="px-3 py-2 text-right text-xs font-black tabular-nums text-teal-600 dark:text-teal-400">{formatGBP(group.owed)}</td>
+          <td data-subtotal="" className="px-3 py-2 text-right text-xs font-black tabular-nums text-teal-600 dark:text-teal-400">{formatGBP(group.owed)}</td>
         </tr>
         {group.rows.map((item) => renderRow(item))}
       </Fragment>
     ));
 
-   console.log("owedToAsboRc", report.inStockTotals.owedToAsboRc)
-       console.log("outstandingToAsboRc", report.outstandingToAsboRc)
-
   return (
-    <div className="space-y-5">
+    <div className="club-report asbo-report space-y-4" data-access={readOnly ? "partner" : "staff"} data-view={tab}>
       {/* Overall headline totals */}
-      <div className={`grid grid-cols-2 gap-2.5 ${readOnly ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+      <div className={`grid grid-cols-2 gap-2.5 ${readOnly ? "" : "max-sm:[&>*:last-child]:col-span-2 sm:grid-cols-3"}`}>
         <Headline
           label="Products in stock"
           value={String(report.inStockTotals.itemCount)}
@@ -472,17 +507,21 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none] dark:border-zinc-800 [&::-webkit-scrollbar]:hidden">
-        <TabButton active={tab === "stock"} onClick={() => setTab("stock")}>
-          Products &amp; Stock ({report.inStock.length})
+      <div id="report-tabs" role="group" aria-label="ASBO-RC reports" className="asbo-switch scroll-mt-24">
+        <TabButton active={tab === "stock"} onClick={() => setTab("stock")} count={report.inStock.length}
+          icon="m12 3 9 5v9l-9 5-9-5V8z M3 8l9 5 9-5M12 13v9M7.5 5.5l9 5">
+          Products &amp; Stock
         </TabButton>
-        <TabButton active={tab === "sold"} onClick={() => setTab("sold")}>
-          Sold / Settlement ({report.sold.length + report.paid.count})
+        <TabButton active={tab === "sold"} onClick={() => setTab("sold")} count={report.sold.length + report.paid.count}
+          icon="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z M9 8h6M9 12h4">
+          Sold / Settlement
         </TabButton>
-        <TabButton active={tab === "soldOut"} onClick={() => setTab("soldOut")}>
-          Sold out ({report.soldOut.length})
+        <TabButton active={tab === "soldOut"} onClick={() => setTab("soldOut")} count={report.soldOut.length}
+          icon="M3 4h18v5H3zM5 9v11h14V9M9 14h6">
+          Sold out
         </TabButton>
-        <TabButton active={tab === "trends"} onClick={() => setTab("trends")}>
+        <TabButton active={tab === "trends"} onClick={() => setTab("trends")}
+          icon="M3 17l6-6 4 4 8-9m-6 0h6v6">
           Trends
         </TabButton>
       </div>
@@ -506,6 +545,48 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
       />
       )}
 
+      {showManageColumn && report.sold.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700 dark:bg-amber-400/5">
+          <div>
+            <p className="text-sm font-bold tabular-nums">
+              {report.sold.length} unpaid {report.sold.length === 1 ? "sale" : "sales"} · {formatGBP(report.outstandingToAsboRc)}
+            </p>
+            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
+              Use after paying ASBO-RC. This updates the report only.
+            </p>
+          </div>
+          <button type="button" disabled={isPending || settling} onClick={handleSettleAll}
+            className="min-h-11 shrink-0 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-black hover:bg-amber-300 disabled:opacity-50">
+            {settling ? "Updating sales…" : "Mark all paid to ASBO-RC"}
+          </button>
+        </div>
+      )}
+      {showManageColumn && settlementNotice && (
+        <p role={settlementNotice.error ? "alert" : "status"}
+          className={`text-sm font-semibold ${settlementNotice.error ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>
+          {settlementNotice.message}
+        </p>
+      )}
+
+      {tab === "stock" && (report.inStock.length > 0 || query) && (
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            aria-label="Filter stock by product name"
+            placeholder="Filter by name"
+            value={stockSearch}
+            onChange={event => setStockSearch(event.target.value)}
+            className="min-h-11 min-w-0 basis-full rounded-xl border border-zinc-300 bg-white px-3 sm:flex-1 dark:border-zinc-700 dark:bg-zinc-900"
+          />
+          <button type="button" aria-pressed={lowStock} onClick={() => setLowStock(!lowStock)}
+            className="min-h-11 rounded-xl border border-zinc-300 px-3 text-xs font-bold aria-pressed:border-amber-400 aria-pressed:bg-amber-400 aria-pressed:text-black dark:border-zinc-700">
+            Low stock · 1–2 left
+          </button>
+          <span role="status" className="text-xs text-zinc-600 dark:text-zinc-300">
+            {items.length} of {report.inStock.length} products
+          </span>
+        </div>
+      )}
       {/* Table */}
       {tab === "soldOut" || tab === "trends" ? null : items.length === 0 ? (
         <div
@@ -515,34 +596,34 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
               : "border-zinc-200 bg-white text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
           }`}
         >
-          {tab === "stock"
+          {filtered ? "No matching products. Try changing your filters." : tab === "stock"
             ? "No ASBO-RC items in stock. Mark a marketplace item \u201cSold by ASBO-RC\u201d to add it here."
             : report.paid.count > 0
               ? "Everything sold has been sent to ASBO-RC."
               : "No ASBO-RC items sold yet."}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-          <table className="w-full text-sm">
+        <div className="club-panel report-frame overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+          <table className="report-table w-full text-sm">
             {tableHead}
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
               {tab === "stock" ? items.map((item) => renderRow(item)) : renderSoldGroups(soldGroups)}
             </tbody>
             <tfoot className="border-t-2 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50 font-black">
               <tr>
-                {showManageColumn && <td className="px-3 py-3" />}
-                <td className="px-3 py-3 text-zinc-900 dark:text-zinc-100">{tab === "sold" ? "Still to send" : "Totals"}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{tableTotals.unitCount}</td>
-                <td className="px-3 py-3" />
+                {showManageColumn && <td data-spacer="" className="px-3 py-3" />}
+                <td data-title="" className="px-3 py-3 text-zinc-900 dark:text-zinc-100">{tab === "sold" ? "Still to send" : filtered ? "Filtered total" : "Totals"}</td>
+                <td data-label="Units" className="px-3 py-3 text-right tabular-nums">{tableTotals.unitCount}</td>
+                <td data-spacer="" className="px-3 py-3" />
                 {!readOnly && (
-                  <td className="px-3 py-3 text-right tabular-nums">{formatGBP(tableTotals.totalRrp)}</td>
+                  <td data-label="Consignment" data-short="Total" className="px-3 py-3 text-right tabular-nums">{formatGBP(tableTotals.totalRrp)}</td>
                 )}
                 {!readOnly && (
-                  <td className="px-3 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400">
+                  <td data-label="Penthouse share" data-short="Penthouse" className="px-3 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400">
                     {formatGBP(tableTotals.penthouseCut)}
                   </td>
                 )}
-                <td className="px-3 py-3 text-right tabular-nums text-teal-600 dark:text-teal-400">
+                <td data-label="To ASBO-RC" data-short="ASBO-RC" className="px-3 py-3 text-right tabular-nums text-teal-600 dark:text-teal-400">
                   {formatGBP(tableTotals.owedToAsboRc)}
                 </td>
               </tr>
@@ -585,8 +666,8 @@ export function AsboRcReportClient({ report, readOnly = false }: AsboRcReportCli
               ) : paidRows.length === 0 ? (
                 <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">Nothing has been sent yet.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                <div className="report-frame overflow-x-auto">
+                  <table className="report-table w-full text-sm">
                     {tableHead}
                     <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">{renderSoldGroups(paidGroups)}</tbody>
                   </table>
@@ -635,19 +716,23 @@ function Headline({
     red: "text-red-600 dark:text-red-400",
   };
   return (
-    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 sm:p-4">
+    <div className="club-panel club-metric border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 sm:p-4">
       <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</p>
-      <p className={`mt-1 text-lg sm:text-xl font-black leading-none ${toneClasses[tone]}`}>{value}</p>
+      <p className={`mt-2 text-xl sm:text-2xl font-black tracking-tight leading-none ${toneClasses[tone]}`}>{value}</p>
       {sub && <p className="mt-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{sub}</p>}
     </div>
   );
 }
 
 function TabButton({
+  icon,
+  count,
   active,
   onClick,
   children,
 }: {
+  icon: string;
+  count?: number;
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -656,13 +741,13 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition-colors ${
-        active
-          ? "border-teal-500 text-teal-600 dark:text-teal-400"
-          : "border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
-      }`}
+      aria-pressed={active}
     >
-      {children}
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={icon} />
+      </svg>
+      <span>{children}</span>
+      {count !== undefined && <span className="asbo-count">{count}</span>}
     </button>
   );
 }
@@ -683,8 +768,17 @@ function SoldOutTable({ rows, readOnly = false }: { rows: AsboRcSoldOutItem[]; r
   const units = rows.reduce((sum, r) => sum + r.unitsSold, 0);
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-sm">
+      <div className="club-panel report-frame overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <span className="size-2 rounded-full bg-rose-500" aria-hidden="true" />
+            Out of stock
+          </h3>
+          <span className="text-xs font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
+            {rows.length} {rows.length === 1 ? "item" : "items"} · {units} {units === 1 ? "unit" : "units"} sold
+          </span>
+        </div>
+        <table className="report-table w-full text-sm">
           <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-400">
             <tr>
               <th className="px-3 py-3 font-medium">Product</th>
@@ -700,42 +794,44 @@ function SoldOutTable({ rows, readOnly = false }: { rows: AsboRcSoldOutItem[]; r
           </thead>
           <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
             {rows.map((row) => (
-              <tr key={row.rowKey} className="transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
-                <td className="px-3 py-3">
+              <tr key={row.rowKey} className="asbo-line transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                <td data-title="" className="px-3 py-3">
                   <div className="flex items-center gap-2.5">
                     {row.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={row.image}
-                        alt=""
-                        className="h-9 w-9 shrink-0 rounded-md border border-zinc-200 object-cover grayscale dark:border-zinc-700"
+                        loading="lazy" alt=""
+                        className="h-9 w-9 shrink-0 rounded-md border border-zinc-200 object-contain dark:border-zinc-700"
                       />
                     ) : (
                       <div className="h-9 w-9 shrink-0 rounded-md bg-zinc-100 dark:bg-zinc-800" />
                     )}
                     <span className="min-w-0">
-                      <span className="block font-medium text-zinc-900 dark:text-zinc-100">{row.title}</span>
-                      {row.variantName && <span className="block text-xs text-zinc-500 dark:text-zinc-400">{row.variantName}</span>}
-                    </span>
-                    <span className="ml-1 inline-flex shrink-0 items-center rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-[10px] font-black uppercase text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-                      Out of stock
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">{row.title}</span>
+                      {row.variantName && <span className="asbo-variant">{row.variantName}</span>}
                     </span>
                   </div>
                 </td>
-                <td className="px-3 py-3 text-right tabular-nums">{row.unitsSold}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{formatGBP(row.rrp)}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-zinc-600 dark:text-zinc-300">
+                <td data-label="Units sold" className="px-3 py-3 text-right tabular-nums">{row.unitsSold}</td>
+                <td data-label="RRP" className="px-3 py-3 text-right tabular-nums">{formatGBP(row.rrp)}</td>
+                <td data-label="Last sold" className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-zinc-600 dark:text-zinc-300">
                   {row.lastSoldAt
                     ? new Date(row.lastSoldAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
                     : "—"}
                 </td>
                 {!readOnly && (
-                  <td className="px-3 py-3 text-right">
+                  <td data-actions="" className="px-3 py-3 text-right">
                     <Link
+                      prefetch={false}
                       href={`/marketplace/${row.listingId}/edit`}
-                      className="whitespace-nowrap text-xs font-bold text-teal-600 hover:text-teal-500 dark:text-teal-400"
+                      aria-label={`Restock ${row.title}${row.variantName ? " · " + row.variantName : ""}`}
+                      className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg bg-teal-50 px-3 text-xs font-bold text-teal-800 transition-colors hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-200 dark:hover:bg-teal-900"
                     >
-                      Restock →
+                      Restock
+                      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
                     </Link>
                   </td>
                 )}
@@ -744,11 +840,11 @@ function SoldOutTable({ rows, readOnly = false }: { rows: AsboRcSoldOutItem[]; r
           </tbody>
           <tfoot className="border-t-2 border-zinc-200 bg-zinc-50 font-black dark:border-zinc-700 dark:bg-zinc-800/50">
             <tr>
-              <td className="px-3 py-3 text-zinc-900 dark:text-zinc-100">
+              <td data-title="" className="px-3 py-3 text-zinc-900 dark:text-zinc-100">
                 {rows.length} sold out
               </td>
-              <td className="px-3 py-3 text-right tabular-nums">{units}</td>
-              <td colSpan={readOnly ? 2 : 3} />
+              <td data-label="Units sold" className="px-3 py-3 text-right tabular-nums">{units}</td>
+              <td data-spacer="" colSpan={readOnly ? 2 : 3} />
             </tr>
           </tfoot>
         </table>

@@ -1,42 +1,27 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { ShellIcon } from "@/components/new-shell/shell-icons";
+import { activityFilters, filterActivity, type ActivityFilter } from "@/lib/activity-filter";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { refreshActivityLog, deleteActivity } from "@/actions/admin/activity";
 import { markUnpaidAsPaid, waiveUnpaid } from "@/actions/admin/unpaid";
 import type { ActivityEntry } from "@/lib/activity";
 import { resolveActivityAmount } from "@/lib/activity-pricing";
 
-const FULL_DATE: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-};
-const SHORT_DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+  timeZone: "Europe/London",
+});
 
 function TypeIcon({ item }: { item: ActivityEntry }) {
-  if (item.type === "purchase") {
-    return (
-      <div
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm shadow-sm ${
-          item.isDev
-            ? "border-amber-200 bg-amber-100 text-amber-600 dark:border-amber-500/30 dark:bg-amber-500/20"
-            : "border-emerald-200 bg-emerald-100 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/20"
-        }`}
-        title={item.isDev ? "Dev Purchase" : "Purchase"}
-      >
-        {item.isDev ? "🧪" : "💳"}
-      </div>
-    );
-  }
+  const purchase = item.type === "purchase";
   return (
-    <div
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-100 text-sm text-blue-600 shadow-sm dark:border-blue-500/30 dark:bg-blue-500/20 dark:text-blue-400"
-      title="Check-in"
-    >
-      ✅
-    </div>
+    <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${purchase
+      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300"
+      : "bg-blue-100 text-blue-800 dark:bg-blue-400/10 dark:text-blue-300"}`}>
+      <ShellIcon name={purchase ? "cash" : "checkin"} className="size-5" />
+      <span className="sr-only">{purchase ? "Purchase" : "Check-in"}</span>
+    </span>
   );
 }
 
@@ -68,20 +53,17 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
   const [isPending, startTransition] = useTransition();
   const itemsPerPage = 20;
 
-  // Filter data
-  const filteredData = initialData.filter((item) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      item.memberName?.toLowerCase().includes(q) ||
-      item.memberId?.toLowerCase().includes(q) ||
-      item.description?.toLowerCase().includes(q)
-    );
-  });
-
-  // Paginate data
+  const [filter, setFilter] = useState<ActivityFilter>("All");
+  const start = useRef<HTMLDivElement>(null);
+  const filteredData = useMemo(() => filterActivity(initialData, searchQuery, filter), [initialData, searchQuery, filter]);
   const totalPages = Math.max(1, Math.ceil(filteredData.length / itemsPerPage));
-  const paginatedData = filteredData.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const page = Math.min(currentPage, totalPages);
+  const paginatedData = filteredData.slice((page - 1) * itemsPerPage, page * itemsPerPage);
+
+  function changePage(next: number) {
+    setCurrentPage(next);
+    start.current?.scrollIntoView({ block: "start" });
+  }
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -151,7 +133,11 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-50 dark:hover:bg-red-500/10"
       title="Delete Record"
     >
-      {deletingId === item.id ? "⏳" : "🗑️"}
+      {deletingId === item.id ? "…" : (
+        <svg className="size-4" aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+          <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+        </svg>
+      )}
     </button>
   );
 
@@ -160,43 +146,44 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
     // space this section actually gets (the sidebar eats width on tablets), not
     // on the viewport.
     <div className="@container space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
-        <div className="relative w-full @xl:max-w-sm">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" aria-hidden>
-            🔍
-          </span>
+      <div ref={start} className="space-y-3 scroll-mt-4">
+        <div className="flex gap-2">
           <input
-            type="search"
-            aria-label="Search activity"
-            placeholder="Search by name, ID, or description..."
+            type="search" aria-label="Search activity" placeholder="Name, ID or description"
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setCurrentPage(1); // Reset to page 1 on search
-            }}
-            className="h-11 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:border-zinc-800 dark:bg-zinc-900"
+            onChange={event => { setSearchQuery(event.target.value); setCurrentPage(1); }}
+            className="h-12 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white px-4 text-sm dark:border-zinc-700 dark:bg-zinc-900"
           />
+          <button type="button" onClick={handleRefresh} disabled={isPending}
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-bold hover:border-amber-400 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900">
+            <svg aria-hidden className={isPending ? "size-4 motion-safe:animate-spin" : "size-4"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4" />
+            </svg>
+            {isPending ? "Updating…" : "Refresh"}
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={isPending}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 @xl:w-auto"
-        >
-          <span className={isPending ? "animate-spin" : ""}>🔄</span>
-          {isPending ? "Refreshing..." : "Refresh Data"}
-        </button>
+        <div className="activity-filter grid grid-cols-3 gap-1.5 @2xl:grid-cols-6" role="group" aria-label="Activity type or status">
+          {activityFilters.map(label => (
+            <button key={label} type="button" aria-pressed={filter === label}
+              onClick={() => { setFilter(label); setCurrentPage(1); }}>{label}</button>
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+          <span role="status">{filteredData.length.toLocaleString("en-GB")} of {initialData.length.toLocaleString("en-GB")} recent records</span>
+          {(filter !== "All" || searchQuery) && (
+            <button type="button" className="px-2 py-1 underline underline-offset-2"
+              onClick={() => { setFilter("All"); setSearchQuery(""); setCurrentPage(1); }}>Clear filters</button>
+          )}
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 @3xl:rounded-2xl">
         {filteredData.length === 0 ? (
           <div className="p-12 text-center">
-            <span className="mb-3 block text-4xl opacity-50">📭</span>
-            <h3 className="mb-1 text-sm font-bold text-zinc-900 dark:text-zinc-100">No Activity Found</h3>
+            <span className="mb-3 block text-4xl opacity-50"><ShellIcon name="orders" className="mx-auto size-8" /></span>
+            <h3 className="mb-1 text-sm font-bold text-zinc-900 dark:text-zinc-100">No matching activity</h3>
             <p className="text-xs font-medium text-zinc-500">
-              {searchQuery ? "Try adjusting your search terms." : "No global activity has been recorded yet."}
+              {searchQuery || filter !== "All" ? "Try a different search or clear the filters." : "No global activity has been recorded yet."}
             </p>
           </div>
         ) : (
@@ -206,27 +193,27 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
               {paginatedData.map((item) => (
                 <li
                   key={item.id}
-                  className={`flex items-start gap-3 p-3 ${item.isDev ? "bg-amber-50/50 dark:bg-amber-900/10" : ""}`}
+                  className={`flex items-start gap-2 py-4 pl-3 pr-1 ${item.isDev ? "bg-amber-50/50 dark:bg-amber-900/10" : ""}`}
                 >
                   <TypeIcon item={item} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
-                      <p className="min-w-0 truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">{item.memberName}</p>
+                      <p className="min-w-0 [overflow-wrap:anywhere] text-sm font-bold text-zinc-900 dark:text-zinc-100">{item.memberName}</p>
                       <div className="shrink-0 text-right">
                         <p className="text-base font-black text-emerald-600 dark:text-emerald-400">
                           <Amount item={item} />
                         </p>
-                        {paidButton(item)}
                       </div>
                     </div>
-                    <p className="mt-0.5 text-[11px] font-medium text-zinc-400">
-                      {new Date(item.timestamp).toLocaleString(undefined, SHORT_DATE)}
+                    <p className="mt-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      {dateFormat.format(item.timestamp)}
                       <span className="font-mono"> · {item.memberId.substring(0, 8)}…</span>
                     </p>
                     <p className="mt-1.5 break-words text-sm leading-snug text-zinc-700 dark:text-zinc-300">
                       {item.isDev && <TestBadge />}
                       {item.description}
                     </p>
+                    {paidButton(item)}
                   </div>
                   {deleteButton(item)}
                 </li>
@@ -260,7 +247,7 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
                         <TypeIcon item={item} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                        {new Date(item.timestamp).toLocaleString(undefined, FULL_DATE)}
+                        {dateFormat.format(item.timestamp)}
                       </td>
                       <td className="max-w-[14rem] px-4 py-3">
                         <div className="truncate font-bold text-zinc-900 dark:text-zinc-100">{item.memberName}</div>
@@ -290,25 +277,25 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
       {totalPages > 1 && (
         <div className="flex flex-col items-center gap-3 @xl:flex-row @xl:justify-between">
           <p className="text-center text-xs font-medium text-zinc-500">
-            Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredData.length)} of{" "}
+            Showing {(page - 1) * itemsPerPage + 1} to {Math.min(page * itemsPerPage, filteredData.length)} of{" "}
             {filteredData.length} entries
           </p>
           <div className="flex w-full items-center justify-between gap-2 @xl:w-auto @xl:justify-end">
             <button
               type="button"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
+              onClick={() => changePage(page - 1)}
+              disabled={page === 1}
               className="min-h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-semibold transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
             >
               Previous
             </button>
             <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-              Page {currentPage} of {totalPages}
+              Page {page} of {totalPages}
             </span>
             <button
               type="button"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
+              onClick={() => changePage(page + 1)}
+              disabled={page === totalPages}
               className="min-h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-semibold transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
             >
               Next
@@ -330,9 +317,10 @@ export default function ActivityTableClient({ initialData }: { initialData: Acti
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-red-200 bg-red-100 text-2xl text-red-600 shadow-inner dark:border-red-500/30 dark:bg-red-500/20 dark:text-red-400">
                 ⚠️
               </div>
-              <h3 className="mb-2 text-xl font-black text-zinc-900 dark:text-zinc-100">Delete Record?</h3>
+              <h3 className="mb-2 text-xl font-black text-zinc-900 dark:text-zinc-100">Delete this record?</h3>
               <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Are you absolutely sure you want to permanently delete this activity record? This action cannot be undone.
+                {initialData.find(entry => entry.id === confirmDeleteId)?.memberName} · {initialData.find(entry => entry.id === confirmDeleteId)?.description}
+                <span className="mt-2 block font-bold">This cannot be undone.</span>
               </p>
             </div>
             <div className="flex items-center gap-3 border-t border-zinc-100 bg-zinc-50 px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">

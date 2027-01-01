@@ -17,7 +17,7 @@ export default function AdminMembersPage() {
   return (
     <PullToRefresh>
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link
             data-page-back
@@ -35,9 +35,9 @@ export default function AdminMembersPage() {
           <RefreshDataButton path="/admin/members" />
           <Link
             href="/admin/check-in?open=1"
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-black text-sm shadow-md transition-all active:scale-[0.99]"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-bold text-black transition-colors hover:bg-amber-300"
           >
-            <span>✅</span> Check Customer In →
+            Check in a driver →
           </Link>
         </div>
       </div>

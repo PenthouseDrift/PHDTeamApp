@@ -43,6 +43,7 @@ export default async function OrdersPage() {
       )}
 
       <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+        {isNew && <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">My orders</h1>}
         {reservations.length > 0 && (
           <section aria-label="Reserved for you" className="space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
@@ -59,7 +60,7 @@ export default async function OrdersPage() {
             <span className="text-4xl mb-4 block">🧾</span>
             <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">No Orders Yet</h3>
             <p className="text-zinc-500 dark:text-zinc-400 mt-2">
-              Purchases you make in the app (Marketplace Click &amp; Collect, Memberships, Passes) will appear here.
+              Your marketplace orders, memberships and passes will appear here.
             </p>
           </div>
         ) : (

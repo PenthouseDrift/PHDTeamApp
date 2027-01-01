@@ -1,12 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { publishListing } from "@/actions/marketplace";
 
 /** Publishes a draft listing so it can be bought and reserved. */
 export function PublishDraftButton({ listingId }: { listingId: string }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -15,8 +13,7 @@ export function PublishDraftButton({ listingId }: { listingId: string }) {
     setError(null);
     startTransition(async () => {
       const res = await publishListing(listingId);
-      if (res.success) router.refresh();
-      else setError(res.error);
+      if (!res.success) setError(res.error);
     });
   }
 

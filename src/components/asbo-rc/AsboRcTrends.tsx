@@ -128,7 +128,7 @@ export function AsboRcTrends({
 
   if (loading) {
     return (
-      <p role="status" className="rounded-xl border border-dashed border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+      <p role="status" className="min-h-[80dvh] rounded-xl border border-dashed border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
         Loading sales trends…
       </p>
     );
@@ -155,11 +155,11 @@ export function AsboRcTrends({
 
 
   return (
-    <div className="space-y-5">
+    <div className="asbo-trends space-y-4">
       {/* Best sellers */}
       <section aria-label="Best sellers" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <h3 className="border-b border-zinc-200 px-3 py-2.5 text-xs font-black uppercase tracking-wider text-zinc-600 dark:border-zinc-800 dark:text-zinc-300 sm:px-4">
-          🔥 Best sellers
+          Best sellers
         </h3>
         {trends.best.length === 0 ? (
           <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">Nothing has sold yet.</p>
@@ -170,7 +170,7 @@ export function AsboRcTrends({
                 <span className="w-6 shrink-0 text-center text-sm font-black tabular-nums text-zinc-400">{i + 1}</span>
                 <Thumb src={row.image} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{row.title}</span>
+                  <span className="block [overflow-wrap:anywhere] text-sm font-semibold text-zinc-900 dark:text-zinc-100">{row.title}</span>
                   <span className="block text-xs text-zinc-500 dark:text-zinc-400">Last sold {shortDate(row.lastSoldAt)}</span>
                 </span>
                 <span className="shrink-0 text-right">
@@ -192,7 +192,7 @@ export function AsboRcTrends({
       {/* Quickest sellers after going on sale */}
       <section aria-label="Quickest sellers" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <h3 className="border-b border-zinc-200 px-3 py-2.5 text-xs font-black uppercase tracking-wider text-zinc-600 dark:border-zinc-800 dark:text-zinc-300 sm:px-4">
-          ⚡ Quickest sellers after being added
+          Fastest sellers after launch
         </h3>
         {trends.quick.length === 0 ? (
           <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">Nothing has sold yet.</p>
@@ -205,7 +205,7 @@ export function AsboRcTrends({
                   <span className="w-6 shrink-0 text-center text-sm font-black tabular-nums text-zinc-400">{i + 1}</span>
                   <Thumb src={row.image} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{row.title}</span>
+                    <span className="block [overflow-wrap:anywhere] text-sm font-semibold text-zinc-900 dark:text-zinc-100">{row.title}</span>
                     <span className="block text-xs text-zinc-500 dark:text-zinc-400">
                       Added {fullDate(row.addedAt)} · first sale after {formatDuration(row.firstSaleAt - row.addedAt)}
                     </span>
@@ -226,7 +226,7 @@ export function AsboRcTrends({
       {/* How fast each restock sold */}
       <section aria-label="Restocks" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800 sm:px-4">
-          <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">🔁 Quickest to sell after a restock</h3>
+          <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">Fastest sellers after restock</h3>
           {trends.loggingSince && (
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Restocks since {fullDate(trends.loggingSince)}</span>
           )}
@@ -242,7 +242,7 @@ export function AsboRcTrends({
                 <span className="w-6 shrink-0 text-center text-sm font-black tabular-nums text-zinc-400">{i + 1}</span>
                 <Thumb src={b.image} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  <span className="block [overflow-wrap:anywhere] text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {b.title}
                     {b.variantName && <span className="font-normal text-zinc-500 dark:text-zinc-400"> · {b.variantName}</span>}
                   </span>
@@ -276,7 +276,7 @@ export function AsboRcTrends({
       {/* Not selling */}
       <section aria-label="Not selling" className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800 sm:px-4">
-          <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">🧊 In stock, no sale in {NOT_SELLING_DAYS} days</h3>
+          <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">In stock, no sale in {NOT_SELLING_DAYS} days</h3>
           {trends.neverSold > 0 && (
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
               {plural(trends.neverSold, "product")} never sold in over {NEVER_SOLD_AFTER_MONTHS} months
@@ -291,7 +291,7 @@ export function AsboRcTrends({
               <li key={row.rowKey} className="flex items-center gap-2.5 px-3 py-2.5 sm:px-4">
                 <Thumb src={row.image} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{row.title}</span>
+                  <span className="block [overflow-wrap:anywhere] text-sm font-semibold text-zinc-900 dark:text-zinc-100">{row.title}</span>
                   <span className="block text-xs text-zinc-500 dark:text-zinc-400">
                     {row.lastSoldAt ? `Last sold ${shortDate(row.lastSoldAt)}` : "Never sold"} · added {fullDate(row.createdAt)} ({plural(row.daysListed, "day")} ago)
                   </span>
@@ -327,7 +327,7 @@ export function AsboRcTrends({
 function Thumb({ src }: { src: string | null }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" className="h-9 w-9 shrink-0 rounded-md border border-zinc-200 object-cover dark:border-zinc-700" />
+    <img src={src} loading="lazy" alt="" className="h-9 w-9 shrink-0 rounded-md border border-zinc-200 object-cover dark:border-zinc-700" />
   ) : (
     <span className="h-9 w-9 shrink-0 rounded-md bg-zinc-100 dark:bg-zinc-800" />
   );

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useBasket } from "@/components/marketplace/BasketProvider";
 import { NotificationsPopover } from "@/components/NotificationsPopover";
+import { ClubBrand } from "@/components/new-shell/ClubBrand";
 import { ThemeAppIcon } from "@/components/ThemeAppIcon";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { GAME_TAB, NEW_TABS, backFor, chipsFor, isRootPath, tabForPath, titleFor } from "@/lib/new-nav";
@@ -67,7 +68,7 @@ function Avatar({ user, size }: { user: ShellUser; size: number }) {
     />
   ) : (
     <span
-      className="flex items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white"
+      className="flex items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-zinc-950"
       style={{ width: size, height: size }}
     >
       {initials(user.name)}
@@ -99,7 +100,7 @@ function TopBarContent({
     <>
       <div className="flex min-w-0 items-center gap-2">
         {atRoot ? (
-          <ThemeAppIcon size={28} className="h-7 w-7 shrink-0 overflow-hidden rounded-md" priority />
+          <ThemeAppIcon size={28} className="h-7 w-7 shrink-0 overflow-hidden rounded-md md:hidden" priority />
         ) : (
           <Link href={backFor(pathname)} aria-label="Back" className={iconButton}>
             <ShellIcon name="back" className="h-5 w-5" />
@@ -109,7 +110,7 @@ function TopBarContent({
         {isStaff && (
           <Link
             href="/admin"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-purple-500/30 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-purple-600 transition-colors hover:bg-purple-500/25 dark:text-purple-400"
+            className="club-switch"
             title="Switch to Admin dashboard"
           >
             <span aria-hidden>⇄</span> {user.role === "moderator" ? "Mod" : "Admin"}
@@ -146,18 +147,19 @@ function SectionChips({ pathname }: { pathname: string }) {
   const chips = chipsFor(pathname);
   if (!chips) return null;
   return (
-    <nav aria-label="Section" className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto px-4 pb-1 pt-3 sm:px-6 lg:px-8">
+    <nav aria-label="Section" className="club-sections mx-auto grid w-full max-w-6xl grid-cols-2 gap-1.5 px-4 pt-4 sm:grid-cols-4 sm:px-6 lg:px-8">
       {chips.map((chip) => {
         const active = pathname === chip.href;
         return (
           <Link
             key={chip.href}
             href={chip.href}
+            prefetch={false}
             aria-current={active ? "page" : undefined}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+            className={`flex min-h-11 items-center justify-center rounded-xl border px-2 text-center text-xs font-bold transition-colors lg:text-sm ${
               active
-                ? "border-amber-500 bg-amber-500 text-black"
-                : "border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                ? "border-zinc-900 bg-zinc-900 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-black"
+                : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             }`}
           >
             {chip.label}
@@ -179,21 +181,18 @@ export function NewAppShell({
   const activeTab = tabForPath(pathname);
   const isStaff = user.role === "admin" || user.role === "moderator";
 
-  const sidebarLink = (active: boolean) =>
-    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-      active
-        ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"
-        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-    }`;
+  const activeSidebarTab = pathname === "/profile" || pathname === "/asbo-rc" ||
+    EXPLORE_LINKS.some(link => link.href === pathname) ? null : activeTab;
+  const sidebarLink = (active: boolean) => active ? "club-link is-active" : "club-link";
 
   const renderTab = (tab: (typeof NEW_TABS)[number]) => {
     const active = activeTab === tab.key;
     return (
       <Link
         key={tab.key}
-        href={tab.href}
+        href={tab.href} prefetch={false}
         aria-current={active ? "page" : undefined}
-        className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold transition-colors ${
+        className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${
           active ? "text-amber-600 dark:text-amber-400" : "text-zinc-500 dark:text-zinc-400"
         }`}
       >
@@ -207,19 +206,16 @@ export function NewAppShell({
   return (
     <div className="new-shell flex h-screen bg-zinc-50 dark:bg-zinc-950">
       {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:flex">
-        <div className="flex items-center gap-2.5 border-b border-zinc-200 p-4 dark:border-zinc-800">
-          <ThemeAppIcon size={32} className="h-8 w-8 overflow-hidden rounded-lg" />
-          <span className="text-sm font-black text-zinc-900 dark:text-zinc-100">Penthouse Drift</span>
-        </div>
+      <aside className="club-sidebar hidden w-60 shrink-0 flex-col md:flex xl:w-64">
+        <ClubBrand portal="Member app" />
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Main">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Main">
           {NEW_TABS.map((tab) => (
             <Link
               key={tab.key}
-              href={tab.href}
-              aria-current={activeTab === tab.key ? "page" : undefined}
-              className={sidebarLink(activeTab === tab.key)}
+              href={tab.href} prefetch={false}
+              aria-current={activeSidebarTab === tab.key ? "page" : undefined}
+              className={sidebarLink(activeSidebarTab === tab.key)}
             >
               <TabIcon tab={tab.key} className="h-5 w-5" />
               {tab.label}
@@ -229,21 +225,17 @@ export function NewAppShell({
           <Link
             href={GAME_TAB.href}
             aria-current={activeTab === "game" ? "page" : undefined}
-            className={`mt-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-black transition-colors ${
-              activeTab === "game"
-                ? "bg-amber-500 text-black shadow-sm"
-                : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-            }`}
+            className={activeTab === "game" ? "club-link is-active" : "club-link club-accent"}
           >
             <TabIcon tab="game" className="h-5 w-5" />
             {GAME_TAB.label}
           </Link>
 
-          <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+          <p className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
             Quick links
           </p>
           {EXPLORE_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className={sidebarLink(pathname.startsWith(link.href))}>
+            <Link key={link.href} href={link.href} prefetch={false} aria-current={pathname === link.href ? "page" : undefined} className={sidebarLink(pathname === link.href)}>
               <ShellIcon name={link.icon} className="h-5 w-5" />
               {link.label}
             </Link>
@@ -258,7 +250,7 @@ export function NewAppShell({
           {isStaff && (
             <Link
               href="/admin"
-              className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30"
+              className="club-link club-accent"
             >
               <span className="flex items-center gap-3">
                 <ShellIcon name="admin" className="h-5 w-5" />
@@ -268,15 +260,15 @@ export function NewAppShell({
           )}
         </nav>
 
-        <div className="space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">
-          <Link href="/profile" className={sidebarLink(pathname.startsWith("/profile"))}>
+        <div className="space-y-1 border-t border-white/10 p-3">
+          <Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} className={sidebarLink(pathname === "/profile")}>
             <Avatar user={user} size={24} />
             <span className="truncate">{user.name ?? "Profile"}</span>
           </Link>
           <button
             type="button"
             onClick={() => signOut({ callbackUrl: "/" })}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            className="club-link"
           >
             <ShellIcon name="logout" className="h-5 w-5" />
             Sign out
@@ -286,14 +278,11 @@ export function NewAppShell({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* ── Top bar: fixed on mobile (PWA safe-area aware), in-flow on desktop ── */}
-        <header className="pwa-mobile-header fixed left-0 right-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-zinc-200 bg-white/95 px-3 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95 md:hidden">
-          <TopBarContent user={user} unreadNotifications={unreadNotifications} isDev={isDev} pathname={pathname} />
-        </header>
-        <header className="hidden items-center justify-between gap-3 border-b border-zinc-200 bg-white px-6 py-2.5 dark:border-zinc-800 dark:bg-zinc-900 md:flex">
+        <header className="club-header pwa-mobile-header fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3 dark:border-zinc-800 dark:bg-zinc-900 md:static md:px-6">
           <TopBarContent user={user} unreadNotifications={unreadNotifications} isDev={isDev} pathname={pathname} />
         </header>
 
-        <main className="pwa-protected-content flex min-h-0 flex-1 flex-col overflow-y-auto md:pt-0">
+        <main className="club-workspace pwa-protected-content flex min-h-0 flex-1 flex-col overflow-y-auto md:pt-0">
           <PullToRefresh>
             <div className="pwa-protected-bottom flex flex-1 flex-col md:pb-0">
               {impersonation && (

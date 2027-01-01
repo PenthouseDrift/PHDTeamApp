@@ -4,10 +4,10 @@ export default function MembershipCancelledPage() {
   return (
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-lg space-y-6">
-        <div className="rounded-xl bg-white p-6 text-center space-y-4">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-zinc-700/50">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 text-center space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800">
             <svg
-              className="h-8 w-8 text-zinc-500"
+              className="h-8 w-8 text-zinc-600 dark:text-zinc-300"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -34,7 +34,7 @@ export default function MembershipCancelledPage() {
             </Link>
             <Link
               href="/dashboard"
-              className="inline-flex items-center justify-center rounded-lg bg-zinc-700 px-6 py-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-600"
+              className="inline-flex items-center justify-center rounded-lg bg-zinc-700 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-600"
             >
               Back to Dashboard
             </Link>

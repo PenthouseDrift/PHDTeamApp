@@ -1,6 +1,6 @@
+import { ReportHeader } from "@/components/admin/ReportHeader";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { getFacilitatedPayoutReport } from "@/actions/phd-facilitated";
 import { FacilitatedPayoutReportClient } from "@/components/marketplace/FacilitatedPayoutReportClient";
 
@@ -22,28 +22,8 @@ export default async function AdminFacilitatedSalesPage() {
 
   return (
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Header */}
-        <div className="border-b border-zinc-200 dark:border-zinc-800 pb-6 space-y-1">
-          <Link
-            data-page-back
-            href="/admin/activity"
-            className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-amber-500 transition-colors"
-          >
-            ← Back to Reports
-          </Link>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Owner Payouts</h1>
-            <span className="inline-flex items-center rounded-full bg-indigo-100 dark:bg-indigo-950/80 border border-indigo-300 dark:border-indigo-800 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-              Facilitated by PHD
-            </span>
-          </div>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Items members listed that Penthouse Drift sold on their behalf. Each sold unit shows
-            how much we owe the original owner; the club keeps the rest of the sale price. Settle
-            each owner once you&apos;ve paid them.
-          </p>
-        </div>
+      <div className="mx-auto max-w-5xl space-y-5">
+        <ReportHeader href="/admin/facilitated-sales">Pay each owner the amount shown for their sales. Mark the balance as settled after payment.</ReportHeader>
 
         {report ? (
           <FacilitatedPayoutReportClient report={report} />

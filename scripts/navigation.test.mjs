@@ -101,3 +101,37 @@ test("Marketplace previews match terms across fields and exclude private listing
     status: "available", hasVariations: true, image: "front",
   });
 });
+
+test("Admin tools includes all reports and keeps game editors owner-only", () => {
+  const { reportGroups } = load("../src/lib/directory.ts");
+  const admin = staffDirectory("admin");
+  const owner = staffDirectory("admin", false, true);
+  assert.equal(links(reportGroups).length, 8);
+  for (const href of links(reportGroups)) {
+    assert.ok(links(admin).includes(href), href);
+    assert.ok(!links(staffDirectory("moderator")).includes(href), href);
+  }
+  assert.deepEqual(links(filterDirectory(admin, "monthly", "Reports")), ["/admin/activity/revenue/monthly"]);
+  for (const href of links(driftClashDirectory(0))) {
+    assert.ok(links(owner).includes(href), href);
+    assert.ok(!links(admin).includes(href), href);
+  }
+});
+
+test("Activity search combines filters and excludes waived and test visits from unpaid", () => {
+  const { filterActivity } = load("../src/lib/activity-filter.ts");
+  const rows = [
+    { id: "A", type: "checkin", memberName: "Jo Smith", unpaid: true },
+    { id: "B", type: "checkin", memberId: "PD-23", unpaid: true, waived: true },
+    { id: "C", type: "checkin", isDev: true, unpaid: true },
+    { id: "D", type: "purchase", description: "Day pass" },
+  ];
+  const ids = (filter, query = "") => filterActivity(rows, query, filter).map(row => row.id);
+  assert.deepEqual(ids("All"), ["A", "B", "C", "D"]);
+  assert.deepEqual(ids("Unpaid"), ["A"]);
+  assert.deepEqual(ids("Waived", "pd-23"), ["B"]);
+  assert.deepEqual(ids("Test"), ["C"]);
+  assert.deepEqual(ids("Purchases", "PASS"), ["D"]);
+  assert.deepEqual(ids("Check-ins", " smith "), ["A"]);
+  assert.deepEqual(ids("Check-ins", "pass"), []);
+});

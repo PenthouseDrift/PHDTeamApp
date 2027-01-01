@@ -21,9 +21,9 @@ const IN_COLOUR = "#10b981";
 const OUT_COLOUR = "#ef4444";
 
 const chip = (on: boolean) =>
-  `rounded-full border px-3 py-1 text-[11px] font-bold ${
+  `min-h-10 rounded-xl border px-3 py-1 text-xs font-bold ${
     on
-      ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      ? "border-amber-400 bg-amber-400 text-black"
       : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
   }`;
 
@@ -103,7 +103,7 @@ export default function ClubChart({ data }: { data: ClubChartData | null }) {
 
       {/* The chart is drawn on top of a box of fixed height, so its own width can never push the card wider. */}
       <div ref={box} className="relative w-full" style={{ height: H }} onMouseLeave={() => setActive(null)}>
-        <svg width={W} height={H} className="absolute left-0 top-0 block" role="img" aria-label={`Money in and out, ${period === "day" ? "per day" : "per month"}`}>
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="absolute left-0 top-0 block max-w-full" role="img" aria-label={`Money in and out, ${period === "day" ? "per day" : "per month"}`}>
           {/* Gridlines and the pounds axis */}
           {ticks.map((t) => (
             <g key={t}>

@@ -7,7 +7,7 @@ import { FullArtCard } from "@/components/cards/FullArtCard";
 import { FULL_ART_TIERS, type FullArtTier } from "@/lib/full-art-card";
 import { RARITY_RANK, rarityLabel, type MemberCard } from "@/lib/card-roll";
 import { buyCardFromMarket, unlistCardFromMarket } from "@/tcg/actions";
-import { acceptTradeOffer, declineTradeOffer, getMyTradeOffers, withdrawTradeOffer } from "@/tcg/trade-actions";
+import { acceptTradeOffer, declineTradeOffer, getMyTradeOffers, openCardMarket, withdrawTradeOffer } from "@/tcg/trade-actions";
 import { describeOffer, type MyTradeOffers, type TradeOffer } from "@/tcg/trade-types";
 import { TradeOfferSheet } from "@/tcg/components/TradeOfferSheet";
 import { TradeOffersPanel, type OffersTab } from "@/tcg/components/TradeOffersPanel";
@@ -114,10 +114,12 @@ function Toggle({
   );
 }
 
+const EMPTY_LISTINGS: TcgMarketListing[] = [];
+
 export function TcgMarketplace({
   userId,
   pCredits,
-  listings,
+  listings: loadedListings,
   onListingsChange,
   onCardPurchased,
   onCardUnlisted,
@@ -127,7 +129,7 @@ export function TcgMarketplace({
 }: {
   userId: string;
   pCredits: number;
-  listings: TcgMarketListing[];
+  listings: TcgMarketListing[] | null;
   onListingsChange: (next: TcgMarketListing[]) => void;
   onCardPurchased: (card: MemberCard, newPCredits: number, listingId: string) => void;
   onCardUnlisted: (cardId: string, updatedCard: MemberCard | null) => void;
@@ -137,6 +139,11 @@ export function TcgMarketplace({
   /** A trade went through: the card given away leaves the collection, the cards received join it, and the balance changes. */
   onTradeCompleted: (result: { gaveCardId: string; receivedCards: MemberCard[]; pCredits: number; fromName: string }) => void;
 }) {
+  const listings = loadedListings ?? EMPTY_LISTINGS;
+  const needsListings = loadedListings === null;
+  const [attempt, setAttempt] = useState(0);
+  const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
+  const offersLoaded = useRef(false);
   const toast = useToast();
   const [filters, setFilters] = useState<MarketFilters>(loadFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -162,15 +169,20 @@ export function TcgMarketplace({
   }, []);
   useEffect(() => {
     let cancelled = false;
-    getMyTradeOffers()
-      .then((result) => {
-        if (!cancelled) setOffers(result);
-      })
-      .catch(() => {});
+    if (!needsListings && offersLoaded.current) return;
+    const request = needsListings ? openCardMarket() : getMyTradeOffers().then((offers) => ({ offers, listings: null }));
+    request.then((result) => {
+      if (cancelled) return;
+      offersLoaded.current = true;
+      setOffers(result.offers);
+      if (result.listings) onListingsChange(result.listings);
+    }).catch(() => {
+      if (!cancelled && needsListings) setFailedAttempt(attempt);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt, needsListings, onListingsChange]);
 
   // Actions finish after an await, so they must filter the list as it is then, not as it was when they started.
   const listingsRef = useRef(listings);
@@ -349,6 +361,15 @@ export function TcgMarketplace({
 
   const detailPending = selectedListing ? pendingIds.has(selectedListing.id) : false;
   const unlistPending = unlistTarget ? pendingIds.has(unlistTarget.id) : false;
+
+  if (needsListings) {
+    return failedAttempt === attempt ? (
+      <div role="alert" className="p-6 text-center">
+        Couldn’t load the marketplace.{" "}
+        <button className="font-bold underline" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+      </div>
+    ) : <p role="status" className="p-6 text-center">Loading marketplace…</p>;
+  }
 
   return (
     <div className="space-y-4">

@@ -1,3 +1,4 @@
+import { listingCardData } from "@/lib/marketplace-card";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -84,7 +85,7 @@ export default async function MyListingsPage() {
                   {myDrafts.map((draft) => (
                     <ListingCard
                       key={draft.listingId}
-                      listing={draft}
+                      listing={listingCardData(draft, viewerId, isAdmin)}
                       authorName={authorName}
                       viewerId={viewerId}
                       isStaff={isStaff}
@@ -100,7 +101,7 @@ export default async function MyListingsPage() {
                 {mine.map((listing) => (
                   <ListingCard
                     key={listing.listingId}
-                    listing={listing}
+                    listing={listingCardData(listing, viewerId, isAdmin)}
                     authorName={authorName}
                     viewerId={viewerId}
                     isStaff={isStaff}

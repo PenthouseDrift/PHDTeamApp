@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ReportHeader } from "@/components/admin/ReportHeader";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getCheckInsByDate } from "@/actions/admin/checkins";
@@ -21,21 +21,8 @@ export default async function CheckInHistoryPage({
   const attendeeCount = (await excludeAdminCheckIns(checkIns)).length;
 
   return (
-    <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
-      <div>
-        <Link
-          data-page-back
-          href="/admin/activity"
-          className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-amber-500 transition-colors mb-1"
-        >
-          ← Reports
-        </Link>
-        <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Check-In History</h1>
-        <p className="text-sm text-zinc-500 mt-1">
-          View who attended on previous days
-        </p>
-      </div>
-
+    <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-5">
+      <ReportHeader href="/admin/history">Choose a date to see who was at the track.</ReportHeader>
       <CheckInHistory checkIns={checkIns} attendeeCount={attendeeCount} selectedDate={selectedDate} />
     </div>
   );

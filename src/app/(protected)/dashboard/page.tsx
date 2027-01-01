@@ -16,6 +16,7 @@ import { QRPopover } from "@/components/QRPopover";
 import { SelfCheckInCTA } from "@/components/SelfCheckInCTA";
 import { getSelfCheckInStatus } from "@/actions/admin/checkins";
 
+import { getWishlistTotals } from "@/actions/asbo-rc-wishlist";
 import { getAsboRcReport } from "@/actions/asbo-rc";
 import { AsboRcReportsSummary } from "@/components/asbo-rc/AsboRcReportsSummary";
 import { ShareButton } from "@/components/ShareButton";
@@ -123,13 +124,14 @@ export default async function DashboardPage() {
   }
 
   // Fetch all dashboard data in parallel
-  const [result, walletRes, upcomingEvents, isCheckedInToday, selfCheckInActive, asboRcReport] = await Promise.all([
+  const [result, walletRes, upcomingEvents, isCheckedInToday, selfCheckInActive, asboRcReport, requests] = await Promise.all([
     getMembership(session.user.id),
     getWallet(session.user.id),
     getUpcomingEvents(),
     isUserCheckedInToday(session.user.id),
     getSelfCheckInStatus(),
     isAsboRc ? getAsboRcReport() : Promise.resolve(null),
+    isAsboRc ? getWishlistTotals() : Promise.resolve(null),
   ]);
 
   const bulkRsvps = await getBulkEventRSVPs(upcomingEvents.map(e => e.eventId), session.user.id);
@@ -160,7 +162,7 @@ export default async function DashboardPage() {
       <div className="mx-auto max-w-4xl space-y-6">
         {/* ASBO-RC Reports — only for ASBO-RC partner accounts, pinned to the top */}
         {isAsboRc && asboRcReport && (
-          <AsboRcReportsSummary report={asboRcReport} detailHref="/asbo-rc" />
+          <AsboRcReportsSummary report={asboRcReport} requests={requests} detailHref="/asbo-rc" />
         )}
 
         {/* Unified Hero Section: Welcome + Membership Status + Daily Track Check-In */}

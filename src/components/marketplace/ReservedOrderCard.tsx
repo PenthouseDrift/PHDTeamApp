@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { cancelReservation, type ReservationView } from "@/actions/marketplace-reservations";
 
 /**
@@ -10,7 +9,6 @@ import { cancelReservation, type ReservationView } from "@/actions/marketplace-r
  * paid for, at which point the real order appears in the list below it.
  */
 export function ReservedOrderCard({ reservation: r }: { reservation: ReservationView }) {
-  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -19,8 +17,7 @@ export function ReservedOrderCard({ reservation: r }: { reservation: Reservation
     setError(null);
     startTransition(async () => {
       const res = await cancelReservation(r.id);
-      if (res.success) router.refresh();
-      else {
+      if (!res.success) {
         setError(res.error);
         setConfirming(false);
       }

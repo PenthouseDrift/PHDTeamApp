@@ -8,7 +8,8 @@ import { formatGbp } from "@/lib/reserved-display";
 import { money } from "@/components/admin/desk/desk-utils";
 import { getUnpaidSummary } from "@/actions/admin/unpaid";
 import { UnpaidPanel } from "@/components/admin/UnpaidPanel";
-import { ShellIcon } from "@/components/new-shell/shell-icons";
+import { TrackLines } from "@/components/new-shell/TrackLines";
+import { ShellIcon, type ShellIconName } from "@/components/new-shell/shell-icons";
 import { excludeAdminCheckIns } from "@/lib/checkin-stats";
 import { OrdersToCollect } from "@/components/admin/OrdersToCollect";
 import { OwnerPayoutsToday } from "@/components/admin/OwnerPayoutsToday";
@@ -90,11 +91,11 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
     });
   }
 
-  const links: Array<{ href: string; icon: string; title: string; desc: string }> = [
-    { href: "/admin/members", icon: "👥", title: "Members", desc: "Look someone up or manage a membership" },
-    { href: "/marketplace", icon: "🏷", title: "Mark item as sold", desc: "Open the marketplace" },
+  const links: Array<{ href: string; icon: ShellIconName; title: string; desc: string }> = [
+    { href: "/admin/members", icon: "members", title: "Members", desc: "Look someone up or manage a membership" },
+    { href: "/marketplace", icon: "market", title: "Mark item as sold", desc: "Open the marketplace" },
   ];
-  if (!isModerator) links.push({ href: "/admin/activity", icon: "📊", title: "Reports", desc: "Revenue, activity and history" });
+  if (!isModerator) links.push({ href: "/admin/activity", icon: "reports", title: "Reports", desc: "Revenue, activity and history" });
 
   // The row of figures. Each one opens the page where that work is done.
   const tiles: Array<{ label: string; value: string | number; sub?: string; tone: string; href: string }> = [
@@ -110,23 +111,23 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
       label: "Unpaid",
       value: unpaidPeople,
       sub: unpaidPeople > 0 ? `${money(unpaidTotal)} owed` : undefined,
-      tone: unpaidPeople > 0 ? "text-red-600 dark:text-red-400" : "text-zinc-400",
+      tone: unpaidPeople > 0 ? "text-red-600 dark:text-red-400" : "text-zinc-600 dark:text-zinc-400",
       href: "/admin/activity/log",
     },
   ];
   if (!isModerator) {
     tiles.push(
-      { label: "To collect", value: orders.length, sub: "orders", tone: orders.length > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400", href: "/admin/click-collect" },
-      { label: "Reserved", value: reservedUnits, sub: reservedUnits > 0 ? `${formatGbp(reservedValue)} held` : undefined, tone: reservedUnits > 0 ? "text-amber-600 dark:text-amber-400" : "text-zinc-400", href: "/admin/click-collect" },
+      { label: "To collect", value: orders.length, sub: "orders", tone: orders.length > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-600 dark:text-zinc-400", href: "/admin/click-collect" },
+      { label: "Reserved", value: reservedUnits, sub: reservedUnits > 0 ? `${formatGbp(reservedValue)} held` : undefined, tone: reservedUnits > 0 ? "text-amber-600 dark:text-amber-400" : "text-zinc-600 dark:text-zinc-400", href: "/admin/click-collect" },
       {
         label: "Owed to owners",
         value: formatGbp(owedToOwners),
-        tone: owedToOwners > 0 ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400",
+        tone: owedToOwners > 0 ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-600 dark:text-zinc-400",
         href: "/admin/facilitated-sales",
       }
     );
   }
-  const wideGrid = tiles.length > 3 ? "lg:grid-cols-6" : "lg:grid-cols-3";
+  const wideGrid = tiles.length > 3 ? "xl:grid-cols-6" : "lg:grid-cols-3";
   const bothLists = orders.length > 0 && reserved.length > 0;
 
   return (
@@ -153,7 +154,7 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
           // so the <dl> markup remains valid.
           <div
             key={t.label}
-            className={`relative rounded-xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${
+            className={`club-panel club-metric relative border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 ${
               t.href ? "transition-colors hover:border-emerald-400 dark:hover:border-emerald-500" : ""
             }`}
           >
@@ -173,27 +174,28 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
         <div className="space-y-5 lg:col-span-8">
           <Link
             href="/admin/check-in"
-            className="flex min-h-20 items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 p-5 text-white shadow-md transition-all hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] lg:min-h-24 lg:p-6"
+            className="group relative isolate flex min-h-28 items-center justify-between gap-4 overflow-hidden rounded-2xl bg-zinc-950 p-5 text-white shadow-sm transition-colors hover:bg-zinc-900 active:scale-[0.99] lg:p-6"
           >
+            <TrackLines />
             <span>
               <span className="block text-xl font-black lg:text-2xl">Check someone in</span>
-              <span className="block text-sm font-medium text-emerald-50/90">Search, tap, done</span>
+              <span className="mt-1 block text-sm font-medium text-zinc-300">Find a driver or add a walk-in</span>
             </span>
-            <span className="text-3xl" aria-hidden>
-              →
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-amber-400 text-black group-hover:bg-amber-300" aria-hidden>
+              <ShellIcon name="back" className="size-5 rotate-180" />
             </span>
           </Link>
 
           {/* On a phone the shortcuts are a row of buttons here; on a wide screen they are a list beside the page. */}
-          <nav aria-label="Shortcuts" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <nav aria-label="Shortcuts" className="flex gap-2 lg:hidden">
             {links.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 shadow-sm transition-colors hover:border-amber-400/60 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                className="club-panel flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 border border-zinc-200 bg-white px-1.5 py-2 text-center text-xs font-bold sm:flex-row sm:gap-2 sm:text-sm text-zinc-800 shadow-sm transition-colors hover:border-amber-400/60 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
               >
-                <span aria-hidden>{l.icon}</span>
-                {l.title}
+                <span aria-hidden><ShellIcon name={l.icon} className="size-5" /></span>
+                {l.icon === "market" ? "Mark sold" : l.title}
               </Link>
             ))}
           </nav>
@@ -339,11 +341,11 @@ export async function NewAdminHome({ isModerator }: { isModerator: boolean }) {
                   className="flex min-h-16 items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 shadow-sm transition-colors hover:border-amber-400/60 dark:border-zinc-800 dark:bg-zinc-900"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-xl dark:bg-zinc-800" aria-hidden>
-                    {l.icon}
+                    <ShellIcon name={l.icon} className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-zinc-900 dark:text-zinc-100">{l.title}</span>
-                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{l.desc}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{l.desc}</span>
                   </span>
                 </Link>
               ))}

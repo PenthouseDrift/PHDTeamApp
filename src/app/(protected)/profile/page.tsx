@@ -53,33 +53,33 @@ export default async function ProfilePage() {
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl space-y-6">
         {/* Header */}
-        <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">My Profile</h1>
+        <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">My profile</h1>
 
         {/* Profile Card */}
-        <section className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 shadow-sm">
+        <section className="rounded-2xl bg-zinc-950 p-5 shadow-sm dark:ring-1 dark:ring-zinc-800 sm:p-6">
           <div className="flex items-center gap-4">
             {avatarUrl ? (
               <Image unoptimized
                 src={avatarUrl}
                 width={64} height={64}
                 alt=""
-                className="h-16 w-16 rounded-full object-cover ring-2 ring-zinc-200"
+                className="size-16 shrink-0 rounded-full object-cover ring-2 ring-amber-400"
               />
             ) : (
-              <div className="h-16 w-16 rounded-full bg-amber-500 flex items-center justify-center text-xl font-bold text-white">
+              <div className="size-16 shrink-0 rounded-full bg-amber-400 flex items-center justify-center text-xl font-bold text-black">
                 {getInitials(displayName)}
               </div>
             )}
-            <div>
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <h2 className="text-lg font-semibold text-white">
                 {displayName}
               </h2>
               {nickname && (
-                <p className="text-xs text-amber-600 dark:text-amber-500 font-medium">
+                <p className="text-xs text-amber-400 font-medium">
                   Full Name: {user.name}
                 </p>
               )}
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">{user.email}</p>
+              <p className="text-sm text-zinc-300">{user.email}</p>
               {user.role === "admin" ? (
                 <span className="mt-1 inline-block rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-2.5 py-0.5 text-xs font-bold uppercase">
                   Admin

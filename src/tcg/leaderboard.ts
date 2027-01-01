@@ -178,20 +178,44 @@ async function refreshProgress(userId: string): Promise<void> {
   ]);
 }
 
-/** Add a member's cards up from scratch: reads their own cards and nobody else's. */
-export async function recomputeMember(userId: string): Promise<CardAggregate> {
-  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, -1)) as string[]) ?? [];
-  const cards: AggregatableCard[] = [];
-  for (let i = 0; i < ids.length; i += 200) {
-    const rows = await redis.mget(...ids.slice(i, i + 200).map((id) => memberCardKey(String(id))));
-    for (const row of rows) {
-      const card = parseStoredCard(row);
-      if (card) cards.push(card);
+/** Share bounded MGETs across small collections, preserving each member's newest-first order for tied cards. */
+async function readAggregates(ids: string[]): Promise<CardAggregate[]> {
+  const indexes = await Promise.all(ids.map(async (id) =>
+    ((await redis.zrange(memberCardsIndexKey(id), 0, -1)) as string[]) ?? []
+  ));
+  const cards = ids.map((): AggregatableCard[] => []);
+  let keys: string[] = [];
+  let owners: number[] = [];
+  async function flush() {
+    if (!keys.length) return;
+    const rows = await redis.mget(...keys);
+    if (rows.length !== keys.length) throw new Error("Incomplete leaderboard card batch");
+    for (let i = 0; i < rows.length; i++) {
+      const card = parseStoredCard(rows[i]);
+      if (card && card.userId === ids[owners[i]]) cards[owners[i]].push(card);
+    }
+    keys = [];
+    owners = [];
+  }
+  for (const [owner, index] of indexes.entries()) {
+    for (const id of index) {
+      keys.push(memberCardKey(String(id)));
+      owners.push(owner);
+      if (keys.length === 200) await flush();
     }
   }
-  const aggregate = aggregateCards(cards);
+  await flush();
+  return cards.map(aggregateCards);
+}
+
+async function saveMember(userId: string, aggregate: CardAggregate) {
   await writeAggregate(userId, aggregate);
   await refreshProgress(userId);
+}
+
+export async function recomputeMember(userId: string): Promise<CardAggregate> {
+  const [aggregate] = await readAggregates([userId]);
+  await saveMember(userId, aggregate);
   return aggregate;
 }
 
@@ -210,7 +234,7 @@ export async function syncSnapshotFromCards(userId: string, cards: AggregatableC
 }
 
 /** Add up members whose cards changed, a few at a time, within a time limit. Returns how many were done. */
-export async function processDirty(max: number, budgetMs: number): Promise<number> {
+export async function processDirty(max: number, budgetMs: number, completed?: Set<string>): Promise<number> {
   const started = Date.now();
   let done = 0;
   while (done < max && Date.now() - started < budgetMs) {
@@ -218,17 +242,29 @@ export async function processDirty(max: number, budgetMs: number): Promise<numbe
     const popped = (await redis.spop(LB_DIRTY_KEY, take)) as unknown;
     const ids = Array.isArray(popped) ? popped.map(String) : popped ? [String(popped)] : [];
     if (ids.length === 0) break;
-    await Promise.all(
-      ids.map(async (id) => {
-        try {
-          await recomputeMember(id);
-        } catch (error) {
-          console.error("[leaderboard] could not add up a member, will retry:", error);
-          await redis.sadd(LB_DIRTY_KEY, id).catch(() => 0);
-        }
-      })
-    );
-    done += ids.length;
+    let aggregates: CardAggregate[];
+    try {
+      aggregates = await readAggregates(ids);
+    } catch (error) {
+      await redis.sadd(LB_DIRTY_KEY, ...(ids as [string, ...string[]]));
+      console.error("[leaderboard] could not read batch, will retry:", error);
+      break;
+    }
+    const results = await Promise.allSettled(ids.map((id, i) => saveMember(id, aggregates[i])));
+    const failed: string[] = [];
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") {
+        completed?.add(ids[i]);
+        done++;
+      } else {
+        failed.push(ids[i]);
+        console.error("[leaderboard] could not update member, will retry:", result.reason);
+      }
+    });
+    if (failed.length) {
+      await redis.sadd(LB_DIRTY_KEY, ...(failed as [string, ...string[]]));
+      break;
+    }
   }
   return done;
 }
@@ -238,14 +274,18 @@ export async function processDirty(max: number, budgetMs: number): Promise<numbe
  * time allows. Run daily by a cron job, and once the first time the board is read. Returns how many are still waiting.
  */
 export async function reconcileAll(options: { budgetMs: number; enqueue?: boolean }): Promise<number> {
+  const started = Date.now();
   if (options.enqueue || !(await redis.get(ENQUEUED_KEY))) {
-    const all = await getMemberIds();
+    // Prioritise pending changes before the daily safety sweep. A concurrent change stays queued.
+    const completed = new Set<string>();
+    if (options.enqueue) await processDirty(60, Math.min(8_000, options.budgetMs), completed);
+    const all = (await getMemberIds()).filter((id) => !completed.has(id));
     for (let i = 0; i < all.length; i += 500) {
       await redis.sadd(LB_DIRTY_KEY, ...(all.slice(i, i + 500) as [string, ...string[]]));
     }
     await redis.set(ENQUEUED_KEY, "1");
   }
-  await processDirty(Number.MAX_SAFE_INTEGER, options.budgetMs);
+  await processDirty(Number.MAX_SAFE_INTEGER, options.budgetMs - (Date.now() - started));
   return Number(await redis.scard(LB_DIRTY_KEY)) || 0;
 }
 

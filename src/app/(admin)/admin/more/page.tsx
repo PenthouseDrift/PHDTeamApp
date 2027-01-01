@@ -14,11 +14,11 @@ export default async function AdminMorePage() {
   if (role !== "admin" && role !== "moderator") redirect("/dashboard");
   const classic = (await getDashboardVersion(id)) === "classic";
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+    <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">
         {role === "admin" ? "Admin" : "Moderator"} tools
       </h1>
-      <Directory sections={staffDirectory(role, classic, isOwnerEmail(session.user.email))} />
+      <Directory tools sections={staffDirectory(role, classic, isOwnerEmail(session.user.email))} />
     </div>
   );
 }

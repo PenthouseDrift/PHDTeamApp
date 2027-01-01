@@ -1,6 +1,7 @@
+import { ReportHeader } from "@/components/admin/ReportHeader";
+import { ShellIcon } from "@/components/new-shell/shell-icons";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { getDailyRevenue } from "@/actions/admin/activity";
 import { formatGBP } from "@/lib/activity-pricing";
 import { getClubChartData, getClubLedger } from "@/actions/admin/club-accounts";
@@ -20,36 +21,14 @@ export default async function AdminRevenuePage() {
   const [today, ledger, clubChart] = await Promise.all([getDailyRevenue(), getClubLedger(), getClubChartData()]);
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8 space-y-8">
-      <div className="mx-auto max-w-4xl space-y-8">
-        {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-6">
-          <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-3xl font-black shadow-sm shrink-0">
-              💰
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
-                Today&apos;s Revenue
-              </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {today?.label ?? "Today"} · online and in-person (cash) takings
-              </p>
-            </div>
-          </div>
-          <Link
-            data-page-back
-            href="/admin/activity"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 transition-colors bg-zinc-100 dark:bg-zinc-800 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 self-start"
-          >
-            ← Reports
-          </Link>
-        </div>
+    <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8 space-y-5">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <ReportHeader href="/admin/activity/revenue">{today?.label ?? "Today"} · Online sales and cash taken at the track.</ReportHeader>
 
         {/* Today's summary cards */}
         {today && today.breakdown.total === 0 && today.attendance.onTrack === 0 && today.attendance.rentals === 0 ? (
-          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-6 py-16 text-center">
-            <p className="text-4xl mb-3">📊</p>
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-6 text-center">
+            <p className="text-4xl mb-3"><ShellIcon name="reports" className="mx-auto size-6" /></p>
             <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
               Nothing recorded yet today
             </p>
@@ -96,38 +75,6 @@ export default async function AdminRevenuePage() {
             </span>
           </div>
         )}
-
-        {/* Links through to the deeper reports */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Link
-            href="/admin/activity/revenue/monthly"
-            className="flex items-center justify-between gap-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors group"
-          >
-            <div>
-              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Monthly revenue</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Full breakdown by month with per-day takings
-              </p>
-            </div>
-            <span className="text-zinc-400 group-hover:text-emerald-500 group-hover:translate-x-0.5 transition-all text-lg" aria-hidden>
-              →
-            </span>
-          </Link>
-          <Link
-            href="/admin/activity/revenue/concessions"
-            className="flex items-center justify-between gap-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors group"
-          >
-            <div>
-              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Drinks &amp; snacks</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Cost vs sell price and profit margin per item
-              </p>
-            </div>
-            <span className="text-zinc-400 group-hover:text-emerald-500 group-hover:translate-x-0.5 transition-all text-lg" aria-hidden>
-              →
-            </span>
-          </Link>
-        </div>
 
         {/* Where the club's money is: SumUp bank, cash and the kitty */}
         <ClubAccountsClient ledger={ledger} chart={clubChart} today={todayInLondon()} />

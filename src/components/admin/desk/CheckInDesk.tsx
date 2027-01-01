@@ -115,8 +115,8 @@ export function CheckInDesk({ roster, checkedIn, initialMemberId }: CheckInDeskP
 
   return (
     <>
-      <section aria-label="Find a customer" className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <label htmlFor="desk-search" className="mb-2 block text-sm font-bold text-zinc-900 dark:text-zinc-100">
+      <section aria-label="Find a customer" className="club-panel rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <label htmlFor="desk-search" className="mb-3 block text-lg font-black tracking-tight text-zinc-900 dark:text-zinc-100">
           Who&apos;s checking in?
         </label>
         <div className="relative">
@@ -136,7 +136,7 @@ export function CheckInDesk({ roster, checkedIn, initialMemberId }: CheckInDeskP
               if (e.key === "Enter" && results[0]) setSelected(results[0]);
             }}
             placeholder="Name, nickname or email"
-            className="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-4 text-base text-zinc-900 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+            className="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-4 text-base text-zinc-900 placeholder-zinc-400 focus-visible:outline-hidden! focus:ring-2 focus:ring-amber-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
           />
         </div>
 
@@ -176,20 +176,20 @@ export function CheckInDesk({ roster, checkedIn, initialMemberId }: CheckInDeskP
             })}
             {results.length === 0 && (
               <li className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                No one called “{query.trim()}” has an account.
+                No matching account for “{query.trim()}”.
               </li>
             )}
           </ul>
         ) : (
           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-            Start typing to find them. Press Enter to open the top match.
+            Type to search. Press Enter to open the first match.
           </p>
         )}
 
         <button
           type="button"
           onClick={() => setWalkIn(query.trim())}
-          className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:border-amber-400 hover:bg-amber-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-amber-950/20"
+          className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 text-sm font-bold text-zinc-950 transition-colors hover:bg-amber-300"
         >
           <span aria-hidden>＋</span>
           {q && results.length === 0 ? `Check in “${query.trim()}” as a walk-in` : "Walk-in with no account"}

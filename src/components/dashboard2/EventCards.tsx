@@ -1,3 +1,4 @@
+import { TrackLines } from "@/components/new-shell/TrackLines";
 import Link from "next/link";
 import Image from "next/image";
 import type { TrackEvent, EventRSVPData } from "@/actions/events";
@@ -120,8 +121,10 @@ export function SessionBanner({
           className="-z-20 object-cover"
         />
       )}
-      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black via-black/80 to-black/40" />
-      <div className="flex min-h-44 flex-col justify-between gap-5 p-5 sm:p-6">
+      {event?.imageUrl ? (
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black via-black/80 to-black/40" />
+      ) : <TrackLines />}
+      <div className="flex min-h-48 flex-col xl:min-h-54 justify-between gap-5 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-400">
             <span aria-hidden className="h-4 w-1.5 -skew-x-[24deg] bg-amber-400" />
@@ -129,7 +132,7 @@ export function SessionBanner({
           </span>
           <Link
             href="/dashboard2/events"
-            className="rounded-full bg-black/60 px-3 py-2 text-xs font-bold hover:underline"
+            className="rounded-full border border-white/20 bg-black/65 px-3 py-2 text-xs font-bold hover:underline"
           >
             All events →
           </Link>

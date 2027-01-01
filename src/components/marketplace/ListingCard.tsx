@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import type { MarketplaceListing } from "@/types";
+import type { listingCardData } from "@/lib/marketplace-card";
 import { deleteListing, setListingStatus, setListingSoldCount, sellAsboRcUnits, publishListing, adjustVariantSold, addListingStock, addVariantStock } from "@/actions/marketplace";
 import { isListingReserved } from "@/lib/marketplace-reserved";
 import { listingSellerName } from "@/lib/marketplace-seller";
@@ -19,7 +18,7 @@ const APP_BASE_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://app.penthoused
 
 
 interface ListingCardProps {
-  listing: MarketplaceListing;
+  listing: ReturnType<typeof listingCardData>;
   authorName: string;
   /** Current viewer's user id (empty string if logged out). */
   viewerId: string;
@@ -51,7 +50,6 @@ export function ListingCard({
   reservations = [],
   myReservations = [],
 }: ListingCardProps) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [status, setStatus] = useState(listing.status);
   const [soldCount, setSoldCount] = useState(listing.soldCount);
@@ -72,7 +70,7 @@ export function ListingCard({
   }, [notice]);
 
   // Server-driven changes (reserving, cancelling, a purchase) arrive as a new
-  // listing prop after router.refresh(). Re-sync local copies when updatedAt moves.
+  // listing prop after path revalidation. Re-sync local copies when updatedAt moves.
   const [syncedAt, setSyncedAt] = useState(listing.updatedAt);
   if (syncedAt !== listing.updatedAt) {
     setSyncedAt(listing.updatedAt);
@@ -90,8 +88,7 @@ export function ListingCard({
       if (result.success) {
         setQuantityState(result.data.quantity);
         setStatus(result.data.status);
-        flash("ok", `Stock updated. Added ${n}, now ${result.data.quantity} in stock.`);
-        router.refresh();
+        flash("ok", `Stock updated. Added ${n}, now ${result.data.available} in stock.`);
       } else {
         flash("error", result.error);
       }
@@ -109,7 +106,6 @@ export function ListingCard({
         setStatus(result.data.status);
         const name = variants.find((v) => v.id === variantId)?.name ?? "variation";
         flash("ok", `Stock updated. Added ${n} to ${name}.`);
-        router.refresh();
       } else {
         flash("error", result.error);
       }
@@ -182,7 +178,6 @@ export function ListingCard({
               : `Sale undone. ${v.name} now has ${left} left.`
           );
         }
-        router.refresh();
       } else {
         flash("error", result.error);
       }
@@ -190,7 +185,7 @@ export function ListingCard({
   };
 
   const canManage = viewerId === listing.userId || isStaff;
-  const cover = listing.images[0];
+  const cover = listing.cover;
   const isAsbo = listing.soldByAsboRc;
   const listingShareUrl = `${APP_BASE_URL}/marketplace/${listing.listingId}`;
   // Buyable (non-variant) stock for the quick "Add to basket" on the card.
@@ -229,7 +224,6 @@ export function ListingCard({
           setStatus(result.data.status);
           setSoldCount(next === "sold" ? quantity : 0);
           flash("ok", next === "sold" ? "Marked as sold." : "Marked as available again.");
-          router.refresh();
         } else {
           // Previously a failure here was silent, so the button looked dead.
           flash("error", result.error);
@@ -253,7 +247,6 @@ export function ListingCard({
           "ok",
           `${delta > 0 ? "Sale recorded" : "Sale undone"}. ${result.data.soldCount} of ${quantity} sold, ${Math.max(0, quantity - result.data.soldCount)} left.`
         );
-        router.refresh();
       } else {
         flash("error", result.error);
       }
@@ -271,7 +264,6 @@ export function ListingCard({
           "ok",
           `Sale recorded and logged to the ASBO-RC ledger. ${result.data.available} left.`
         );
-        router.refresh();
       } else {
         flash("error", result.error);
       }
@@ -282,9 +274,7 @@ export function ListingCard({
     if (!confirm("Publish this listing? It will become visible to members and on the website.")) return;
     startTransition(async () => {
       const result = await publishListing(listing.listingId);
-      if (result.success) {
-        router.refresh();
-      } else {
+      if (!result.success) {
         alert(result.error);
       }
     });
@@ -294,17 +284,15 @@ export function ListingCard({
     if (!confirm("Delete this listing? This cannot be undone.")) return;
     startTransition(async () => {
       const result = await deleteListing(listing.listingId);
-      if (result.success) {
-        router.refresh();
-      } else {
+      if (!result.success) {
         alert(result.error);
       }
     });
   };
 
   return (
-    <div className="group flex flex-col self-start overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <Link href={`/marketplace/${listing.listingId}`} className="relative block aspect-square overflow-hidden bg-zinc-100 active:opacity-90 dark:bg-zinc-800">
+    <div className="club-panel club-product group flex flex-col self-start overflow-hidden transition-colors border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <Link href={`/marketplace/${listing.listingId}`} prefetch={false} className="relative block aspect-square overflow-hidden bg-zinc-100 active:opacity-90 dark:bg-zinc-800">
         {cover ? (
           <Image
             src={cover}
@@ -329,9 +317,9 @@ export function ListingCard({
             🔖 Reserved
           </span>
         )}
-        {listing.images.length > 1 && (
+        {listing.photoCount > 1 && (
           <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white">
-            {listing.images.length} photos
+            {listing.photoCount} photos
           </span>
         )}
         {/* Left badges stack vertically so long labels (e.g. "Facilitated by PHD")
@@ -354,7 +342,7 @@ export function ListingCard({
           )}
           {(listing.soldByPhd || listing.soldByAsboRc) && status !== "sold" && (
             <span className="inline-flex items-center gap-1 rounded-md bg-teal-500 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white shadow">
-              Sold by PHD
+              {listing.soldByAsboRc ? "Facilitated by PHD" : "Sold by PHD"}
             </span>
           )}
           {listing.facilitatedByPhd && !listing.soldByPhd && !listing.soldByAsboRc && status !== "sold" && (
@@ -368,7 +356,7 @@ export function ListingCard({
       <div className="flex flex-1 flex-col gap-1 p-3">
         <div className="flex items-start justify-between gap-2">
           <Link
-            href={`/marketplace/${listing.listingId}`}
+            prefetch={false} href={`/marketplace/${listing.listingId}`}
             className="line-clamp-2 text-sm font-semibold leading-snug text-zinc-900 hover:text-amber-600 dark:text-zinc-100 dark:hover:text-amber-400"
           >
             {listing.title}
@@ -425,7 +413,7 @@ export function ListingCard({
           />
         ) : hasVariations && status !== "sold" && listing.atTrack ? (
           <Link
-            href={`/marketplace/${listing.listingId}`}
+            prefetch={false} href={`/marketplace/${listing.listingId}`}
             className="mt-2 inline-flex w-full items-center justify-center rounded-lg border border-zinc-300 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
             Choose options
@@ -483,13 +471,13 @@ export function ListingCard({
                     </button>
                   )}
                   <Link
-                    href={`/marketplace/${listing.listingId}/edit`}
+                    prefetch={false} href={`/marketplace/${listing.listingId}/edit`}
                     className="flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                   >
                     Edit
                   </Link>
                   <Link
-                    href={`/marketplace/${listing.listingId}`}
+                    prefetch={false} href={`/marketplace/${listing.listingId}`}
                     className="flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                   >
                     View

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 interface CustomParamInput {
   name: string;
@@ -103,6 +103,14 @@ const sections: { title: string; fields: FieldDef[] }[] = [
   },
 ];
 
+// Calculate with the gear change so the displayed and submitted values stay in sync.
+function withGearRatio(values: Record<string, string | number>, ratio: number | null) {
+  const spur = Number(values.spurGear);
+  const pinion = Number(values.pinionGear);
+  if (!ratio || !(spur > 0 && pinion > 0)) return values;
+  return { ...values, finalDriveRatio: Number(((spur / pinion) * ratio).toFixed(3)) };
+}
+
 export default function CalibrationForm({ onSubmit, initialData }: CalibrationFormProps) {
   const internalRatio = initialData?.internalRatio ?? null;
 
@@ -119,20 +127,8 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
         }
       }
     }
-    return initial;
+    return withGearRatio(initial, internalRatio);
   });
-
-  // Recompute FDR whenever spur, pinion, or internalRatio changes
-  useEffect(() => {
-    if (!internalRatio) return;
-    const spur = Number(values["spurGear"]);
-    const pinion = Number(values["pinionGear"]);
-    if (spur > 0 && pinion > 0) {
-      const fdr = parseFloat(((spur / pinion) * internalRatio).toFixed(3));
-      setValues((prev) => ({ ...prev, finalDriveRatio: fdr }));
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values["spurGear"], values["pinionGear"], internalRatio]);
 
   const [customParams, setCustomParams] = useState<CustomParamInput[]>(
     (initialData?.customParams as CustomParamInput[]) ?? []
@@ -141,7 +137,11 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
   const [error, setError] = useState<string | null>(null);
 
   function updateValue(key: string, val: string | number) {
-    setValues((prev) => ({ ...prev, [key]: val }));
+    setValues(prev => {
+      if (prev[key] === val) return prev;
+      const next = { ...prev, [key]: val };
+      return key === "spurGear" || key === "pinionGear" ? withGearRatio(next, internalRatio) : next;
+    });
   }
 
   function addCustomParam() {
@@ -184,10 +184,10 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-8">
+    <form onSubmit={handleSubmit} className="space-y-5">
       {/* Name */}
       <div>
-        <label htmlFor="cal-name" className="block text-sm font-medium text-zinc-600">
+        <label htmlFor="cal-name" className="block text-sm font-medium text-zinc-600 dark:text-zinc-300">
           Setup Name
         </label>
         <input
@@ -197,15 +197,15 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Track Day Grip Setup"
           maxLength={50}
-          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-zinc-100 px-4 py-2.5 text-zinc-900 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
         />
       </div>
 
       {/* Parameter Sections */}
       {sections.map((section) => (
-        <fieldset key={section.title} className="space-y-4">
-          <div className="flex items-center gap-3">
-            <legend className="text-sm font-semibold text-amber-400 uppercase tracking-wide">
+        <fieldset key={section.title} className="min-w-0 space-y-4 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <legend className="text-base font-bold tracking-tight text-zinc-900 dark:text-white">
               {section.title}
             </legend>
             {section.title === "Drivetrain & Electronics" && internalRatio && (
@@ -217,23 +217,25 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {section.fields.map((field) => (
               <div key={field.key}>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-300 mb-1">
                   {field.label}
-                  {field.unit && <span className="text-zinc-600 ml-1">({field.unit})</span>}
+                  {field.unit && <span className="text-zinc-600 dark:text-zinc-400 ml-1">({field.unit})</span>}
                 </label>
                 {field.type === "range" ? (
                   <div className="flex items-center gap-2">
                     <input
                       type="range"
+                      aria-label={field.label}
                       min={field.min}
                       max={field.max}
                       step={1}
                       value={Number(values[field.key]) || 0}
                       onChange={(e) => updateValue(field.key, Number(e.target.value))}
-                      className="flex-1 accent-amber-500"
+                      className="min-w-0 flex-1 accent-amber-500"
                     />
                     <input
                       type="text"
+                      aria-label={field.label}
                       inputMode="numeric"
                       value={values[field.key]}
                       onChange={(e) => {
@@ -245,31 +247,34 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
                           if (!isNaN(num)) updateValue(field.key, num);
                         }
                       }}
-                      className="w-14 text-center rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm font-medium text-zinc-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-14 text-center rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm font-medium text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
                     />
                   </div>
                 ) : field.type === "text" ? (
                   <input
                     type="text"
+                    aria-label={field.label}
                     value={values[field.key] as string}
                     onChange={(e) => updateValue(field.key, e.target.value)}
                     placeholder={field.placeholder}
                     maxLength={field.maxLength ?? 50}
-                    className="w-full rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
                   />
                 ) : (
                   <div className="flex items-center gap-2">
                     <input
                       type="range"
+                      aria-label={field.label}
                       min={field.min}
                       max={field.max}
                       step={field.step}
                       value={Number(values[field.key]) || 0}
                       onChange={(e) => updateValue(field.key, Number(e.target.value))}
-                      className="flex-1 accent-amber-500"
+                      className="min-w-0 flex-1 accent-amber-500"
                     />
                     <input
                       type="text"
+                      aria-label={field.label}
                       inputMode="decimal"
                       value={values[field.key]}
                       onChange={(e) => {
@@ -281,7 +286,7 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
                           if (!isNaN(num)) updateValue(field.key, num);
                         }
                       }}
-                      className="w-16 text-center rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm font-medium text-zinc-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-16 text-center rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm font-medium text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
                     />
                   </div>
                 )}
@@ -292,9 +297,9 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
       ))}
 
       {/* Custom Parameters */}
-      <fieldset className="space-y-3">
+      <fieldset className="min-w-0 space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
         <div className="flex items-center justify-between">
-          <legend className="text-sm font-semibold text-amber-400 uppercase tracking-wide">
+          <legend className="text-base font-bold tracking-tight text-zinc-900 dark:text-white">
             Custom Parameters
           </legend>
           <button
@@ -313,22 +318,25 @@ export default function CalibrationForm({ onSubmit, initialData }: CalibrationFo
           <div key={index} className="flex items-center gap-2">
             <input
               type="text"
+              aria-label={`Parameter ${index + 1} name`}
               value={param.name}
               onChange={(e) => updateCustomParam(index, "name", e.target.value)}
               placeholder="Name"
               maxLength={30}
-              className="flex-1 rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
             />
             <input
               type="text"
+              aria-label={`Parameter ${index + 1} value`}
               value={param.value}
               onChange={(e) => updateCustomParam(index, "value", e.target.value)}
               placeholder="Value"
               maxLength={30}
-              className="flex-1 rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
             />
             <button
               type="button"
+              aria-label={`Remove parameter ${index + 1}`}
               onClick={() => removeCustomParam(index)}
               className="p-2 text-zinc-500 hover:text-red-400"
             >

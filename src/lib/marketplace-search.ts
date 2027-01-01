@@ -1,10 +1,13 @@
+import { categoryTerms } from "./marketplace-categories";
 import type { MarketplaceListing } from "@/types";
 
 export function searchEntry(listing: MarketplaceListing) {
   const { listingId, title, category, status, price, hasVariations } = listing;
+  const categories = categoryTerms(category, title);
   return {
+    categories,
     item: { listingId, title, category, status, price, hasVariations, image: listing.images[0] },
-    text: [title, category, listing.description, listing.location, ...listing.variants.map((v) => v.name)]
+    text: [title, ...categories, listing.description, listing.location, ...listing.variants.map((v) => v.name)]
       .join(" ").toLowerCase(),
   };
 }

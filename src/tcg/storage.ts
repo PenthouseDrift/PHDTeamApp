@@ -166,6 +166,13 @@ export async function removeMarketListingRecord(listingId: string, cardId?: stri
   await tx.exec();
 }
 
+/** The navigation badge needs no card data. Keep the same cap as the market tab. */
+export async function marketOverview(open: boolean) {
+  if (!open) return { count: Math.min(200, await redis.zcard(TCG_MARKET_ACTIVE_KEY)), rows: null };
+  const rows = await listActiveMarketListings();
+  return { count: rows.length, rows };
+}
+
 /** List all active marketplace listings, newest first. */
 export async function listActiveMarketListings(limit = 200): Promise<TcgMarketListing[]> {
   const ids = (await redis.zrange(TCG_MARKET_ACTIVE_KEY, 0, limit - 1, { rev: true })) as string[];
@@ -523,13 +530,18 @@ export function withoutOdds(pack: TcgCustomPackWithCards): TcgCustomPackWithCard
   };
 }
 
+/** Home and the store fetch contents separately. Only the cover is needed to draw the pack. */
+export function packPreview(pack: TcgCustomPackWithCards): TcgCustomPackWithCards {
+  return withoutOdds({ ...pack, cards: [], setList: pack.setList.slice(0, 1) });
+}
+
 /** List custom packs (either all for admin, or only `live` packs with at least 1 card for members). */
 export async function listCustomPacks(options?: { onlyLive?: boolean }): Promise<TcgCustomPackWithCards[]> {
   const ids = (await redis.zrange(TCG_CUSTOM_PACKS_INDEX_KEY, 0, 99, { rev: true })) as string[];
   if (!ids || ids.length === 0) return [];
   const rows = await redis.mget(...ids.map((id) => tcgCustomPackKey(String(id))));
   const packs = rows.map(parseCustomPack).filter((p): p is TcgCustomPack => p !== null);
-  const hydrated = await hydrateCustomPacks(packs);
+  const hydrated = await hydrateCustomPacks(options?.onlyLive ? packs.filter((p) => p.status === "live") : packs);
   if (options?.onlyLive) {
     return hydrated.filter((p) => p.status === "live" && (p.setList.length > 0 || p.needsGeneration));
   }

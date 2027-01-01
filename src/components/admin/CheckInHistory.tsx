@@ -46,15 +46,15 @@ export function CheckInHistory({ checkIns, attendeeCount = checkIns.length, sele
   return (
     <div className="space-y-6">
       {/* Date Navigation Bar with Back / Forth Buttons */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-sm">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-sm">
+        <div className="flex w-full items-center gap-2 lg:w-auto">
           {/* Previous Day Button */}
           <button
             type="button"
             onClick={() => navigateDate(-1)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-3.5 py-2 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+            className="inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-2 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
           >
-            ← Previous Day
+            ← Previous
           </button>
 
           {/* Today Jump Button */}
@@ -62,7 +62,7 @@ export function CheckInHistory({ checkIns, attendeeCount = checkIns.length, sele
             <button
               type="button"
               onClick={() => router.push(`/admin/history?date=${todayStr}`)}
-              className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 transition-colors"
+              className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-xs font-extrabold text-amber-800 dark:text-amber-400 hover:bg-amber-500/25 transition-colors"
             >
               Today
             </button>
@@ -73,16 +73,16 @@ export function CheckInHistory({ checkIns, attendeeCount = checkIns.length, sele
             type="button"
             disabled={isToday}
             onClick={() => navigateDate(1)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-3.5 py-2 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-2 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
-            Next Day →
+            Next →
           </button>
         </div>
 
         {/* Date Input Selector */}
         <div className="flex items-center gap-2">
           <label htmlFor="date-picker" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-            Pick Date:
+            Date
           </label>
           <input
             id="date-picker"
@@ -90,14 +90,14 @@ export function CheckInHistory({ checkIns, attendeeCount = checkIns.length, sele
             value={selectedDate}
             onChange={handleDateChange}
             max={todayStr}
-            className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
+            className="min-h-11 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
           />
         </div>
       </div>
 
       {/* Check-In Results List */}
       <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 space-y-4 shadow-sm">
-        <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
           <div>
             <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
               {formattedDateTitle}
@@ -108,7 +108,7 @@ export function CheckInHistory({ checkIns, attendeeCount = checkIns.length, sele
               </span>
             )}
           </div>
-          <span className="inline-flex items-center rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-xs font-extrabold text-amber-600 dark:text-amber-400">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-xs font-extrabold text-amber-800 dark:text-amber-400">
             {attendeeCount} {attendeeCount === 1 ? "Check-In" : "Check-Ins"}
           </span>
         </div>
@@ -126,7 +126,7 @@ export function CheckInHistory({ checkIns, attendeeCount = checkIns.length, sele
                 className="flex items-center justify-between rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 px-4 py-3"
               >
                 <div className="flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs">
+                  <div className="h-8 w-8 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-400 flex items-center justify-center font-bold text-xs">
                     {entry.memberName ? entry.memberName[0].toUpperCase() : "M"}
                   </div>
                   <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{entry.memberName}</span>

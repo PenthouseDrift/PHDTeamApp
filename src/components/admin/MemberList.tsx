@@ -321,10 +321,10 @@ export function MemberList({ members, checkedInMembers, userRole, useDesk = fals
         <input
           type="search"
           aria-label="Search members"
-          placeholder="Search members by name, nickname, or email..."
+          placeholder="Name, nickname or email"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="h-11 w-full rounded-lg border border-zinc-300 bg-white pl-10 pr-4 text-sm text-zinc-900 placeholder-zinc-400 transition-colors focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-10 pr-4 text-sm text-zinc-900 placeholder-zinc-400 transition-colors focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         />
       </div>
 

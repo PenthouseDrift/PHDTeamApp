@@ -1,3 +1,5 @@
+import type { MarketplaceListing } from "@/types";
+
 /**
  * Shared ASBO-RC consignment types and pure helpers. Kept out of the
  * "use server" actions module because that module may only export async
@@ -215,3 +217,104 @@ export interface AsboRcReport {
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export function consignmentOf(item: { price: number; consignmentPrice?: number }): number {
+  return item.consignmentPrice != null && item.consignmentPrice > 0
+    ? item.consignmentPrice
+    : item.price || 0;
+}
+
+/** In-stock line (remaining units) for a listing, aggregated. Figures are
+ *  CONSIGNMENT-based (ASBO-facing); totalSell/totalUplift carry the admin-only
+ *  sell-price view. */
+export function stockLine(l: MarketplaceListing): AsboRcReportItem | null {
+  if (!l.soldByAsboRc) return null;
+  const cutPct = l.penthouseCutPct ?? DEFAULT_PENTHOUSE_CUT_PCT;
+
+  // Variant listings: sum per-variant remaining units, consignment value and
+  // sell value (each variant at its own prices).
+  if (l.hasVariations && l.variants.length > 0) {
+    let stockUnits = 0;
+    let totalConsign = 0;
+    let totalSell = 0;
+    for (const v of l.variants) {
+      const remaining = Math.max(0, v.quantity - v.soldCount);
+      stockUnits += remaining;
+      totalConsign += consignmentOf(v) * remaining;
+      totalSell += v.price * remaining;
+    }
+    if (stockUnits <= 0) return null;
+    totalConsign = round2(totalConsign);
+    totalSell = round2(totalSell);
+    const owedToAsboRc = round2(totalConsign * (1 - cutPct / 100));
+    const totalUplift = round2(Math.max(0, totalSell - totalConsign));
+    const penthouseCut = round2(totalConsign * (cutPct / 100) + totalUplift);
+    return {
+      listingId: l.listingId,
+      title: l.title,
+      image: l.images[0] ?? null,
+      quantity: stockUnits,
+      // Weighted unit base, never the cheapest customer-facing variant price.
+      rrp: round2(totalConsign / stockUnits),
+      cutPct,
+      totalRrp: totalConsign,
+      penthouseCut,
+      owedToAsboRc,
+      totalSell,
+      totalUplift,
+      status: "available",
+      paid: false,
+      createdAt: l.createdAt,
+      totalQuantity: l.variants.reduce((s, v) => s + v.quantity, 0),
+      soldCount: l.variants.reduce((s, v) => s + v.soldCount, 0),
+      rowKey: l.listingId,
+    };
+  }
+
+  // Quantity may legitimately be 0 for ASBO consignment items that have sold
+  // out — do NOT floor it to 1 (that counted sold-out items as 1 in stock and
+  // inflated the owed/stock totals). Use the raw quantity, clamped at >= 0.
+  const quantity = Math.max(0, Math.floor(Number(l.quantity) || 0));
+  const soldCount = Math.min(quantity, Math.max(0, l.soldCount || 0));
+  const stockUnits = quantity - soldCount;
+  if (stockUnits <= 0) return null;
+  const consignment = consignmentOf(l);
+  const sell = l.price || 0;
+  const owedPerUnit = round2(consignment * (1 - cutPct / 100));
+  const upliftPerUnit = round2(Math.max(0, sell - consignment));
+  const cutPerUnit = round2(consignment * (cutPct / 100) + upliftPerUnit);
+  return {
+    listingId: l.listingId,
+    title: l.title,
+    image: l.images[0] ?? null,
+    quantity: stockUnits,
+    rrp: consignment,
+    cutPct,
+    totalRrp: round2(consignment * stockUnits),
+    penthouseCut: round2(cutPerUnit * stockUnits),
+    owedToAsboRc: round2(owedPerUnit * stockUnits),
+    totalSell: round2(sell * stockUnits),
+    totalUplift: round2(upliftPerUnit * stockUnits),
+    status: "available",
+    paid: false,
+    createdAt: l.createdAt,
+    totalQuantity: quantity,
+    soldCount,
+    rowKey: l.listingId,
+  };
+}
+
+export function sumTotals(items: AsboRcReportItem[]): AsboRcTotals {
+  return items.reduce<AsboRcTotals>(
+    (acc, i) => ({
+      itemCount: acc.itemCount + 1,
+      unitCount: acc.unitCount + i.quantity,
+      totalRrp: round2(acc.totalRrp + i.totalRrp),
+      penthouseCut: round2(acc.penthouseCut + i.penthouseCut),
+      owedToAsboRc: round2(acc.owedToAsboRc + i.owedToAsboRc),
+      totalSell: round2(acc.totalSell + (i.totalSell ?? i.totalRrp)),
+      totalUplift: round2(acc.totalUplift + (i.totalUplift ?? 0)),
+    }),
+    { itemCount: 0, unitCount: 0, totalRrp: 0, penthouseCut: 0, owedToAsboRc: 0, totalSell: 0, totalUplift: 0 }
+  );
+}

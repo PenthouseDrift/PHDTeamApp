@@ -463,8 +463,8 @@ export function TcgPackStore({
         <>
           <AbilityOdds />
           {/* 1 and 2: pick a pack, and see what it costs. Side by side on a wide screen. */}
-          <div className="grid gap-3 sm:gap-4 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] lg:gap-6">
-            <section aria-labelledby="ps-choose" className={`${panel} space-y-4`}>
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+            <section aria-labelledby="ps-choose" className={`${panel} min-w-0 space-y-4`}>
               <h2 id="ps-choose" className="text-lg font-black text-zinc-900 dark:text-zinc-100">
                 Choose a pack
               </h2>

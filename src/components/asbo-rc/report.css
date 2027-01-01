@@ -1,0 +1,320 @@
+/* Both shells use this report. Size it to the space left by their navigation. */
+.asbo-report {
+  container: asbo / inline-size;
+  --report-accent: #0f766e;
+  --report-tint: #edf9f7;
+  --report-muted: #52525b;
+  --report-line: #e4e4e7;
+  --report-surface: #fff;
+  --report-wash: #f6f7f9;
+}
+.dark .asbo-report {
+  --report-accent: #5eead4;
+  --report-tint: #11322f;
+  --report-muted: #b4b4bd;
+  --report-line: #36363d;
+  --report-surface: #19191d;
+  --report-wash: #242429;
+}
+.asbo-switch {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  padding: .3rem;
+  border-radius: 1rem;
+  border: 1px solid var(--report-line);
+  background: var(--report-surface);
+  box-shadow: var(--club-shadow);
+}
+.asbo-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.875rem;
+  padding: .4rem;
+  border-radius: .72rem;
+  color: var(--report-muted);
+  font-size: .825rem;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: background-color .15s, color .15s;
+}
+.asbo-switch button:hover { background: var(--report-wash); }
+.asbo-switch button[aria-pressed="true"] { background: #0f766e; color: white; }
+.asbo-switch button:focus-visible { outline: 2px solid var(--report-accent); outline-offset: 1px; }
+.asbo-switch .asbo-count {
+  padding: .2rem .44rem;
+  background: var(--report-wash);
+  font-size: .72rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  border-radius: 1rem;
+}
+.asbo-switch [aria-pressed="true"] .asbo-count { background: #ffffff30; }
+.asbo-report .asbo-totals { background: var(--report-surface); font-variant-numeric: tabular-nums; }
+.asbo-report .report-table th {
+  font-size: .6875rem;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+}
+.asbo-report .report-table td[data-title] > div { flex-wrap: nowrap; gap: .75rem; }
+.asbo-report .report-table td[data-title] > div > span:first-of-type {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.asbo-report .report-table td[data-title] span.block { font-weight: 650; }
+.asbo-report .report-table td[data-title] img, .asbo-trends li img {
+  width: 2.875rem;
+  height: 2.875rem;
+  object-fit: contain;
+  border-radius: .7rem;
+  background: white;
+  filter: none;
+}
+.asbo-variant {
+  display: inline;
+  color: var(--report-muted);
+  font-weight: 500;
+}
+.asbo-variant::before { content: " · "; }
+.asbo-control-label { display: none; }
+.asbo-report .asbo-line [data-actions] a { gap: .2rem; }
+.asbo-report .asbo-line [data-title] { line-height: 1.35; }
+.asbo-report .asbo-line [data-title] > div > :first-child { width: 2.75rem; height: 2.75rem; }
+.asbo-report .asbo-paid td[data-manage] label { color: var(--report-accent); }
+.asbo-report .report-table td[data-label] { font-weight: 600; }
+.asbo-report .report-table td[data-label="To ASBO-RC"] { font-weight: 800; }
+.asbo-report .report-table td[data-label="Units sold"] { color: var(--report-accent); font-weight: 750; }
+.asbo-report .report-table td[data-label="Last sold"] { font-size: .8125rem; }
+.asbo-report .report-table tbody tr:has([data-title]):hover { background: var(--report-tint); }
+.asbo-report .asbo-trends section { border-radius: 1rem; box-shadow: var(--club-shadow); }
+.asbo-trends section > h3, .asbo-trends section > div:first-child {
+  background: var(--report-wash);
+  padding: .9rem 1rem;
+}
+.asbo-trends section h3 {
+  color: var(--report-accent);
+  font-size: .9rem;
+  font-weight: 750;
+  text-transform: none;
+  letter-spacing: -.015em;
+}
+.asbo-trends ol li > span:first-child {
+  background: var(--report-tint);
+  color: var(--report-accent);
+  border-radius: .5rem;
+  font-size: .75rem;
+  line-height: 1.5rem;
+}
+.asbo-trends li:hover { background: var(--report-wash); }
+@container asbo (max-width: 53rem) {
+  .asbo-switch button { font-size: .75rem; gap: .35rem; }
+  .asbo-switch svg { display: none; }
+  .asbo-report .report-table th { letter-spacing: .015em; padding-inline: .45rem; }
+}
+@container asbo (max-width: 41rem) {
+  .asbo-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .asbo-report .asbo-totals { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .asbo-totals > :last-child:nth-child(odd) { grid-column: 1/-1; }
+  .asbo-trends li { padding: .8rem .7rem; gap: .5rem; }
+  .asbo-trends li img { width: 2.25rem; height: 2.25rem; }
+  .asbo-trends li span[aria-hidden] { display: none; }
+}
+@container asbo (max-width: 25rem) {
+  .asbo-switch button { padding-inline: .2rem; }
+  .asbo-trends li > .text-right { max-width: 32%; }
+}
+/* Extend the shared report-table card layout only within ASBO. */
+@container (max-width: 48rem) {
+  .asbo-report .report-table tr { padding: .875rem; gap: .65rem; align-items: center; }
+  .asbo-report .report-table tr:has([data-title]) { border-color: var(--report-line); }
+  .asbo-report .report-table td[data-title] { font-size: .9rem; }
+  .asbo-report .report-table td[data-label] {
+    font-size: .84rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+  .asbo-report .report-table td[data-label]::before {
+    font-size: .69rem;
+    color: var(--report-muted);
+    font-weight: 550;
+    margin-bottom: .1rem;
+  }
+  /* One product line and one aligned financial breakdown, including paid history. */
+  .asbo-report .report-table tr.asbo-line {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .625rem .25rem;
+    padding: .875rem;
+  }
+  .asbo-report .asbo-line td[data-title] { grid-row: 1; grid-column: 1 / 4; font-size: .85rem; }
+  .asbo-report .asbo-line td[data-qty] {
+    display: flex;
+    grid-row: 1;
+    grid-column: 4;
+    align-items: center;
+    justify-self: end;
+    gap: .25rem;
+    font-size: .78rem;
+    white-space: nowrap;
+  }
+  .asbo-report .asbo-line td[data-qty]::before { content: "Qty"; margin: 0; }
+  .asbo-report[data-view="sold"] .asbo-line td[data-title] { grid-column: 1/-1; padding-right: 3.5rem; }
+  .asbo-report[data-access="staff"] .asbo-paid-tag { display: none; }
+  .asbo-report:is([data-view="stock"], [data-view="sold"]) .report-table tfoot tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+  }
+  .asbo-report .report-table tfoot tr td[data-title] { grid-column: 1/3; }
+  .asbo-report .report-table tfoot td[data-label="Units"] { text-align: right; }
+  .asbo-report .report-table tfoot td[data-label="Units"]::before { display: inline; margin-right: .3rem; }
+  .asbo-report .report-table tfoot td[data-short]::before { content: attr(data-short); }
+  .asbo-report .report-table tfoot td:last-child { text-align: right; }
+  .asbo-report[data-access="partner"] .report-table tfoot tr td[data-title] { grid-column: 1; }
+  .asbo-report[data-access="partner"] .report-table tfoot td[data-label="Units"]::before { display: block; margin-right: 0; }
+  .asbo-report[data-view="stock"] .asbo-line td[data-qty]::before { content: "Stock"; }
+  .asbo-report[data-access="staff"][data-view="stock"] .asbo-line td[data-qty]::before { display: none; }
+  .asbo-report[data-access="staff"][data-view="stock"] .asbo-line td[data-title] { grid-column: 1 / -1; padding-right: 7.8rem; }
+  .asbo-report[data-access="staff"][data-view="stock"] .asbo-line td[data-qty] { grid-column: 1 / -1; }
+  .asbo-report .asbo-line td[data-qty] > div {
+    border: 1px solid var(--report-line);
+    border-radius: .7rem;
+    gap: 0;
+    overflow: hidden;
+    background: var(--report-wash);
+  }
+  .asbo-report .asbo-line td[data-qty] button {
+    width: 2.35rem;
+    height: 2.5rem;
+    border: none;
+    background: transparent;
+    font-size: 1.1rem;
+  }
+  .asbo-report .asbo-line td[data-qty] button:focus-visible { outline-offset: -3px; }
+  .asbo-report .asbo-line td[data-qty] > div > span { min-width: 2rem; }
+  .asbo-report .asbo-line td[data-short] { font-size: .8125rem; text-align: right; }
+  .asbo-report .asbo-line td[data-short]::before { content: attr(data-short); font-size: .675rem; }
+  .asbo-report .asbo-line td[data-qty] + td[data-short] { text-align: left; }
+  .asbo-report[data-access="partner"] .asbo-line td[data-short] { grid-column: span 2; }
+  .asbo-report[data-access="partner"] .asbo-line td[data-short]::before { display: inline; margin-right: .4rem; }
+  .asbo-report .asbo-line td[data-manage] { padding-top: .375rem; margin-bottom: -.5rem; }
+  .asbo-report .asbo-line td[data-manage]::before { display: none; }
+  .asbo-report .asbo-line td[data-manage] > div { width: 100%; justify-content: space-between; gap: .5rem; }
+  .asbo-control-label { display: inline; font-size: .75rem; font-weight: 600; }
+  /* Sold out rows pair a product and its action with one line of sale details. */
+  .asbo-report[data-view="soldOut"] .report-table tr.asbo-line {
+    position: relative;
+    grid-template-columns: max-content max-content minmax(0,1fr) auto;
+    gap: .3rem .5rem;
+    padding: 1rem .875rem 1rem 4.4rem;
+    min-height: 4.9rem;
+  }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-title] > div > :first-child {
+    position: absolute;
+    left: .875rem;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-title] { grid-column: 1 / 4; }
+  .asbo-report[data-view="soldOut"][data-access="partner"] .asbo-line td[data-title] { grid-column: 1/-1; }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-label] {
+    font-size: .75rem;
+    color: var(--report-muted);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-label]::before { display: none; }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-label="Units sold"] { padding-left: .5rem; border-left: 1px solid var(--report-line); }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-label="Units sold"]::after { content: " sold"; }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-label="RRP"] {
+    grid-column: 1;
+    grid-row: 2;
+    font-weight: 750;
+    color: var(--report-accent);
+    font-size: .8125rem;
+  }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-label="Last sold"] {
+    text-align: left;
+    padding-left: .5rem;
+    border-left: 1px solid var(--report-line);
+  }
+  .asbo-report .asbo-line td[data-actions] { grid-row: 1/3; grid-column: 4; border: 0; padding: 0; }
+  .asbo-report .asbo-line td[data-actions] a { padding: .5rem .6rem; min-height: 2.75rem; }
+  .asbo-report .report-table tr:has([data-date]) { display: flex; flex-wrap: wrap; gap: .5rem; background: var(--report-wash); }
+  .asbo-report .report-table [data-date] { margin-right: auto; }
+  .asbo-report .report-table td[data-manage] { border-color: var(--report-line); }
+  .asbo-report .report-table td[data-manage] input { accent-color: #0f766e; }
+  .asbo-report[data-view="soldOut"] tfoot tr { display: flex; justify-content: space-between; }
+  .asbo-report[data-view="soldOut"] tfoot [data-label] { text-align: right; }
+}
+/* Share label height when a narrow card wraps onto a second line. */
+.asbo-report .club-metric {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+@container asbo (max-width: 41rem) {
+  .asbo-report .asbo-totals > :last-child:nth-child(odd) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    border-top: 1px solid var(--report-line);
+    padding-top: .5rem;
+  }
+}
+@container (max-width: 27rem) {
+  .asbo-report .asbo-line td[data-actions] { grid-row: 1; }
+  .asbo-report .asbo-line td[data-label="Last sold"] { grid-column: 3 / -1; }
+}
+@container (max-width: 24rem) {
+  .asbo-report[data-view="soldOut"] .report-table tr.asbo-line {
+    padding: .75rem .625rem .75rem 3.6rem;
+    column-gap: .35rem;
+  }
+  .asbo-report[data-view="soldOut"] .asbo-line td[data-title] > div > :first-child {
+    left: .625rem;
+    width: 2.35rem;
+    height: 2.35rem;
+  }
+  .asbo-report .asbo-line td[data-actions] a { padding: .25rem; }
+  .asbo-report .report-table tr.asbo-line { padding-inline: .625rem; }
+  .asbo-report .asbo-line td[data-short] { font-size: .75rem; }
+  .asbo-report .asbo-line td[data-short]::before { font-size: .625rem; }
+}
+@container asbo (max-width: 38rem) {
+  .asbo-trends ol li { position: relative; padding-left: 1rem; }
+  .asbo-trends ol li > span:first-child {
+    position: absolute;
+    top: calc(50% - 1.6rem);
+    left: .4rem;
+    width: 1.25rem;
+    line-height: 1.25rem;
+    font-size: .65rem;
+    background: #0f766e;
+    color: white;
+    box-shadow: 0 0 0 2px var(--report-surface);
+  }
+  .asbo-trends li span.block { line-height: 1.35; }
+  .asbo-trends li .text-right { max-width: 30%; }
+  .asbo-trends li .text-xs { font-size: .7rem; margin-top: .2rem; }
+  .asbo-trends li .text-sm { font-size: .82rem; }
+}
+
+@container (max-width: 21rem) {
+  .asbo-report[data-access="staff"][data-view="stock"] .asbo-line td[data-title] { padding-right: 0; }
+  .asbo-report[data-access="staff"][data-view="stock"] .asbo-line td[data-qty] {
+    grid-row: 2;
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+  .asbo-report[data-access="staff"][data-view="stock"] .asbo-line td[data-qty]::before {
+    display: block;
+    content: "Stock";
+    font-size: .75rem;
+  }
+}

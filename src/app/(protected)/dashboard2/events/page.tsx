@@ -22,8 +22,8 @@ export default async function Dashboard2EventsPage() {
 
   return (
     <div className="min-h-full bg-zinc-50 px-4 py-6 dark:bg-zinc-950 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl space-y-5">
-        <Link
+      <div className="mx-auto max-w-5xl space-y-5">
+        <Link data-page-back
           href="/dashboard2"
           className="inline-flex items-center gap-1 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
         >
@@ -33,7 +33,7 @@ export default async function Dashboard2EventsPage() {
         <div>
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Track events</h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Official drift sessions &amp; track days. Tap RSVP to let us know you&apos;re coming.
+            Choose a session and RSVP to let us know you’re coming.
           </p>
         </div>
 
@@ -47,7 +47,7 @@ export default async function Dashboard2EventsPage() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {events.map((event) => (
               <EventCard key={event.eventId} event={event} rsvp={rsvps[event.eventId]} />
             ))}

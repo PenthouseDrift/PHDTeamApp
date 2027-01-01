@@ -33,16 +33,16 @@ export default async function AdminChallengesPage() {
           >
             ← Back to Admin Dashboard
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100">
-              Tandem Clash Challenges &amp; Tournaments
+              Tandem Clash challenges
             </h1>
             <span className="rounded-full bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 text-[10px] font-black uppercase text-purple-600 dark:text-purple-400">
               Admin Manager
             </span>
           </div>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-2xl">
-            Configure automated rarity cups, power caps, victory rewards, and hand-pick custom rival teams from member cards and pullable set cards.
+            Set power limits and rewards, manage rarity cups and build rival teams.
           </p>
         </div>
 
@@ -51,13 +51,13 @@ export default async function AdminChallengesPage() {
             href="/admin/card-maker?tab=clash-cards"
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 text-xs font-black text-amber-700 shadow-sm transition-colors hover:bg-amber-500/25 dark:text-amber-300"
           >
-            ⚡ Crew, Debuff &amp; Track Cards
+            Crew, debuff &amp; track cards
           </Link>
           <Link
             href="/cards?tab=clash"
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-black text-black shadow-sm transition-colors hover:bg-amber-400"
           >
-            🎮 Open Arena Cups
+            Open arena cups
           </Link>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -14,15 +15,15 @@ export default async function HomePage() {
     <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-50 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md">
-        <div className="flex items-center justify-between px-6 py-3.5 max-w-7xl mx-auto">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 max-w-7xl mx-auto">
           <div className="flex items-center gap-3">
-            <img src="/icons/icon-192.png" alt="Penthouse Drift" className="h-9 w-9 rounded-xl shadow-sm" />
+            <Image unoptimized width={64} height={64} src="/icons/icon-192.png" alt="Penthouse Drift" className="h-9 w-9 rounded-xl shadow-sm" />
             <div>
               <span className="font-bold tracking-tight text-base block text-zinc-900 dark:text-zinc-100 leading-tight">
                 Penthouse Drift
               </span>
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block leading-none font-medium">
-                RC Track & Community Platform
+                RC drift track & community
               </span>
             </div>
           </div>
@@ -45,26 +46,26 @@ export default async function HomePage() {
         {/* Feature badge */}
         <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 mb-8 shadow-sm">
           <span className="flex h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-          ✨ New: Gemini AI Tuning Advisor is Live
+          Penthouse Drift · Leigh
         </div>
 
         <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight leading-[1.1]">
-          The Ultimate Platform for <br className="hidden sm:inline" />
+          Your track days. <br className="hidden sm:inline" />
           <span className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 bg-clip-text text-transparent">
-            RC Drift Enthusiasts
+            Your drift garage.
           </span>
         </h1>
 
         <p className="mt-6 text-base sm:text-xl text-zinc-600 dark:text-zinc-400 max-w-3xl mx-auto leading-relaxed">
-          Manage your drift garage, calculate gear ratios, generate AI-powered setup calibrations for track surfaces, and check in instantly at the track.
+          Find your next session, buy a pass and check in at the track. Save your car setups and browse gear from other drivers.
         </p>
 
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
           <Link
             href="/auth/signin"
-            className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-8 py-3.5 text-base font-bold text-black shadow-lg shadow-amber-500/25 hover:from-amber-400 hover:to-orange-400 transition-all transform hover:-translate-y-0.5"
+            className="w-full sm:w-auto rounded-xl bg-amber-400 px-8 py-3.5 text-base font-bold text-black shadow-lg shadow-amber-500/25 hover:bg-amber-300 transition-all transform hover:-translate-y-0.5"
           >
-            Join the Community →
+            Get started →
           </Link>
           <Link
             href="#features"
@@ -134,7 +135,7 @@ export default async function HomePage() {
                 </div>
               </div>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 italic pt-1">
-                "Softer front dampening and elevated droop increases front traction on PHD P-Tile surface for sharper corner entry."
+                Try softer front damping and more droop, then compare how the car turns into the same corner.
               </p>
             </div>
           </div>
@@ -211,7 +212,7 @@ export default async function HomePage() {
           <div className="pt-2">
             <Link
               href="/auth/signin"
-              className="inline-block rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-8 py-3.5 text-base font-bold text-black shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 transition-all transform hover:-translate-y-0.5"
+              className="inline-block rounded-full bg-amber-400 px-8 py-3.5 text-base font-bold text-black shadow-lg shadow-amber-500/20 hover:bg-amber-300 transition-all transform hover:-translate-y-0.5"
             >
               Join the Community
             </Link>
@@ -223,7 +224,7 @@ export default async function HomePage() {
       <footer className="px-6 py-8 border-t border-zinc-200 dark:border-zinc-800/80 text-center text-xs text-zinc-500 dark:text-zinc-400">
         <div className="flex flex-col sm:flex-row items-center justify-between max-w-6xl mx-auto gap-4">
           <div className="flex items-center gap-2">
-            <img src="/icons/icon-192.png" alt="Penthouse Drift" className="h-5 w-5" />
+            <Image unoptimized width={64} height={64} src="/icons/icon-192.png" alt="Penthouse Drift" className="h-5 w-5" />
             <span className="font-semibold text-zinc-700 dark:text-zinc-300">Penthouse Drift</span>
           </div>
           <p>© {new Date().getFullYear()} Penthouse Drift. All rights reserved.</p>

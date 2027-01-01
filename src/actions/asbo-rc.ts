@@ -1,5 +1,6 @@
 "use server";
 
+import { settleAsboSales } from "@/lib/asbo-rc-settlement";
 import { redis } from "@/lib/redis";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -8,6 +9,9 @@ import { logActivity } from "@/lib/activity";
 import { loadAsboRcStockLog } from "@/lib/asbo-rc-stock-log";
 import {
   DEFAULT_PENTHOUSE_CUT_PCT,
+  consignmentOf,
+  stockLine,
+  sumTotals,
   round2,
   type AsboRcReport,
   type AsboRcReportItem,
@@ -102,14 +106,7 @@ export async function createAsboRcSales(
   // and the amount owed to ASBO are calculated on (falls back to sell price
   // when unset). Uplift = sell − consignment, kept entirely by Penthouse.
   const sellPrice = variantOverride ? variantOverride.price : listing.price || 0;
-  const consignment =
-    (variantOverride
-      ? variantOverride.consignmentPrice != null && variantOverride.consignmentPrice > 0
-        ? variantOverride.consignmentPrice
-        : variantOverride.price
-      : listing.consignmentPrice != null && listing.consignmentPrice > 0
-      ? listing.consignmentPrice
-      : listing.price) || 0;
+  const consignment = consignmentOf(variantOverride ?? listing);
   const cutPct = listing.penthouseCutPct ?? DEFAULT_PENTHOUSE_CUT_PCT;
   const baseCut = round2(consignment * (cutPct / 100));
   const uplift = round2(Math.max(0, sellPrice - consignment));
@@ -202,6 +199,7 @@ interface SalesSplit {
   /** Sales not yet sent to ASBO-RC, newest first. */
   unpaid: AsboRcSale[];
   paid: PaidSummary;
+  paidRows?: AsboRcSale[];
 }
 
 /**
@@ -209,7 +207,7 @@ interface SalesSplit {
  * reads for the sales still to send, plus three small ones. If there is no good summary (first time, or after a change) every
  * sale is read once and the summary is rebuilt. Whatever happens, the totals come out the same as reading every sale.
  */
-async function loadSalesSplit(): Promise<SalesSplit> {
+async function loadSalesSplit(paidOnly = false): Promise<SalesSplit> {
   const [versionRaw, summaryRaw, idsRaw] = await Promise.all([
     redis.get(LEDGER_VERSION_KEY),
     redis.get(PAID_SUMMARY_KEY),
@@ -220,6 +218,7 @@ async function loadSalesSplit(): Promise<SalesSplit> {
 
   const summary = usableSummary(summaryRaw, version, new Set(ids));
   if (summary) {
+    if (paidOnly) return { unpaid: [], paid: summary, paidRows: await readSales(summary.ids) };
     const paidIds = new Set(summary.ids);
     const unpaid = await readSales(ids.filter((id) => !paidIds.has(id)));
     // A sale could have been marked sent after the summary was checked. If so the summary is out of date: rebuild it.
@@ -238,114 +237,12 @@ async function loadSalesSplit(): Promise<SalesSplit> {
   };
   // Stored under the version read at the start: if a change landed meanwhile the version has moved on, so this is never trusted.
   await redis.set(PAID_SUMMARY_KEY, JSON.stringify(rebuilt), { ex: PAID_SUMMARY_TTL_SECONDS }).catch(() => {});
-  return { unpaid: all.filter((s) => !s.paid), paid: rebuilt };
+  return { unpaid: all.filter((s) => !s.paid), paid: rebuilt, paidRows: paidSales };
 }
 
 /* ------------------------------------------------------------------ */
 /* Report                                                             */
 /* ------------------------------------------------------------------ */
-
-function sumTotals(items: AsboRcReportItem[]): AsboRcTotals {
-  return items.reduce<AsboRcTotals>(
-    (acc, i) => ({
-      itemCount: acc.itemCount + 1,
-      unitCount: acc.unitCount + i.quantity,
-      totalRrp: round2(acc.totalRrp + i.totalRrp),
-      penthouseCut: round2(acc.penthouseCut + i.penthouseCut),
-      owedToAsboRc: round2(acc.owedToAsboRc + i.owedToAsboRc),
-      totalSell: round2(acc.totalSell + (i.totalSell ?? i.totalRrp)),
-      totalUplift: round2(acc.totalUplift + (i.totalUplift ?? 0)),
-    }),
-    { itemCount: 0, unitCount: 0, totalRrp: 0, penthouseCut: 0, owedToAsboRc: 0, totalSell: 0, totalUplift: 0 }
-  );
-}
-
-/** Consignment base for a listing/variant: explicit consignmentPrice (when set
- *  and positive) else the sell price. Mirrors effectiveConsignmentPrice in the
- *  marketplace actions (inlined to keep this pure helper out of "use server"). */
-function consignmentOf(item: { price: number; consignmentPrice?: number }): number {
-  return item.consignmentPrice != null && item.consignmentPrice > 0
-    ? item.consignmentPrice
-    : item.price || 0;
-}
-
-/** In-stock line (remaining units) for a listing, aggregated. Figures are
- *  CONSIGNMENT-based (ASBO-facing); totalSell/totalUplift carry the admin-only
- *  sell-price view. */
-function stockLine(l: MarketplaceListing): AsboRcReportItem | null {
-  const cutPct = l.penthouseCutPct ?? DEFAULT_PENTHOUSE_CUT_PCT;
-
-  // Variant listings: sum per-variant remaining units, consignment value and
-  // sell value (each variant at its own prices).
-  if (l.hasVariations && l.variants.length > 0) {
-    let stockUnits = 0;
-    let totalConsign = 0;
-    let totalSell = 0;
-    for (const v of l.variants) {
-      const remaining = Math.max(0, v.quantity - v.soldCount);
-      stockUnits += remaining;
-      totalConsign += consignmentOf(v) * remaining;
-      totalSell += v.price * remaining;
-    }
-    if (stockUnits <= 0) return null;
-    totalConsign = round2(totalConsign);
-    totalSell = round2(totalSell);
-    const owedToAsboRc = round2(totalConsign * (1 - cutPct / 100));
-    const totalUplift = round2(Math.max(0, totalSell - totalConsign));
-    const penthouseCut = round2(totalConsign * (cutPct / 100) + totalUplift);
-    return {
-      listingId: l.listingId,
-      title: l.title,
-      image: l.images[0] ?? null,
-      quantity: stockUnits,
-      rrp: l.consignmentPrice != null && l.consignmentPrice > 0 ? l.consignmentPrice : l.price || 0,
-      cutPct,
-      totalRrp: totalConsign,
-      penthouseCut,
-      owedToAsboRc,
-      totalSell,
-      totalUplift,
-      status: "available",
-      paid: false,
-      createdAt: l.createdAt,
-      totalQuantity: l.variants.reduce((s, v) => s + v.quantity, 0),
-      soldCount: l.variants.reduce((s, v) => s + v.soldCount, 0),
-      rowKey: l.listingId,
-    };
-  }
-
-  // Quantity may legitimately be 0 for ASBO consignment items that have sold
-  // out — do NOT floor it to 1 (that counted sold-out items as 1 in stock and
-  // inflated the owed/stock totals). Use the raw quantity, clamped at >= 0.
-  const quantity = Math.max(0, Math.floor(Number(l.quantity) || 0));
-  const soldCount = Math.min(quantity, Math.max(0, l.soldCount || 0));
-  const stockUnits = quantity - soldCount;
-  if (stockUnits <= 0) return null;
-  const consignment = consignmentOf(l);
-  const sell = l.price || 0;
-  const owedPerUnit = round2(consignment * (1 - cutPct / 100));
-  const upliftPerUnit = round2(Math.max(0, sell - consignment));
-  const cutPerUnit = round2(consignment * (cutPct / 100) + upliftPerUnit);
-  return {
-    listingId: l.listingId,
-    title: l.title,
-    image: l.images[0] ?? null,
-    quantity: stockUnits,
-    rrp: consignment,
-    cutPct,
-    totalRrp: round2(consignment * stockUnits),
-    penthouseCut: round2(cutPerUnit * stockUnits),
-    owedToAsboRc: round2(owedPerUnit * stockUnits),
-    totalSell: round2(sell * stockUnits),
-    totalUplift: round2(upliftPerUnit * stockUnits),
-    status: "available",
-    paid: false,
-    createdAt: l.createdAt,
-    totalQuantity: quantity,
-    soldCount,
-    rowKey: l.listingId,
-  };
-}
 
 /**
  * What has sold out on a live listing: the whole listing, or each variant of it that has sold every unit. A listing (or variant)
@@ -480,6 +377,46 @@ export async function getAsboRcReport(): Promise<AsboRcReport | null> {
 /* Settlement + corrections (operate on individual ledger sales)      */
 /* ------------------------------------------------------------------ */
 
+/** Record one manual settlement for the unpaid sales visible at click time. */
+export async function markAllAsboRcSalesPaid(
+  saleIds: string[]
+): Promise<ActionResult<{ count: number; amount: number }>> {
+  const session = await auth();
+  if (session?.user?.role !== "admin") return { success: false, error: "Unauthorized" };
+  if (!Array.isArray(saleIds) || !saleIds.length || saleIds.length > SALES_LIMIT ||
+      saleIds.some(id => typeof id !== "string" || !id.trim() || id.length > 128)) {
+    return { success: false, error: "Invalid sale list. Refresh the report and try again." };
+  }
+
+  try {
+    const keys = [...new Set(saleIds)].map(saleKey);
+    const now = Date.now();
+    const [count, pence] = await redis.eval<string[], [number, number]>(
+      settleAsboSales, [LEDGER_VERSION_KEY, ...keys], [String(now)]
+    );
+    const amount = pence / 100;
+    if (count > 0) {
+      await logActivity({
+        type: "purchase",
+        memberId: session.user.id,
+        memberName: session.user.name ?? "Admin",
+        description: `[ASBO-RC] Marked ${count} ${count === 1 ? "sale" : "sales"} paid to ASBO-RC (£${amount.toFixed(2)})`,
+        timestamp: now,
+        amount: 0,
+        currency: "GBP",
+        isDev: false,
+      });
+      revalidatePath("/admin/asbo-rc");
+      revalidatePath("/asbo-rc");
+      revalidatePath("/dashboard");
+    }
+    return { success: true, data: { count, amount } };
+  } catch (error) {
+    console.error("[asbo-rc] Bulk settlement failed", error);
+    return { success: false, error: "Could not confirm settlement. Check the refreshed report before retrying." };
+  }
+}
+
 /**
  * Admin-only: mark (or unmark) a single ASBO-RC sale as paid to ASBO-RC.
  */
@@ -611,8 +548,7 @@ export async function getPaidAsboRcSales(): Promise<AsboRcReportItem[] | null> {
   const role = (await auth())?.user?.role;
   if (role !== "admin" && role !== "asbo-rc") return null;
   try {
-    const { paid } = await loadSalesSplit();
-    const rows = await readSales(paid.ids);
+    const { paidRows: rows = [] } = await loadSalesSplit(true);
     // Anything that turned out not to be sent any more (changed a moment ago) is left out; the report is refreshed after a change.
     return rows.filter((s) => s.paid).map(saleToRow);
   } catch (error) {

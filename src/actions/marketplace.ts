@@ -5,15 +5,15 @@ import { redis } from "@/lib/redis";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { auth } from "@/lib/auth";
 import { deleteImage } from "@/lib/blob";
-import { marketplaceListingSchema } from "@/lib/validators";
+import { memberPayoutEnabled, stockLocation } from "@/lib/marketplace-seller";
+import { marketplaceListingSchema, marketplaceEditSchema } from "@/lib/validators";
 import type { ActionResult, MarketplaceListing } from "@/types";
 import { MARKETPLACE_CATEGORIES } from "@/types";
 import { randomUUID } from "crypto";
 import { logAsboRcStockChange } from "@/lib/asbo-rc-stock-log";
 
 /**
- * Cache tag for all cached marketplace reads (public website feed + author
- * names). Any listing mutation calls revalidateTag(MARKETPLACE_TAG) so the
+ * Cache tag for listing and stock data. Invalidate on every mutation so the
  * public feed refreshes immediately instead of waiting for the TTL.
  */
 const MARKETPLACE_TAG = "marketplace";
@@ -21,7 +21,7 @@ const MARKETPLACE_TAG = "marketplace";
 /** Bust every cached marketplace read. Call after any listing mutation. */
 function bustMarketplaceCache() {
   try {
-    revalidateTag(MARKETPLACE_TAG, "max");
+    revalidateTag(MARKETPLACE_TAG, { expire: 0 });
   } catch {
     // revalidateTag is only valid in request/render contexts; ignore otherwise.
   }
@@ -228,7 +228,7 @@ function toListing(data: Record<string, unknown> | null): MarketplaceListing | n
     soldByPhd: String(data.soldByPhd) === "true",
     // "Facilitated by PHD" (available to all sellers). Legacy records default
     // to false / undefined so they behave exactly as before.
-    facilitatedByPhd: String(data.facilitatedByPhd) === "true",
+    facilitatedByPhd: memberPayoutEnabled(String(data.soldByAsboRc) === "true", String(data.facilitatedByPhd) === "true"),
     ownerPayoutPrice:
       data.ownerPayoutPrice === undefined || data.ownerPayoutPrice === null || data.ownerPayoutPrice === ""
         ? undefined
@@ -369,8 +369,8 @@ export async function createListing(
           id: v.id || randomUUID(),
           name: v.name.trim(),
           price: v.price,
-          consignmentPrice: v.consignmentPrice,
-          ownerPayoutPrice: v.ownerPayoutPrice,
+          consignmentPrice: soldByAsboRc ? v.consignmentPrice : undefined,
+          ownerPayoutPrice: memberPayoutEnabled(soldByAsboRc, parsed.data.facilitatedByPhd) ? v.ownerPayoutPrice : undefined,
           quantity: v.quantity,
           soldCount: Math.min(v.quantity, Math.max(0, v.soldCount ?? 0)),
         }))
@@ -380,8 +380,8 @@ export async function createListing(
     // "Facilitated by PHD" is available to EVERY seller (no role clamp). The
     // per-owner payout is only meaningful for non-variant listings at the
     // listing level; variant listings carry per-variant payouts.
-    const facilitatedByPhd = Boolean(parsed.data.facilitatedByPhd);
-    const ownerPayoutPrice = hasVariations ? undefined : parsed.data.ownerPayoutPrice;
+    const facilitatedByPhd = memberPayoutEnabled(soldByAsboRc, parsed.data.facilitatedByPhd);
+    const ownerPayoutPrice = hasVariations || !facilitatedByPhd ? undefined : parsed.data.ownerPayoutPrice;
 
     const listingId = randomUUID();
     const now = Date.now();
@@ -393,16 +393,12 @@ export async function createListing(
       description: parsed.data.description.trim(),
       category: parsed.data.category,
       price: derived ? derived.price : parsed.data.price,
-      // Only meaningful for ASBO items; stored for everyone but ignored unless
-      // soldByAsboRc. For variant listings the per-variant consignment prices
-      // drive the ledger, so the listing-level value is left unset there.
-      consignmentPrice: hasVariations ? undefined : parsed.data.consignmentPrice,
+      consignmentPrice: hasVariations || !soldByAsboRc ? undefined : parsed.data.consignmentPrice,
       images: parsed.data.images,
-      location: parsed.data.location.trim(),
+      ...stockLocation(soldByAsboRc, parsed.data.location, data.atTrack === undefined ? undefined : parsed.data.atTrack),
       contactName: parsed.data.contactName.trim(),
       contactMethod: parsed.data.contactMethod,
       contactValue: parsed.data.contactValue.trim(),
-      atTrack: parsed.data.atTrack,
       meetAtTrack: parsed.data.meetAtTrack,
       status: derived ? derived.status : "available",
       isDraft,
@@ -497,8 +493,7 @@ export async function createListing(
  * website feed, which stays clean).
  */
 async function loadListings(
-  limit: number | "all" = 60,
-  options: { includeSold?: boolean } = {}
+  limit: number | "all" = 60
 ): Promise<MarketplaceListing[]> {
   try {
     const ids = await redis.zrange(MARKETPLACE_INDEX, 0, limit === "all" ? -1 : limit - 1);
@@ -514,11 +509,7 @@ async function loadListings(
       .map((raw) => toListing(raw as Record<string, unknown> | null))
       .filter((l): l is MarketplaceListing => l !== null);
 
-    // Default: include sold items (so they stay visible in the app). Callers
-    // opt out with includeSold: false (the public website feed).
-    return options.includeSold === false
-      ? listings.filter((l) => l.status === "available")
-      : listings;
+    return listings;
   } catch (error) {
     console.error("Failed to get marketplace listings:", error);
     // Rethrow so a Redis hiccup is never cached as "no listings".
@@ -539,7 +530,8 @@ export async function getListings(
   options: { includeSold?: boolean } = {}
 ): Promise<MarketplaceListing[]> {
   try {
-    return await getListingsCached(limit, options);
+    const listings = await getListingsCached(limit);
+    return options.includeSold === false ? listings.filter(l => l.status === "available") : listings;
   } catch {
     return [];
   }
@@ -554,7 +546,7 @@ const getSearchEntries = unstable_cache(
       ...searchEntry(listing),
       soldByPhd: Boolean(listing.soldByPhd || listing.soldByAsboRc),
     })),
-  ["marketplace-search-entries-v2"],
+  ["marketplace-search-entries-v3"],
   { revalidate: 600, tags: [MARKETPLACE_TAG] },
 );
 
@@ -572,89 +564,63 @@ export interface MarketplacePage {
   totalPages: number;
 }
 
-/**
- * Fetch one page of marketplace listings. The index is pre-sorted so a plain
- * ascending zrange gives available listings (newest-first) followed by sold
- * ones — so we only read the hashes for the requested page, not the whole set.
- * This keeps DB work proportional to the page size, not the catalogue size.
- */
-async function loadListingsPage(
-  page = 1,
-    perPage = 14,
-  options: { query?: string; category?: string; soldByPhd?: boolean } = {}
-): Promise<MarketplacePage> {
-  const safePerPage = Math.max(1, Math.min(60, Math.floor(perPage) || 14));
-  const query = (options.query ?? "").trim().toLowerCase();
-  const category = (options.category ?? "").trim();
-  const hasCategory = (MARKETPLACE_CATEGORIES as readonly string[]).includes(category);
-  const soldByPhdOnly = options.soldByPhd === true;
-
-  try {
-    // Select matching IDs in memory, then read full records only for this page.
-    // Unfiltered browsing never needs to load the search index.
-    let matches: string[] | undefined;
-    if (query || hasCategory || soldByPhdOnly) {
-      const matchesQuery = listingMatcher(query);
-      matches = (await getSearchEntries())
-        .filter((entry) =>
-          (!hasCategory || entry.item.category === category) &&
-          (!soldByPhdOnly || entry.soldByPhd) &&
-          (!query || matchesQuery(entry))
-        )
-        .map(({ item }) => item.listingId);
-    }
-
-    const total = matches?.length ?? await redis.zcard(MARKETPLACE_INDEX);
-    if (!total) {
-      return { listings: [], total: 0, page: 1, perPage: safePerPage, totalPages: 0 };
-    }
-
-    const totalPages = Math.ceil(total / safePerPage);
-    const safePage = Math.max(1, Math.min(totalPages, Math.floor(page) || 1));
-    const start = (safePage - 1) * safePerPage;
-    const ids = matches
-      ? matches.slice(start, start + safePerPage)
-      : await redis.zrange(MARKETPLACE_INDEX, start, start + safePerPage - 1);
-    if (!ids.length) {
-      return { listings: [], total, page: safePage, perPage: safePerPage, totalPages };
-    }
-
-    // Only hgetall the page's worth of listings.
-    const pipeline = redis.pipeline();
-    for (const id of ids) {
-      pipeline.hgetall(`listing:${id as string}`);
-    }
-    const rawResults = await pipeline.exec();
-
-    const listings = rawResults
-      .map((raw) => toListing(raw as Record<string, unknown> | null))
-      .filter((l): l is MarketplaceListing => l !== null && !l.isDraft);
-
-    return { listings, total, page: safePage, perPage: safePerPage, totalPages };
-  } catch (error) {
-    console.error("Failed to get marketplace page:", error);
-    throw error;
-  }
+async function loadPageRows(ids: string[]): Promise<MarketplaceListing[]> {
+  if (!ids.length) return [];
+  const pipeline = redis.pipeline();
+  for (const id of ids) pipeline.hgetall(`listing:${id}`);
+  const rows = await pipeline.exec();
+  return rows
+    .map(raw => toListing(raw as Record<string, unknown> | null))
+    .filter((l): l is MarketplaceListing => l !== null && !l.isDraft);
 }
 
-// One browse page (or one search / category result) is up to 14 HGETALLs, or
-// EVERY listing when filtering. Same for all viewers, so cache it per
-// page/query/category until the marketplace changes.
-const getListingsPageCached = unstable_cache(loadListingsPage, ["marketplace-page"], {
-  revalidate: 600,
-  tags: [MARKETPLACE_TAG],
+// Keep the index and result caches separate. Next bypasses nested
+// unstable_cache reads, so a cache per query would reread the entire index.
+const getBrowsePage = unstable_cache(
+  async (page: number, perPage: number): Promise<MarketplacePage> => {
+    const total = await redis.zcard(MARKETPLACE_INDEX);
+    const totalPages = Math.ceil(total / perPage);
+    const current = Math.max(1, Math.min(page, totalPages));
+    const start = (current - 1) * perPage;
+    const ids = total ? await redis.zrange<string[]>(MARKETPLACE_INDEX, start, start + perPage - 1) : [];
+    return { listings: await loadPageRows(ids), total, page: current, perPage, totalPages };
+  },
+  ["marketplace-browse-v3"],
+  { revalidate: 600, tags: [MARKETPLACE_TAG] }
+);
+
+// Different queries returning the same page of IDs share these records.
+const getMatchedRows = unstable_cache(loadPageRows, ["marketplace-matches-v1"], {
+  revalidate: 600, tags: [MARKETPLACE_TAG],
 });
 
 export async function getListingsPage(
   page = 1,
-    perPage = 14,
+  perPage = 14,
   options: { query?: string; category?: string; soldByPhd?: boolean } = {}
 ): Promise<MarketplacePage> {
+  const size = Math.max(1, Math.min(60, Math.floor(perPage) || 14));
+  const requested = Math.max(1, Math.floor(page) || 1);
+  const query = (options.query ?? "").trim();
+  const category = (options.category ?? "").trim();
+  const hasCategory = (MARKETPLACE_CATEGORIES as readonly string[]).includes(category);
   try {
-    return await getListingsPageCached(page, perPage, options);
-  } catch {
-    const safePerPage = Math.max(1, Math.min(60, Math.floor(perPage) || 14));
-    return { listings: [], total: 0, page: 1, perPage: safePerPage, totalPages: 0 };
+    if (!query && !hasCategory && !options.soldByPhd) return await getBrowsePage(requested, size);
+    const matchesQuery = listingMatcher(query);
+    const matches = (await getSearchEntries()).filter(entry =>
+      (!hasCategory || entry.categories.includes(category)) &&
+      (!options.soldByPhd || entry.soldByPhd) &&
+      (!query || matchesQuery(entry))
+    );
+    const total = matches.length;
+    const totalPages = Math.ceil(total / size);
+    const current = Math.max(1, Math.min(requested, totalPages));
+    const ids = matches.slice((current - 1) * size, current * size).map(entry => entry.item.listingId);
+    const listings = ids.length ? await getMatchedRows(ids) : [];
+    return { listings, total, page: current, perPage: size, totalPages };
+  } catch (error) {
+    console.error("Failed to get marketplace results:", error);
+    return { listings: [], total: 0, page: 1, perPage: size, totalPages: 0 };
   }
 }
 
@@ -664,8 +630,8 @@ export async function getListingsPage(
  * ones after available ones. No auth guard — used by the public aggregate API.
  */
 async function _getWebsiteListings(limit = 60): Promise<MarketplaceListing[]> {
-  const all = await getListings(limit, { includeSold: true });
-  return all.filter((l) => l.showOnWebsite);
+  const all = await loadListings(limit);
+  return all.filter((l) => !l.isDraft && l.showOnWebsite);
 }
 
 /**
@@ -758,16 +724,7 @@ export async function getAsboRcDraftListings(limit = 1000): Promise<MarketplaceL
     const role = session?.user?.role;
     if (role !== "admin" && role !== "asbo-rc") return [];
 
-    const ids = await redis.zrange(MARKETPLACE_DRAFTS_INDEX, 0, limit - 1);
-    if (!ids || ids.length === 0) return [];
-
-    const pipeline = redis.pipeline();
-    for (const id of ids) pipeline.hgetall(`listing:${id as string}`);
-    const rawResults = await pipeline.exec();
-
-    return rawResults
-      .map((raw) => toListing(raw as Record<string, unknown> | null))
-      .filter((l): l is MarketplaceListing => l !== null && l.isDraft && l.soldByAsboRc);
+    return (await loadAllDrafts(limit)).filter(listing => listing.soldByAsboRc);
   } catch (error) {
     console.error("Failed to get ASBO-RC draft listings:", error);
     return [];
@@ -1330,7 +1287,7 @@ export async function updateListing(
     onBehalfOfUserId?: string;
   }
 ): Promise<ActionResult<MarketplaceListing>> {
-  const parsed = marketplaceListingSchema.safeParse(data);
+  const parsed = marketplaceEditSchema.safeParse(data);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message || "Validation failed" };
   }
@@ -1376,13 +1333,16 @@ export async function updateListing(
     const soldByAsboRc = canSellForAsboRc
       ? Boolean(parsed.data.soldByAsboRc)
       : existing.soldByAsboRc;
+    if (parsed.data.quantity === 0 && !(existing.soldByAsboRc && soldByAsboRc && existing.quantity === 0)) {
+      return { success: false, error: "Quantity must be at least 1." };
+    }
     // "Sold by PHD" badge: implied by ASBO consignment; otherwise only admins
     // may set it standalone. Non-admin/ASBO editors preserve the existing value.
     const soldByPhd = soldByAsboRc
       ? true
       : session.user.role === "admin"
       ? Boolean(parsed.data.soldByPhd)
-      : existing.soldByPhd;
+      : existing.soldByPhd && !existing.soldByAsboRc;
 
     // Variants. Editing may add/remove/retitle/reprice variants or change their
     // quantity, but must NOT un-sell: preserve each variant's soldCount by
@@ -1402,8 +1362,8 @@ export async function updateListing(
             id: v.id || randomUUID(),
             name: v.name.trim(),
             price: v.price,
-            consignmentPrice: v.consignmentPrice,
-            ownerPayoutPrice: v.ownerPayoutPrice,
+            consignmentPrice: soldByAsboRc ? v.consignmentPrice : undefined,
+            ownerPayoutPrice: memberPayoutEnabled(soldByAsboRc, parsed.data.facilitatedByPhd) ? v.ownerPayoutPrice : undefined,
             quantity: v.quantity,
             soldCount,
             reservedCount,
@@ -1414,8 +1374,8 @@ export async function updateListing(
 
     // "Facilitated by PHD" can be toggled by any owner/staff editing their own
     // listing (no role clamp, matching creation).
-    const facilitatedByPhd = Boolean(parsed.data.facilitatedByPhd);
-    const ownerPayoutPrice = hasVariations ? undefined : parsed.data.ownerPayoutPrice;
+    const facilitatedByPhd = memberPayoutEnabled(soldByAsboRc, parsed.data.facilitatedByPhd);
+    const ownerPayoutPrice = hasVariations || !facilitatedByPhd ? undefined : parsed.data.ownerPayoutPrice;
 
     // Non-variant path: editing quantity can't un-sell units — clamp existing
     // soldCount to the new quantity and keep status consistent.
@@ -1441,13 +1401,15 @@ export async function updateListing(
       description: parsed.data.description.trim(),
       category: parsed.data.category,
       price: derivedV ? derivedV.price : parsed.data.price,
-      consignmentPrice: hasVariations ? undefined : parsed.data.consignmentPrice,
+      consignmentPrice: hasVariations || !soldByAsboRc ? undefined : parsed.data.consignmentPrice,
       images: parsed.data.images,
-      location: parsed.data.location.trim(),
+      ...stockLocation(
+        soldByAsboRc, parsed.data.location,
+        data.atTrack !== undefined ? parsed.data.atTrack : existing.soldByAsboRc ? existing.atTrack : undefined
+      ),
       contactName: parsed.data.contactName.trim(),
       contactMethod: parsed.data.contactMethod,
       contactValue: parsed.data.contactValue.trim(),
-      atTrack: parsed.data.atTrack,
       meetAtTrack: parsed.data.meetAtTrack,
       hasVariations,
       variationLabel: hasVariations ? parsed.data.variationLabel.trim() : "",
@@ -1651,7 +1613,7 @@ export async function toggleListingWebsiteVisibility(
 /** Resolve a member's display name for showing on a listing. */
 async function _getListingAuthorName(userId: string): Promise<string> {
   try {
-    const member = await redis.hgetall(`member:${userId}`);
+    const member = await redis.hmget(`member:${userId}`, "nickname", "name");
     const name = (member?.nickname as string)?.trim() || (member?.name as string);
     return name || "Member";
   } catch {
@@ -1661,13 +1623,13 @@ async function _getListingAuthorName(userId: string): Promise<string> {
 
 /**
  * Cached seller display-name lookup. Called once per unique seller on the
- * marketplace list/feed — caching avoids an hgetall per seller on every render.
+ * marketplace list/feed — stock changes do not invalidate unrelated seller names.
  * Member names change rarely, so a 5-minute TTL is plenty.
  */
 export const getListingAuthorName = unstable_cache(
   async (userId: string) => _getListingAuthorName(userId),
   ["marketplace-author-name"],
-  { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  { revalidate: 300 }
 );
 
 /**

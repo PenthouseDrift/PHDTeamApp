@@ -1,6 +1,6 @@
+import { ReportHeader } from "@/components/admin/ReportHeader";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { getDriftClashReport } from "@/actions/admin/drift-clash-report";
 import DriftClashReportClient from "./DriftClashReportClient";
 
@@ -15,27 +15,9 @@ export default async function AdminDriftClashReportPage() {
   const report = await getDriftClashReport();
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8 space-y-8">
-      <div className="mx-auto max-w-6xl space-y-8">
-        {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-6">
-          <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-3xl font-black shadow-sm shrink-0">
-              🏁
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">Drift Clash Report</h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">P-Credit sales in total and month by month</p>
-            </div>
-          </div>
-          <Link
-            data-page-back
-            href="/admin/activity"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 transition-colors bg-zinc-100 dark:bg-zinc-800 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 self-start"
-          >
-            ← Reports
-          </Link>
-        </div>
+    <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8 space-y-5">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <ReportHeader href="/admin/activity/drift-clash">P-Credit purchases by bundle and month.</ReportHeader>
 
         <DriftClashReportClient report={report} />
 

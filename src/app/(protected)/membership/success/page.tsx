@@ -64,7 +64,7 @@ export default async function MembershipSuccessPage({ searchParams }: PageProps)
     <div className="min-h-full bg-zinc-50 dark:bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-lg space-y-6">
         {isActive ? (
-          <div className="rounded-xl bg-white p-6 text-center space-y-4">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 text-center space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-500/10">
               <svg
                 className="h-8 w-8 text-green-400"
@@ -101,7 +101,7 @@ export default async function MembershipSuccessPage({ searchParams }: PageProps)
             </Link>
           </div>
         ) : (
-          <div className="rounded-xl bg-white p-6 text-center space-y-4">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 text-center space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/10">
               <svg
                 className="h-8 w-8 text-amber-400"
@@ -131,7 +131,7 @@ export default async function MembershipSuccessPage({ searchParams }: PageProps)
             <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
               <Link
                 href="/membership/success"
-                className="inline-flex items-center justify-center rounded-lg bg-zinc-700 px-6 py-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-600"
+                className="inline-flex items-center justify-center rounded-lg bg-zinc-700 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-600"
               >
                 Refresh
               </Link>

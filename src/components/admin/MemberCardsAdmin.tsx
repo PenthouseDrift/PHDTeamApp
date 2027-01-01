@@ -47,7 +47,7 @@ const panel = "rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:bo
 const inputClass =
   "w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100";
 const chip = (active: boolean) =>
-  `min-h-10 rounded-full border-2 px-4 text-xs font-bold ${
+  `min-h-11 rounded-xl border px-3 text-xs font-bold ${
     active
       ? "border-amber-500 bg-amber-500 text-black"
       : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -326,7 +326,7 @@ export function MemberCardsAdmin({
       </section>
 
       {/* Filters */}
-      <section className="space-y-3" aria-label="Filters">
+      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900" aria-label="Filters">
         <div>
           <label htmlFor="mc-search" className="sr-only">
             Search cards
@@ -335,15 +335,15 @@ export function MemberCardsAdmin({
             id="mc-search"
             type="search"
             className={inputClass}
-            placeholder="Search by name, driver, team, chassis or member"
+            placeholder="Search cards, cars or members"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Card type">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label="Card type">
           {CARD_TYPE_FILTERS.map((t) => (
             <button key={t.id} type="button" aria-pressed={kind === t.id} onClick={() => setKind(t.id)} className={chip(kind === t.id)}>
-              {t.id === "all" ? "All types" : `${t.icon} ${t.label}`} ({kindCounts[t.id]})
+              {t.id === "all" ? "All types" : t.label} ({kindCounts[t.id]})
             </button>
           ))}
         </div>

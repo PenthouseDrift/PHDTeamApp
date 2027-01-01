@@ -133,7 +133,7 @@ export default async function ProtectedLayout({
         user={userWithAvatar}
         unreadNotifications={unreadCount}
       />
-      <main className="pwa-protected-content flex-1 overflow-y-auto md:pt-0 flex flex-col">
+      <main className="club-workspace pwa-protected-content flex-1 overflow-y-auto md:pt-0 flex flex-col">
         <PullToRefresh>
           <div className="pwa-protected-bottom flex-1 flex flex-col md:pb-0">
             <BasketProvider>{children}</BasketProvider>

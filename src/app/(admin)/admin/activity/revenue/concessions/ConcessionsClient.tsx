@@ -56,6 +56,7 @@ function marginTone(pct: number): string {
 export default function ConcessionsClient({ initial }: { initial: ConcessionOverview }) {
   const [overview, setOverview] = useState<ConcessionOverview>(initial);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -76,13 +77,16 @@ export default function ConcessionsClient({ initial }: { initial: ConcessionOver
   }, [form]);
 
   function resetForm() {
+    setFormOpen(false);
     setForm(EMPTY_FORM);
     setEditingId(null);
     setError(null);
   }
 
   function startEdit(row: ConcessionRow) {
+    setFormOpen(true);
     setEditingId(row.id);
+    requestAnimationFrame(() => document.getElementById("concession-editor")?.scrollIntoView({ block: "nearest" }));
     setError(null);
     setForm({
       name: row.name,
@@ -143,7 +147,7 @@ export default function ConcessionsClient({ initial }: { initial: ConcessionOver
   return (
     <div className="space-y-8">
       {/* Overview summary — figures for one case of every item */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
         <SummaryCard label="Items" value={String(totals.itemCount)} />
         <SummaryCard label="Case cost (all items)" value={formatGBP(totals.totalCaseCost)} accent="text-indigo-600 dark:text-indigo-400" />
         <SummaryCard
@@ -155,22 +159,21 @@ export default function ConcessionsClient({ initial }: { initial: ConcessionOver
       </div>
 
       {/* Add / edit form */}
-      <form
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">Prices and margins</h2>
+        <button type="button" className="min-h-11 rounded-xl bg-amber-400 px-4 text-sm font-bold text-black hover:bg-amber-300"
+          aria-expanded={formOpen} aria-controls="concession-editor" onClick={() => formOpen ? resetForm() : setFormOpen(true)}>
+          {formOpen ? "Cancel" : "+ Add item"}
+        </button>
+      </div>
+      <form id="concession-editor" hidden={!formOpen}
         onSubmit={handleSubmit}
-        className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4"
+        className="scroll-mt-36 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4"
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">
-            {editingId ? "Edit item" : "Add item"}
-          </h2>
-          {editingId && (
-            <button type="button" onClick={resetForm} className="text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">
-              Cancel edit
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+        <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100">
+          {editingId ? "Edit item" : "Add item"}
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
           <label className="col-span-2 sm:col-span-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 space-y-1">
             <span>Name</span>
             <input
@@ -257,12 +260,12 @@ export default function ConcessionsClient({ initial }: { initial: ConcessionOver
         <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-6 py-16 text-center">
           <p className="text-4xl mb-3">🧃</p>
           <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">No items yet</p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Add drinks and snacks above to track their margins.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Choose Add item to start tracking margins.</p>
         </div>
       ) : (
         <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="report-frame overflow-x-auto">
+            <table className="report-table w-full text-sm">
               <thead className="bg-zinc-50 dark:bg-zinc-950/40 border-b border-zinc-200 dark:border-zinc-800 text-left">
                 <tr>
                   <th className="px-4 py-3 font-semibold text-zinc-500 dark:text-zinc-400">Item</th>
@@ -278,26 +281,26 @@ export default function ConcessionsClient({ initial }: { initial: ConcessionOver
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {items.map((row) => (
                   <tr key={row.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/20 transition-colors">
-                    <td className="px-4 py-3">
+                    <td data-title="" className="px-4 py-3">
                       <span className="font-bold text-zinc-900 dark:text-zinc-100">{row.name}</span>
                       <span className="block text-[10px] text-zinc-400 dark:text-zinc-500">{CATEGORY_LABEL[row.category]}</span>
                     </td>
-                    <td className="px-4 py-3 text-right text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                    <td data-label="Case cost" className="px-4 py-3 text-right text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                       {formatGBP(row.caseCost)}
                       <span className="block text-[10px] text-zinc-400 dark:text-zinc-500">×{row.unitsPerCase}</span>
                     </td>
-                    <td className="px-4 py-3 text-right text-zinc-600 dark:text-zinc-400">{formatGBP(row.metrics.costPerUnit)}</td>
-                    <td className="px-4 py-3 text-right text-zinc-600 dark:text-zinc-400">{formatGBP(row.sellPrice)}</td>
-                    <td className={`px-4 py-3 text-right font-semibold ${marginTone(row.metrics.profitPerUnit)}`}>
+                    <td data-label="Cost per unit" className="px-4 py-3 text-right text-zinc-600 dark:text-zinc-400">{formatGBP(row.metrics.costPerUnit)}</td>
+                    <td data-label="Selling price" className="px-4 py-3 text-right text-zinc-600 dark:text-zinc-400">{formatGBP(row.sellPrice)}</td>
+                    <td data-label="Profit per unit" className={`px-4 py-3 text-right font-semibold ${marginTone(row.metrics.profitPerUnit)}`}>
                       {formatGBP(row.metrics.profitPerUnit)}
                     </td>
-                    <td className={`px-4 py-3 text-right font-semibold ${marginTone(row.metrics.marginPct)}`}>
+                    <td data-label="Margin" className={`px-4 py-3 text-right font-semibold ${marginTone(row.metrics.marginPct)}`}>
                       {row.metrics.marginPct}%
                     </td>
-                    <td className="px-4 py-3 text-right font-black text-emerald-600 dark:text-emerald-400">
+                    <td data-label="Case profit" className="px-4 py-3 text-right font-black text-emerald-600 dark:text-emerald-400">
                       {formatGBP(row.metrics.caseProfit)}
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <td data-actions="" className="px-4 py-3 text-right whitespace-nowrap">
                       <button
                         onClick={() => startEdit(row)}
                         className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-3"

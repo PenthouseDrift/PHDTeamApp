@@ -15,6 +15,7 @@ import {
   getReservation,
   insertReservation,
   listActiveForUser,
+  listActiveForListing,
   listAllActive,
   type ReservationRecord,
 } from "@/lib/marketplace-reservations";
@@ -301,7 +302,7 @@ export interface ReservationContext {
  * Viewer-specific reservation info for the marketplace pages. Never cached and
  * never shared: a member gets only their own, an admin also gets the holders.
  */
-export async function getReservationContext(): Promise<ReservationContext> {
+export async function getReservationContext(listingId?: string): Promise<ReservationContext> {
   const empty: ReservationContext = { mine: {}, all: {} };
   const session = await auth();
   const viewerId = session?.user?.id;
@@ -314,7 +315,7 @@ export async function getReservationContext(): Promise<ReservationContext> {
   };
 
   if (session.user.role === "admin") {
-    const active = await listAllActive();
+    const active = listingId ? await listActiveForListing(listingId) : await listAllActive();
     const ids = [...new Set(active.map((r) => r.userId))];
     const names = new Map<string, string>();
     await Promise.all(ids.map(async (id) => names.set(id, await memberName(id))));
@@ -325,6 +326,6 @@ export async function getReservationContext(): Promise<ReservationContext> {
     };
   }
 
-  const mine = await listActiveForUser(viewerId);
+  const mine = (await listActiveForUser(viewerId)).filter(r => !listingId || r.listingId === listingId);
   return { mine: group(mine.map((r) => toView(r))), all: {} };
 }

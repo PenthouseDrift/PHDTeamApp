@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { TrackLines } from "@/components/new-shell/TrackLines";
 import { headers } from "next/headers";
 import { signIn } from "@/lib/auth";
 import { isDriftClashHost } from "@/lib/app-host";
@@ -11,12 +13,16 @@ export default async function SignInPage({
   const h = await headers();
   const driftClash = isDriftClashHost(h.get("x-forwarded-host") ?? h.get("host"));
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+    <div className="relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-zinc-950 px-5 py-10">
+      <TrackLines />
       <div className="bg-white dark:bg-zinc-900 rounded-2xl p-8 w-full max-w-md shadow-lg border border-zinc-200 dark:border-zinc-800">
         <div className="flex justify-center mb-6">
-          <img src="/icons/icon-192.png" alt={driftClash ? "Drift Clash" : "Penthouse Drift"} className="h-12 w-12" />
+          <Image unoptimized width={64} height={64} src="/icons/icon-192.png" alt={driftClash ? "Drift Clash" : "Penthouse Drift"} className="size-16 rounded-2xl" />
         </div>
-        <p className="text-zinc-500 dark:text-zinc-400 text-center mb-8">
+        <h1 className="mb-2 text-center text-2xl font-black italic uppercase tracking-tight text-zinc-950 dark:text-white">
+          {driftClash ? "Drift" : "Penthouse "} <span className="text-amber-600 dark:text-amber-400">{driftClash ? "Clash" : "Drift"}</span>
+        </h1>
+        <p className="mb-6 text-center text-sm text-zinc-600 dark:text-zinc-300">
           {driftClash ? "Sign in to play Drift Clash" : "Sign in to access the track"}
         </p>
 
@@ -51,7 +57,7 @@ async function SignInContent({
       >
         <button
           type="submit"
-          className="w-full flex items-center justify-center gap-3 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium py-3 px-4 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-sm"
+          className="w-full flex items-center justify-center gap-3 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold py-3.5 px-4 rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-sm"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path

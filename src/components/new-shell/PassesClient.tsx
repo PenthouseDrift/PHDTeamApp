@@ -1,5 +1,6 @@
 "use client";
 
+import { TrackLines } from "./TrackLines";
 import { useState } from "react";
 import Link from "next/link";
 import { formatGBP } from "@/lib/activity-pricing";
@@ -98,14 +99,16 @@ export function PassesClient({
 
       {/* Membership status */}
       {isStaff ? (
-        <section className="rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 p-5 text-white shadow-sm">
-          <p className="text-[11px] font-black uppercase tracking-widest opacity-80">Staff</p>
+        <section className="relative isolate overflow-hidden rounded-2xl bg-zinc-950 p-5 text-white shadow-sm">
+          <TrackLines />
+          <p className="text-[11px] font-black uppercase tracking-widest text-amber-400">Staff</p>
           <h2 className="mt-1 text-xl font-black">Permanent track access</h2>
           <p className="mt-1 text-sm opacity-90">No membership or passes needed to check in.</p>
         </section>
       ) : membership.active ? (
-        <section className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 p-5 text-white shadow-sm">
-          <p className="text-[11px] font-black uppercase tracking-widest opacity-80">Membership active</p>
+        <section className="relative isolate overflow-hidden rounded-2xl bg-zinc-950 p-5 text-white shadow-sm">
+          <TrackLines />
+          <p className="text-[11px] font-black uppercase tracking-widest text-amber-400">Membership active</p>
           <h2 className="mt-1 text-2xl font-black">
             {membership.isLastDay
               ? "Last day today"
@@ -116,8 +119,9 @@ export function PassesClient({
           </p>
         </section>
       ) : (
-        <section className="rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 p-5 text-black shadow-sm">
-          <p className="text-[11px] font-black uppercase tracking-widest opacity-80">No active membership</p>
+        <section className="relative isolate overflow-hidden rounded-2xl bg-zinc-950 p-5 text-white shadow-sm">
+          <TrackLines />
+          <p className="text-[11px] font-black uppercase tracking-widest text-amber-400">No active membership</p>
           <h2 className="mt-1 text-xl font-black">Join for unlimited track access</h2>
           <p className="mt-1 text-sm font-medium opacity-90">
             {membershipDays} days of track access. Or just buy a pass for the days you visit.
@@ -128,12 +132,12 @@ export function PassesClient({
       {/* Wallet balances */}
       <section className="grid grid-cols-2 gap-3" aria-label="Your wallet">
         <div className={card}>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-500">Day passes</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">Day passes</p>
           <p className="mt-1 text-3xl font-black text-zinc-900 dark:text-white">{wallet.dayPasses}</p>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">1 pass = 1 track day</p>
         </div>
         <div className={card}>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-500">Rental hours</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">Rental hours</p>
           <p className="mt-1 text-3xl font-black text-zinc-900 dark:text-white">{wallet.rentalHours}</p>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Rent a car by the hour</p>
         </div>
@@ -145,7 +149,7 @@ export function PassesClient({
         </div>
       )}
 
-      <h2 className="px-1 pt-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Get more</h2>
+      <h2 className="px-1 pt-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Buy passes or membership</h2>
 
       {/* Membership */}
       <section className={`${card} space-y-4`}>

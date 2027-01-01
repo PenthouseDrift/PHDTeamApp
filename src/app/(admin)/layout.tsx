@@ -59,7 +59,7 @@ export default async function AdminLayout({
   return (
     <div className="fixed inset-0 flex bg-zinc-50 dark:bg-zinc-950">
       <AdminNavigation user={userWithAvatar} unreadNotifications={unreadCount} />
-      <main className="pwa-admin-content flex-1 overflow-y-auto md:pt-0 md:pb-0">
+      <main className="club-workspace pwa-admin-content flex-1 overflow-y-auto md:pt-0 md:pb-0">
         {children}
       </main>
     </div>

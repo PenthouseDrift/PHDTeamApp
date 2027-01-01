@@ -61,7 +61,7 @@ export default async function PassesPage() {
         <div>
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Passes</h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Your membership and wallet, and everything you need to get on track.
+            Check your balance, top up or join the club.
           </p>
         </div>
 

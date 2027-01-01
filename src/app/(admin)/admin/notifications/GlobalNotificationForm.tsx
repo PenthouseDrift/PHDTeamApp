@@ -80,7 +80,7 @@ export function GlobalNotificationForm({ adminId }: { adminId: string }) {
   return (
     <form onSubmit={handleSubmit} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 space-y-4 shadow-sm">
       <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-        <span>📢</span> Send Global Broadcast Notification
+        Compose notification
       </h2>
 
       {success && (
@@ -98,11 +98,12 @@ export function GlobalNotificationForm({ adminId }: { adminId: string }) {
       )}
 
       <div className="space-y-1.5">
-        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+        <label htmlFor="broadcast-title" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
           Notification Title
         </label>
         <input
           type="text"
+          id="broadcast-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g. 🏁 Track Event Today! or ⚠️ Track Maintenance Update"
@@ -112,11 +113,12 @@ export function GlobalNotificationForm({ adminId }: { adminId: string }) {
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+        <label htmlFor="broadcast-message" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
           Message Body
         </label>
         <textarea
           rows={3}
+          id="broadcast-message"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Enter the broadcast message to deliver to all track members..."
@@ -126,11 +128,12 @@ export function GlobalNotificationForm({ adminId }: { adminId: string }) {
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+        <label htmlFor="broadcast-url" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
           Target Click URL (Optional)
         </label>
         <input
           type="text"
+          id="broadcast-url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="/marketplace or /wallet"
@@ -163,17 +166,17 @@ export function GlobalNotificationForm({ adminId }: { adminId: string }) {
           disabled={isPending || isTesting || !isFormValid}
           className="rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-amber-500/15 dark:hover:bg-amber-500/15 border border-zinc-300 dark:border-zinc-700 px-4 py-3 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:text-amber-600 dark:hover:text-amber-400 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
         >
-          <span>🧪</span>
-          <span>{isTesting ? "Pinging Your Device..." : "Test Alert on My Device First"}</span>
+
+          <span>{isTesting ? "Pinging Your Device..." : "Test on my device"}</span>
         </button>
 
         <button
           type="submit"
           disabled={isPending || isTesting || !isFormValid}
-          className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3 text-sm font-bold text-black shadow-md hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+          className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-black shadow-md hover:bg-amber-300 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
         >
-          <span>📢</span>
-          <span>{isPending ? "Broadcasting..." : "Broadcast to All Members"}</span>
+
+          <span>{isPending ? "Broadcasting..." : "Send to all members"}</span>
         </button>
       </div>
     </form>

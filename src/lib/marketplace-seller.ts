@@ -13,3 +13,17 @@ export function listingSellerName(
 ): string {
   return listing.soldByPhd || listing.soldByAsboRc ? PHD_SELLER_NAME : memberName;
 }
+
+// ASBO sales are handled by Penthouse, but facilitatedByPhd is specifically
+// the member payout ledger. A sale can never belong to both ledgers.
+export function memberPayoutEnabled(asbo: boolean, facilitated?: boolean) {
+  return !asbo && facilitated === true;
+}
+
+export function stockLocation(asbo: boolean, location?: string, atTrack?: boolean) {
+  const onsite = atTrack ?? asbo;
+  return {
+    atTrack: onsite,
+    location: location?.trim() || (asbo && onsite ? PHD_SELLER_NAME : ""),
+  };
+}

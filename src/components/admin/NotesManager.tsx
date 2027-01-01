@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { RichTextEditor } from "@/components/admin/RichTextEditor";
 import { createNote, updateNote, deleteNote, type AdminNote } from "@/actions/admin/notes";
@@ -55,9 +55,9 @@ export function NotesManager({ initialNotes }: { initialNotes: AdminNote[] }) {
       <button
         type="button"
         onClick={openNew}
-        className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-black text-base flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-[0.99] border border-green-500/40"
+        className="min-h-11 w-full rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold text-black hover:bg-amber-300 sm:w-auto"
       >
-        <span className="text-xl">✚</span> Add Note
+        + Add note
       </button>
 
       {feedback && (
@@ -76,13 +76,13 @@ export function NotesManager({ initialNotes }: { initialNotes: AdminNote[] }) {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {notes.map((note) => (
             <article
               key={note.id}
               className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-sm flex flex-col"
             >
-              <div className="flex items-start justify-between gap-3 mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100 break-words">
                   {note.title}
                 </h3>
@@ -90,16 +90,16 @@ export function NotesManager({ initialNotes }: { initialNotes: AdminNote[] }) {
                   <button
                     onClick={() => openEdit(note)}
                     title="Edit note"
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors"
+                    className="min-h-10 rounded-lg px-3 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors"
                   >
-                    ✏️
+                    Edit
                   </button>
                   <button
                     onClick={() => setConfirmDeleteId(note.id)}
                     title="Delete note"
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+                    className="min-h-10 rounded-lg px-3 text-xs font-bold text-red-600 dark:text-red-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                   >
-                    🗑️
+                    Delete
                   </button>
                 </div>
               </div>

@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { PHD_SELLER_NAME, stockLocation } from "@/lib/marketplace-seller";
+import { DEFAULT_PENTHOUSE_CUT_PCT, round2 } from "@/lib/asbo-rc";
 import ImageUploader from "@/components/ui/ImageUploader";
 import { createListing, updateListing } from "@/actions/marketplace";
 import type { MarketplaceListing, MarketplaceCategory } from "@/types";
-import { MARKETPLACE_CATEGORIES } from "@/types";
+import { departments, departmentFor, productTypeFor } from "@/lib/marketplace-categories";
 
 const MAX_DESCRIPTION_LENGTH = 1000;
 const MAX_TITLE_LENGTH = 80;
@@ -56,6 +58,8 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
   const [location, setLocation] = useState(listing?.location ?? "");
   const [description, setDescription] = useState(listing?.description ?? "");
   const [category, setCategory] = useState<MarketplaceCategory | "">(listing?.category ?? "");
+  const department = departmentFor(category);
+  const suggestedType = productTypeFor("", title);
   const [contactName, setContactName] = useState(listing?.contactName ?? "");
   const [contactMethod, setContactMethod] = useState<ContactMethod>(
     listing?.contactMethod ?? "email"
@@ -64,7 +68,7 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
   const [atTrack, setAtTrack] = useState(listing?.atTrack ?? false);
   const [meetAtTrack, setMeetAtTrack] = useState(listing?.meetAtTrack ?? false);
   const [quantity, setQuantity] = useState(
-    listing?.quantity && listing.quantity > 0 ? String(listing.quantity) : "1"
+    String(listing?.soldByAsboRc && !listing.hasVariations ? listing.quantity : listing?.quantity || 1)
   );
   const [soldByAsboRc, setSoldByAsboRc] = useState(listing?.soldByAsboRc ?? false);
   const [soldByPhd, setSoldByPhd] = useState(listing?.soldByPhd ?? false);
@@ -146,6 +150,12 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
   // Sold-by-PHD / ASBO consignment, OR a member's own item facilitated by PHD.
   const handledAtTrack = effectiveSoldByPhd || facilitatedByPhd;
 
+  const supplier = soldByAsboRc ? "asbo" : soldByPhd && !facilitatedByPhd ? "club" : "member";
+  const minQuantity = soldByAsboRc && listing?.soldByAsboRc && listing.quantity === 0 && !listing.hasVariations ? 0 : 1;
+  const cutPct = listing?.penthouseCutPct ?? DEFAULT_PENTHOUSE_CUT_PCT;
+  const base = Number(consignmentPrice) || Number(price);
+  const due = round2(base - round2(base * cutPct / 100));
+
   // What still blocks posting, recomputed live so the button never fails silently.
   const priceInvalid = price.trim() !== "" && (Number.isNaN(Number(price)) || Number(price) < 0);
   const missing: string[] = [];
@@ -164,16 +174,24 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
     if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [error]);
 
-  // Ticking "Provided by ASBO-RC" auto-selects "Sold by PHD" and clears the
-  // member-facilitated flag (they're mutually exclusive — club stock vs a
-  // member's own item).
-  const handleToggleAsboRc = (checked: boolean) => {
-    setSoldByAsboRc(checked);
-    if (checked) {
-      setSoldByPhd(true);
-      setFacilitatedByPhd(false);
+  // Keep the existing storage model. PHD stock and ASBO use the club
+  // seller badge. Only a member selling through PHD needs an owner payout.
+  const previousLocation = useRef({ location, atTrack });
+  function chooseSupplier(next: "club" | "asbo" | "member") {
+    if (next === supplier) return;
+    if (next === "asbo") {
+      previousLocation.current = { location, atTrack };
+      const site = stockLocation(true);
+      setAtTrack(site.atTrack);
+      setLocation(site.location);
+    } else if (supplier === "asbo") {
+      if (location === PHD_SELLER_NAME) setLocation(previousLocation.current.location);
+      setAtTrack(previousLocation.current.atTrack);
     }
-  };
+    setSoldByAsboRc(next === "asbo");
+    setSoldByPhd(next !== "member");
+    setFacilitatedByPhd(false);
+  }
 
   // Ticking "Facilitated by PHD" clears the ASBO-RC consignment flag.
   const handleToggleFacilitated = (checked: boolean) => {
@@ -233,9 +251,9 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
       setError("Owner payout can't be higher than the sell price.");
       return;
     }
-    const quantityNum = Math.max(1, Math.floor(Number(quantity) || 1));
-    if (!hasVariations && (Number.isNaN(quantityNum) || quantityNum < 1)) {
-      setError("Quantity must be at least 1.");
+    const quantityNum = hasVariations ? 1 : Math.floor(Number(quantity));
+    if (!hasVariations && (Number.isNaN(quantityNum) || quantityNum < minQuantity)) {
+      setError("Enter a valid stock quantity.");
       return;
     }
 
@@ -258,8 +276,8 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
           id: v.id,
           name: v.name.trim(),
           price: Number(v.price),
-          consignmentPrice: v.consignmentPrice.trim() === "" ? undefined : Number(v.consignmentPrice),
-          ownerPayoutPrice: v.ownerPayoutPrice.trim() === "" ? undefined : Number(v.ownerPayoutPrice),
+          consignmentPrice: !soldByAsboRc || v.consignmentPrice.trim() === "" ? undefined : Number(v.consignmentPrice),
+          ownerPayoutPrice: !facilitatedByPhd || v.ownerPayoutPrice.trim() === "" ? undefined : Number(v.ownerPayoutPrice),
           quantity: Math.floor(Number(v.quantity)),
         }))
         .filter((v) => v.name.length > 0);
@@ -372,7 +390,6 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
         } else {
           router.push("/marketplace");
         }
-        router.refresh();
       } else {
         setError(result.error);
       }
@@ -381,16 +398,43 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {canSellForAsboRc && (
+        <fieldset className="space-y-3 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-700">
+          <legend className="px-1 text-sm font-bold">Who supplies this product?</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(["member", "club", "asbo"] as const).map((source) => {
+              if (source === "club" && !isAdmin && supplier !== "club") return null;
+              return (
+                <label key={source} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${supplier === source
+                  ? "border-amber-400 bg-amber-50 text-zinc-950 dark:bg-amber-400/10 dark:text-amber-300"
+                  : "border-zinc-200 dark:border-zinc-700"}`}>
+                  <input type="radio" name="supplier" value={source} checked={supplier === source}
+                    onChange={() => chooseSupplier(source)} className="size-4 shrink-0 accent-amber-500" />
+                  {source === "asbo" ? "Provided by ASBO-RC" : source === "club" ? "Penthouse Drift" : "Member"}
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-sm text-zinc-600 dark:text-zinc-300" aria-live="polite">
+            {supplier === "asbo" ? "Facilitated by Penthouse Drift on behalf of ASBO-RC. Included in the ASBO-RC report."
+              : supplier === "club" ? "Facilitated by Penthouse Drift. The club keeps the full sale. No ASBO-RC or member payout."
+              : "Member stock. Choose below whether Penthouse handles the sale for the owner."}
+          </p>
+        </fieldset>
+      )}
+
       {/* Admin: choose/reassign the listing owner. The chosen member becomes the
           owner — it shows under their profile, not the admin's. In edit mode
           this reassigns an existing listing to a different member. */}
       {canSellOnBehalf && (
         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-500/30 dark:bg-amber-500/5">
           <label className="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-            {isEdit ? "Listing owner" : "Listing on behalf of"}
+            {supplier !== "member" ? "Listing manager" : isEdit ? "Listing owner" : "Listing on behalf of"}
           </label>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {isEdit
+            {supplier !== "member"
+              ? "This account can manage the listing. It receives no member payout."
+              : isEdit
               ? "Reassign this listing to a different member. It will appear under their profile and any payout is owed to them."
               : "Pick a member to sell for. The listing will appear under their profile and any payout is owed to them. Leave as “Myself” to list it as your own."}
           </p>
@@ -526,26 +570,31 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
         />
       </div>
 
-      {/* Category */}
-      <div className="space-y-2">
-        <label htmlFor="category" className="block text-sm font-medium text-zinc-600 dark:text-zinc-300">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="min-w-0 text-sm font-semibold">
           Category
+          <select id="category" value={department?.name ?? ""}
+            onChange={e => setCategory(e.target.value as MarketplaceCategory)}
+            className="mt-2 min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 dark:border-zinc-700 dark:bg-zinc-900">
+            <option value="" disabled>Choose a category…</option>
+            {departments.map(({name}) => <option key={name}>{name}</option>)}
+          </select>
         </label>
-        <select
-          id="category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value as MarketplaceCategory | "")}
-          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-3 text-sm text-zinc-900 transition-colors focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-        >
-          <option value="" disabled>
-            Choose a category…
-          </option>
-          {MARKETPLACE_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+        <label className="min-w-0 text-sm font-semibold">
+          Product type <span className="font-normal text-zinc-500">(optional)</span>
+          <select disabled={!department} value={category}
+            onChange={e => setCategory(e.target.value as MarketplaceCategory)}
+            className="mt-2 min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900">
+            <option value={department?.name ?? ""}>{department ? "General" : "Choose a category first"}</option>
+            {department?.types.map(type => <option key={type}>{type}</option>)}
+          </select>
+        </label>
+        {suggestedType && (!category || category === department?.name) && (
+          <button type="button" onClick={() => setCategory(suggestedType)}
+            className="min-h-11 rounded-xl bg-amber-100 px-3 py-2 text-left text-sm font-bold text-amber-950 sm:col-span-2 dark:bg-amber-400/15 dark:text-amber-300">
+            Use suggested category · {departmentFor(suggestedType)?.name} → {suggestedType}
+          </button>
+        )}
       </div>
 
       {/* Price + Location */}
@@ -602,9 +651,13 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
             className="w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-900 placeholder-zinc-400 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            The price the ASBO-RC 7% split is based on. ASBO is owed 93% of this; anything the
-            sell price above is kept entirely by Penthouse. Leave blank to use the sell price.
+            Penthouse keeps {cutPct}% of the consignment price plus any markup. Blank or zero uses the sell price.
           </p>
+          {base > 0 && base <= Number(price) && (
+            <p className="text-sm font-semibold tabular-nums" aria-live="polite">
+              Per unit · ASBO-RC £{due.toFixed(2)} · Penthouse £{(Number(price) - due).toFixed(2)}
+            </p>
+          )}
         </div>
       )}
 
@@ -619,7 +672,7 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
           <button
             type="button"
             aria-label="Decrease quantity"
-            onClick={() => setQuantity((q) => String(Math.max(1, (Number(q) || 1) - 1)))}
+            onClick={() => setQuantity((q) => String(Math.max(minQuantity, (Number(q) || minQuantity) - 1)))}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-zinc-300 text-lg font-bold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
             −
@@ -628,23 +681,23 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
             id="quantity"
             type="number"
             inputMode="numeric"
-            min={1}
+            min={minQuantity}
             step={1}
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            onBlur={() => setQuantity((q) => String(Math.max(1, Math.floor(Number(q) || 1))))}
+            onBlur={() => setQuantity((q) => String(Math.max(minQuantity, Math.floor(Number(q) || minQuantity))))}
             className="h-11 w-24 rounded-lg border border-zinc-300 bg-white px-4 text-center text-sm font-semibold text-zinc-900 transition-colors focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
           <button
             type="button"
             aria-label="Increase quantity"
-            onClick={() => setQuantity((q) => String(Math.max(1, (Number(q) || 1) + 1)))}
+            onClick={() => setQuantity((q) => String(Math.max(minQuantity, (Number(q) || minQuantity) + 1)))}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-zinc-300 text-lg font-bold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
             +
           </button>
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            How many units are available (defaults to 1).
+            {soldByAsboRc ? "Units in stock now. Changing this does not record a sale." : "Total units, including any already sold."}
           </span>
         </div>
       </div>
@@ -835,7 +888,11 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
           id="atTrack"
           type="checkbox"
           checked={atTrack}
-          onChange={(e) => setAtTrack(e.target.checked)}
+          onChange={(e) => {
+            setAtTrack(e.target.checked);
+            if (soldByAsboRc && !e.target.checked && location === PHD_SELLER_NAME) setLocation("");
+            if (soldByAsboRc && e.target.checked && !location.trim()) setLocation(PHD_SELLER_NAME);
+          }}
           className="mt-0.5 h-5 w-5 shrink-0 rounded border-zinc-300 text-amber-500 focus:ring-amber-500 dark:border-zinc-600"
         />
         <span>
@@ -853,7 +910,7 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
           the owner's behalf at the track; the owner is paid their payout and the
           club keeps the rest. Hidden when the item is ASBO-RC consignment (that
           is club stock, a different thing). */}
-      {!soldByAsboRc && (
+      {supplier === "member" && (
         <div
           className={`rounded-lg border transition-colors ${
             facilitatedByPhd
@@ -892,7 +949,7 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
             <div className="space-y-2 border-t border-indigo-200 p-4 dark:border-indigo-500/30">
               {hasVariations ? (
                 <p className="text-sm font-medium text-indigo-900 dark:text-indigo-200">
-                  Set <strong>Your payout</strong> on each variation below. Leave a payout blank to
+                  Set <strong>Your payout</strong> on each variation above. Leave a payout blank to
                   keep that variation&apos;s full sell price.
                 </p>
               ) : (
@@ -929,70 +986,6 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
             </div>
           )}
         </div>
-      )}
-
-      {/* Sold by ASBO-RC — admins & ASBO-RC partners only */}
-      {/* Provided by ASBO-RC (consignment) — admins & ASBO-RC partners */}
-      {canSellForAsboRc && (
-        <label
-          htmlFor="soldByAsboRc"
-          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors ${
-            soldByAsboRc
-              ? "border-teal-400 bg-teal-50 dark:border-teal-500/50 dark:bg-teal-500/10"
-              : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/50"
-          }`}
-        >
-          <input
-            id="soldByAsboRc"
-            type="checkbox"
-            checked={soldByAsboRc}
-            onChange={(e) => handleToggleAsboRc(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 rounded border-zinc-300 text-teal-500 focus:ring-teal-500 dark:border-zinc-600"
-          />
-          <span>
-            <span className="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-              Provided by ASBO-RC
-            </span>
-            <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-              ASBO-RC consignment stock sold on their behalf. The price above is the RRP;
-              Penthouse Drift keeps 7% and the rest is owed to ASBO-RC. These items appear in
-              the ASBO-RC Reports{isAdmin ? " and are shown as \u201cSold by PHD\u201d to customers." : "."}
-            </span>
-          </span>
-        </label>
-      )}
-
-      {/* Sold by PHD badge — admins only (ASBO consignment implies it) */}
-      {isAdmin && (
-        <label
-          htmlFor="soldByPhd"
-          className={`flex items-start gap-3 rounded-lg border p-4 transition-colors ${
-            soldByAsboRc ? "cursor-not-allowed opacity-70" : "cursor-pointer"
-          } ${
-            effectiveSoldByPhd
-              ? "border-teal-400 bg-teal-50 dark:border-teal-500/50 dark:bg-teal-500/10"
-              : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/50"
-          }`}
-        >
-          <input
-            id="soldByPhd"
-            type="checkbox"
-            checked={effectiveSoldByPhd}
-            disabled={soldByAsboRc}
-            onChange={(e) => setSoldByPhd(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 rounded border-zinc-300 text-teal-500 focus:ring-teal-500 disabled:opacity-60 dark:border-zinc-600"
-          />
-          <span>
-            <span className="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-              Sold by PHD
-            </span>
-            <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-              Shows a &ldquo;Sold by PHD&rdquo; badge on the advert — for items Penthouse Drift
-              sells itself.
-              {soldByAsboRc && " Automatically on for ASBO-RC consignment items."}
-            </span>
-          </span>
-        </label>
       )}
 
       {/* Save as draft — admins & ASBO-RC only, create mode only. Lets staff
@@ -1059,10 +1052,9 @@ export function ListingForm({ mode, listing, viewerRole, members = [] }: Listing
           }`}
         >
           <span className="font-semibold">
-            {facilitatedByPhd && !effectiveSoldByPhd ? "Facilitated by PHD:" : "Sold by PHD:"}
+            Facilitated by Penthouse Drift
           </span>{" "}
-          buyers come to the track to buy in person, so no seller contact is shown on this
-          listing.
+          <p>Buyers deal with the club. Personal contact details stay hidden.</p>
         </div>
       ) : (
       <div className="space-y-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">

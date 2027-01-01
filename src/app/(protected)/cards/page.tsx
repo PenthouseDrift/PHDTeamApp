@@ -17,9 +17,9 @@ import {
   getFeaturedShowcaseCards,
   getPCredits,
   getTcgStoreConfig,
-  listActiveMarketListings,
+  marketOverview,
   listLiveCustomPacks,
-  withoutOdds,
+  packPreview,
 } from "@/tcg/storage";
 import { PrivateKnockout } from "@/tcg/tandem/PrivateKnockout";
 import { TcgApp } from "@/tcg/components/TcgApp";
@@ -136,7 +136,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
     getPCredits(userId),
     getTcgStoreConfig(),
     listLiveCustomPacks(),
-    listActiveMarketListings(),
+    marketOverview(params.tab === "marketplace"),
     getPlayerClashStats(userId),
     hasClashEarlyAccess(userId, session.user.role),
     listTandemClashChallengesAction(),
@@ -168,7 +168,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
   // Repair kits and Crew cards carry a picture of a few KB each, and most are copies of the same few. Send each picture once.
   const { cards: slimCards, images: cardImages } = dedupeDataImages(cards);
   // The Pack Store and Home only need a pack's first card (for its picture) up front; the full list is read when a pack is opened.
-  const slimPacks = customPacks.map(withoutOdds).map((p) => ({ ...p, setList: p.setList.slice(0, 1) }));
+  const slimPacks = customPacks.map(packPreview);
 
   // ?tab=clash opens Tandem Clash itself. The Play page (?tab=play) lists it with the other game modes.
   const requestedTab = params.tab as TcgTab | undefined;

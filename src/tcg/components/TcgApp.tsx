@@ -219,7 +219,7 @@ export function TcgApp({
   initialStandardPackEnabled?: boolean;
   initialPCreditBundles?: PCreditBundle[];
   initialCustomPacks: TcgCustomPackWithCards[];
-  initialListings: TcgMarketListing[];
+  initialListings: { count: number; rows: TcgMarketListing[] | null };
   initialClashStats: ClashPlayerStats;
   hasEarlyAccess?: boolean;
   checkoutConfirmed?: boolean;
@@ -249,7 +249,13 @@ export function TcgApp({
   const [reveal, setReveal] = useState<ReceivedCard[]>(initialReceived);
   const [packCredits, setPackCredits] = useState<number>(initialPackCredits);
   const [pCredits, setPCredits] = useState<number>(initialPCredits);
-  const [listings, setListings] = useState<TcgMarketListing[]>(initialListings);
+  const [listings, setListings] = useState(initialListings.rows);
+  const listingCount = useMemo(() => {
+    if (listings) return listings.length;
+    if (cards === initialCards) return initialListings.count;
+    const listed = (deck: MemberCard[]) => deck.reduce((n, c) => n + Number(Boolean(c.listingId)), 0);
+    return Math.max(0, Math.min(200, initialListings.count + listed(cards) - listed(initialCards)));
+  }, [cards, initialCards, initialListings, listings]);
   const [clashStats, setClashStats] = useState<ClashPlayerStats>(initialClashStats);
   // This month's Battle Pass as last loaded, with the Drift XP total at that moment. XP earned in games since then is added on
   // top (see `battlePass` below), so the bar on the HUD moves as you play. The Battle Pass tab refreshes the loaded copy.
@@ -332,7 +338,7 @@ export function TcgApp({
     if (synced.initialCards !== initialCards) setCards(initialCards);
     if (synced.initialPackCredits !== initialPackCredits) setPackCredits(initialPackCredits);
     if (synced.initialPCredits !== initialPCredits) setPCredits(initialPCredits);
-    if (synced.initialListings !== initialListings) setListings(initialListings);
+    if (synced.initialListings !== initialListings) setListings(initialListings.rows);
     if (synced.initialClashStats !== initialClashStats) setClashStats(initialClashStats);
     if (synced.initialBattlePass !== initialBattlePass) setBp({ view: initialBattlePass, base: initialClashStats.gameXp });
     if (synced.initialXpGift !== initialXpGift) setXpGift(initialXpGift);
@@ -450,7 +456,7 @@ export function TcgApp({
     badge:
       t.badge?.({
         cards: cards.length,
-        listings: listings.length,
+        listings: listingCount,
         packs: initialCustomPacks.length + 1,
         dailyWinAvailable: !clashStats.dailyWinClaimed,
         hasEarlyAccess,
@@ -567,7 +573,7 @@ export function TcgApp({
             const active = navActive === t.id;
             const badgeText = t.badge?.({
               cards: cards.length,
-              listings: listings.length,
+              listings: listingCount,
               packs: initialCustomPacks.length + 1,
               dailyWinAvailable: !clashStats.dailyWinClaimed,
               hasEarlyAccess,
@@ -827,7 +833,7 @@ export function TcgApp({
             onCardsChange={setCards}
             onPCreditsChange={setPCredits}
             onListingCreated={(newListing) => {
-              setListings((prev) => [
+              setListings((prev) => prev && [
                 newListing,
                 ...prev.filter(
                   (l) => l.id !== newListing.id && l.cardId !== newListing.cardId
@@ -835,7 +841,7 @@ export function TcgApp({
               ]);
             }}
             onListingRemoved={(cardId) => {
-              setListings((prev) => prev.filter((l) => l.cardId !== cardId));
+              setListings((prev) => prev && prev.filter((l) => l.cardId !== cardId));
             }}
           />
         </div>
@@ -880,7 +886,7 @@ export function TcgApp({
             setPCredits(nextPCredits);
             setCards((prev) => prev.filter((c) => !soldIds.includes(c.id)));
             // A sold card can't stay listed.
-            setListings((prev) => prev.filter((l) => !soldIds.includes(l.cardId)));
+            setListings((prev) => prev && prev.filter((l) => !soldIds.includes(l.cardId)));
           }}
         />
       )}

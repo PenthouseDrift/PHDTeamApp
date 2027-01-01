@@ -103,7 +103,7 @@ export async function createPhdFacilitatedSales(
   // payout + name so the ledger records what was actually sold.
   variantOverride?: { price: number; ownerPayoutPrice?: number; name: string }
 ): Promise<void> {
-  if (!listing.facilitatedByPhd || count <= 0) return;
+  if (listing.soldByAsboRc || !listing.facilitatedByPhd || count <= 0) return;
 
   const sellPrice = variantOverride ? variantOverride.price : listing.price || 0;
   const ownerPayout = variantOverride
@@ -172,7 +172,7 @@ export async function backfillFacilitatedPayouts(): Promise<
 
     // Every listing (incl. sold) that is marked Facilitated by PHD.
     const all = await getListings(2000, { includeSold: true });
-    const facilitated = all.filter((l) => l.facilitatedByPhd);
+    const facilitated = all.filter((l) => !l.soldByAsboRc && l.facilitatedByPhd);
 
     let listingsBackfilled = 0;
     let unitsCreated = 0;

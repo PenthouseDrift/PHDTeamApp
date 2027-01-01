@@ -234,11 +234,11 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
         </div>
 
         {draft.tiers.length > 0 && (
-          <div className="overflow-x-auto rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
+          <div className="report-frame overflow-x-auto rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
             <p className="mb-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
               What members have by each point (a Standard Pack is {fmt(initial.packPrice)} P)
             </p>
-            <table className="w-full min-w-[26rem] text-left text-xs">
+            <table className="report-table ladder-summary w-full text-left text-xs">
               <thead className="text-[11px] font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                 <tr>
                   <th scope="col" className="py-1 pr-3">
@@ -263,12 +263,12 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
                   const packs = ladderValue(got, initial.packPrice) / Math.max(1, initial.packPrice);
                   return (
                     <tr key={share} className="border-t border-zinc-200 dark:border-zinc-700">
-                      <td className="py-1 pr-3 font-bold tabular-nums">{fmt(xp)}</td>
-                      <td className="py-1 pr-3 tabular-nums">~{fmt(Math.round(xp / 15))}</td>
-                      <td className="py-1 pr-3 tabular-nums">
+                      <td data-label="Monthly XP" className="py-1 pr-3 font-bold tabular-nums">{fmt(xp)}</td>
+                      <td data-label="Approx. games" className="py-1 pr-3 tabular-nums">~{fmt(Math.round(xp / 15))}</td>
+                      <td data-label="Gifts" className="py-1 pr-3 tabular-nums">
                         {got.length} of {draft.tiers.length}
                       </td>
-                      <td className="py-1 tabular-nums">
+                      <td data-label="Worth" className="py-1 tabular-nums">
                         {fmt(totals.pCredits)} P{totals.packCredits > 0 ? ` + ${totals.packCredits} pack credit${totals.packCredits === 1 ? "" : "s"}` : ""} ≈ {packs.toFixed(1)} packs
                       </td>
                     </tr>
@@ -283,8 +283,8 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
         {draft.tiers.length === 0 ? (
           <p className={hint}>No gifts yet. Build a ladder above or add one.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-left text-sm">
+          <div className="report-frame overflow-x-auto">
+            <table className="report-table ladder-editor w-full text-left text-sm">
               <thead>
                 <tr className="text-xs font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                   <th scope="col" className="w-8 py-1.5 pr-2">
@@ -316,8 +316,8 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
                   const maxAmount = t.kind === "pcredits" ? MAX_P_REWARD : MAX_PACK_REWARD;
                   return (
                     <tr key={t.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                      <td className="py-1.5 pr-2 font-black text-zinc-500">{i + 1}</td>
-                      <td className="py-1.5 pr-2">
+                      <td data-label="Gift number" className="py-1.5 pr-2 font-black text-zinc-500">{i + 1}</td>
+                      <td data-label="Unlock XP" className="py-1.5 pr-2">
                         <input
                           type="number"
                           aria-label={`Gift ${i + 1}: XP needed`}
@@ -330,8 +330,8 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
                           onBlur={sortTiers}
                         />
                       </td>
-                      <td className="py-1.5 pr-2 text-xs font-bold text-zinc-500 dark:text-zinc-400">{gap > 0 ? `+${fmt(gap)}` : "–"}</td>
-                      <td className="py-1.5 pr-2">
+                      <td data-label="XP gap" className="py-1.5 pr-2 text-xs font-bold text-zinc-500 dark:text-zinc-400">{gap > 0 ? `+${fmt(gap)}` : "–"}</td>
+                      <td data-label="Reward" className="py-1.5 pr-2">
                         <select
                           aria-label={`Gift ${i + 1}: what it holds`}
                           className={input}
@@ -345,7 +345,7 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
                           <option value="packcredits">Pack credits</option>
                         </select>
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td data-label="Amount" className="py-1.5 pr-2">
                         <input
                           type="number"
                           aria-label={`Gift ${i + 1}: amount`}
@@ -356,7 +356,7 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
                           onChange={(e) => setTier(t.id, { amount: Number(e.target.value) || 1 })}
                         />
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td data-label="Secret" className="py-1.5 pr-2">
                         <input
                           type="checkbox"
                           aria-label={`Gift ${i + 1}: hide until opened`}
@@ -365,7 +365,7 @@ export function BattlePassAdmin({ initial }: { initial: BattlePassAdminData }) {
                           onChange={(e) => setTier(t.id, { secret: e.target.checked })}
                         />
                       </td>
-                      <td className="py-1.5 text-right">
+                      <td data-actions="" className="py-1.5 text-right">
                         <button
                           type="button"
                           className="rounded-lg px-2 py-1 text-xs font-bold text-red-600 hover:bg-red-500/10 dark:text-red-400"

@@ -528,9 +528,11 @@ function isPlainCarCard(card: Pick<MemberCard, "cardType" | "crewCardId" | "name
  * car counts towards how strong they are, however many they have). A rival is only a sample: their newest `RIVAL_SAMPLE` cards.
  */
 const RIVAL_SAMPLE = 200;
-async function loadCollection(userId: string, requireImage = true, limit: number | null = RIVAL_SAMPLE): Promise<{ cars: MemberCard[]; crew: MemberCard[] }> {
-  const ids = ((await redis.zrange(memberCardsIndexKey(userId), 0, limit === null ? -1 : limit - 1, { rev: true })) as string[]) || [];
-  if (ids.length === 0) return { cars: [], crew: [] };
+async function loadCollection(userId: string, requireImage = true, limit: number | null = RIVAL_SAMPLE, extraIds: string[] = []): Promise<{ cars: MemberCard[]; crew: MemberCard[] }> {
+  const indexed = ((await redis.zrange(memberCardsIndexKey(userId), 0, limit === null ? -1 : limit - 1, { rev: true })) as string[]) || [];
+  // Fallback rivals must own three distinct cars. Skip fetching the cards if even the index is too small.
+  const ids = extraIds.length ? [...new Set([...indexed, ...extraIds])] : indexed;
+  if (ids.length < (extraIds.length ? 3 : 1)) return { cars: [], crew: [] };
   const rows = await mgetCards(ids);
   const cars = new Map<string, MemberCard>();
   const crew = new Map<string, MemberCard>();
@@ -548,6 +550,8 @@ async function loadCollection(userId: string, requireImage = true, limit: number
 // community cards. Rivals' collections and the community cards are the same whoever asks and change slowly, and the player's own
 // barely changes between two battles, so each is kept for a short while on the server instead of being read again every time.
 const rivalCollectionCache = createTtlCache<{ cars: MemberCard[]; crew: MemberCard[] }>(90_000, 24);
+// Keep fallback samples separate: the fallback uses the newest 100 plus the specific community cars.
+const fallbackCollectionCache = createTtlCache<{ cars: MemberCard[]; crew: MemberCard[] }>(20_000, 24);
 const ownCollectionCache = createTtlCache<{ cars: MemberCard[]; crew: MemberCard[] }>(20_000, 24);
 
 const loadRivalCollection = (userId: string) => rivalCollectionCache.get(userId, () => loadCollection(userId));
@@ -616,7 +620,7 @@ async function pickMatchedOpponent(profile: PlayerProfile, candidateIds: string[
   for (const userId of candidateIds.slice(0, MATCH_CANDIDATES)) {
     const col = await loadRivalCollection(userId).catch(() => null);
     if (!col || col.cars.length === 0) continue;
-    const lead = [...col.cars].sort((a, b) => getCardPower(b) - getCardPower(a))[0];
+    const lead = col.cars.reduce((top, car) => getCardPower(car) > getCardPower(top) ? car : top);
     const match = matchCars(targets, col.cars, Math.random, { driver: lead.driver?.trim() || "PHD Rival", team: lead.team?.trim() || "Community Crew" }, profile.carPoints);
     if (!best || match.fit < best.match.fit) best = { userId, match, crew: col.crew, lead };
     // A member with real cards that all fit closely can't be beaten, so stop looking.
@@ -655,9 +659,9 @@ async function pickMatchedBoss(profile: PlayerProfile, avoidImages: Set<string>)
 const communityPoolCache = createTtlCache<StoredMemberCard[]>(60_000, 1);
 async function loadCommunityPoolSample(): Promise<StoredMemberCard[]> {
   await ensureCommunityPool();
-  let poolIds = (await redis.zrange(COMMUNITY_POOL_INDEX, 0, 199, { rev: true })) as string[];
+  let poolIds = (await redis.zrange(COMMUNITY_POOL_INDEX, 0, 99, { rev: true })) as string[];
   if (!poolIds || poolIds.length < 3) {
-    poolIds = (await redis.zrange(ALL_MEMBER_CARDS_INDEX, 0, 199, { rev: true })) as string[];
+    poolIds = (await redis.zrange(ALL_MEMBER_CARDS_INDEX, 0, 99, { rev: true })) as string[];
   }
   if (!poolIds || poolIds.length === 0) return [];
   const rawRows = await redis.mget(...poolIds.slice(0, 100).map((id) => memberCardKey(String(id))));
@@ -712,44 +716,14 @@ export async function pickClashOpponent(excludeUserId?: string): Promise<ClashOp
         const shuffledRivalUserIds = rivalUserIds.slice().sort(() => Math.random() - 0.5);
 
         for (const candidateUserId of shuffledRivalUserIds) {
-          let driverCars: MemberCard[] = [];
-          let driverCrewCards: MemberCard[] = [];
-
-          // Check user's card collection from their personal index
-          const userCardIds = (await redis.zrange(memberCardsIndexKey(candidateUserId), 0, 99, {
-            rev: true,
-          })) as string[];
-
-          // Combine with any cards already seen for this user in sample
-          const seenCardIds = (rivalUserMap.get(candidateUserId) || []).map((c) => c.id);
-          const combinedCardIds = Array.from(new Set([...(userCardIds || []), ...seenCardIds]));
-
-          if (combinedCardIds.length > 0) {
-            const userRows = await redis.mget(
-              ...combinedCardIds.map((id) => memberCardKey(String(id)))
-            );
-            for (const row of userRows) {
-              const parsed = parseStoredCard(row);
-              if (!parsed || parsed.archived || !parsed.imageUrl) continue;
-              // STRICT GUARD: Must strictly belong to this rival user, and NEVER to the current player
-              if (parsed.userId !== candidateUserId) continue;
-              if (excludeUserId && parsed.userId === excludeUserId) continue;
-
-              if (isCrewCard(parsed)) {
-                driverCrewCards.push(publicCard(parsed));
-              } else if (isPlainCarCard(parsed)) {
-                driverCars.push(publicCard(parsed));
-              }
-              // Repair Kits, debuff and track cards are neither: the rival can't drive them.
-            }
-          }
-
-          // Deduplicate cards by ID
-          const uniqueCarsMap = new Map<string, MemberCard>();
-          for (const car of driverCars) {
-            uniqueCarsMap.set(car.id, car);
-          }
-          driverCars = Array.from(uniqueCarsMap.values());
+          if (candidateUserId === excludeUserId) continue;
+          const seenIds = (rivalUserMap.get(candidateUserId) ?? []).map((c) => c.id);
+          const sample = await fallbackCollectionCache.get(JSON.stringify([candidateUserId, seenIds]), () =>
+            loadCollection(candidateUserId, true, 100, seenIds)
+          );
+          // The cached arrays must stay in newest-first order for other requests.
+          const driverCars = [...sample.cars];
+          const driverCrewCards = [...sample.crew];
 
           // STRICT REQUIREMENT: Only accept this rival if they actually own AT LEAST 3 car cards!
           // We NEVER pad with cards from other users or fake loaners.
@@ -765,12 +739,6 @@ export async function pickClashOpponent(excludeUserId?: string): Promise<ClashOp
             driverCars[2],
           ];
 
-          // Deduplicate crew cards by ID
-          const uniqueCrewMap = new Map<string, MemberCard>();
-          for (const crew of driverCrewCards) {
-            uniqueCrewMap.set(crew.id, crew);
-          }
-          driverCrewCards = Array.from(uniqueCrewMap.values());
           driverCrewCards.sort((a, b) => getCardPower(b) - getCardPower(a));
 
           // Select Challenger's 3 Crew Cards: pick their BEST owned Crew Cards, filling missing slots with Loaners

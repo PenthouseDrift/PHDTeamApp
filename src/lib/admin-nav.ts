@@ -84,12 +84,13 @@ const TITLES: Array<[string, string]> = [
   ["/admin/members", "Members"],
   ["/admin/users", "Members"],
   ["/admin/activity/revenue/monthly", "Monthly revenue"],
-  ["/admin/activity/revenue/concessions", "Concessions"],
+  ["/admin/activity/revenue/concessions", "Drinks & snacks"],
   ["/admin/activity/revenue", "Today's revenue"],
   ["/admin/activity/log", "Activity log"],
+  ["/admin/activity/drift-clash", "Game sales"],
   ["/admin/activity", "Reports"],
   ["/admin/history", "Check-in history"],
-  ["/admin/facilitated-sales", "Facilitated sales"],
+  ["/admin/facilitated-sales", "Owner payouts"],
   ["/admin/asbo-rc", "ASBO-RC"],
   ["/admin/click-collect", "Click & Collect"],
   ["/admin/events", "Events"],
@@ -106,7 +107,7 @@ const TITLES: Array<[string, string]> = [
   ["/admin/notifications", "Global alerts"],
   ["/admin/facebook", "Facebook"],
   ["/admin/gallery", "Website gallery"],
-  ["/admin/more", "More"],
+  ["/admin/more", "Admin tools"],
 ];
 
 export function adminTitleFor(pathname: string): string {

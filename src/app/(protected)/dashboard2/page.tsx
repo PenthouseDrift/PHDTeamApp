@@ -13,6 +13,7 @@ import { isUserCheckedInToday, getSelfCheckInStatus } from "@/actions/admin/chec
 import { getBuyerCheckout } from "@/lib/buyer-checkout";
 import { processSuccessfulPaymentReference } from "@/lib/membership-activation";
 import { getUpcomingEvents, getBulkEventRSVPs } from "@/actions/events";
+import { getWishlistTotals } from "@/actions/asbo-rc-wishlist";
 import { getAsboRcReport } from "@/actions/asbo-rc";
 import { AsboRcReportsSummary } from "@/components/asbo-rc/AsboRcReportsSummary";
 import { CheckInPanel } from "@/components/new-shell/CheckInPanel";
@@ -106,6 +107,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     selfCheckInActive,
     upcomingEvents,
     asboRcReport,
+    requests,
     battlePass,
   ] = await Promise.all([
     getMembership(userId),
@@ -116,6 +118,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     // Cached for 60s inside getUpcomingEvents, so this adds no DB load per view.
     getUpcomingEvents(),
     isAsboRc ? getAsboRcReport() : Promise.resolve(null),
+    isAsboRc ? getWishlistTotals() : Promise.resolve(null),
     loadBattlePassConfig(),
   ]);
 
@@ -195,12 +198,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   );
   const prioritiseCheckIn = selfCheckInActive || alreadyCheckedIn || Boolean(justPaid);
 
+  // When staff check-in is closed, there is no check-in panel under the session.
+  const compactStaffHome = isStaff && !prioritiseCheckIn;
+
   return (
     <div className="min-h-full bg-zinc-50 px-4 py-5 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className="mx-auto max-w-3xl space-y-5 xl:max-w-6xl">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="break-words text-2xl font-black tracking-tight">Hey {firstName}</h1>
+            <h1 className="break-words text-2xl font-black tracking-tight sm:text-3xl">Hey {firstName}</h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">{statusLine}</p>
           </div>
           {isStaff && (
@@ -216,88 +222,98 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
         <Directory sections={sections} searchOnly />
 
-        {/* A pass bought FOR A GUEST: ask the member to check the guest in now. */}
-        {guestPaid && (
-          <section className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 shadow-sm dark:border-emerald-500/40 dark:bg-emerald-950/30">
-            <div className="flex items-start gap-3">
-              <span className="text-xl" aria-hidden>
-                ✅
-              </span>
-              <div>
-                <h2 className="text-base font-black text-emerald-900 dark:text-emerald-200">Payment received</h2>
-                <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
-                  Your {guestPaid.type === "rental" ? "rental hour" : "day pass"} for {guestPaid.name} is ready. Check
-                  them in now.
-                </p>
-              </div>
-            </div>
-            <Link
-              href={`/dashboard2/guest?guestName=${encodeURIComponent(guestPaid.name)}&guestPassType=${guestPaid.type}`}
-              className="block rounded-xl bg-emerald-500 px-4 py-3 text-center text-sm font-black text-white transition-colors hover:bg-emerald-400"
-            >
-              Check {guestPaid.name} in now
-            </Link>
-          </section>
-        )}
-
-        {!prioritiseCheckIn && sessionBanner}
-        <CheckInPanel
-          footer={membershipActiveBlock}
-          userId={userId}
-          userName={nickname || session.user.name || "Member"}
-          isStaff={isStaff}
-          selfCheckInActive={selfCheckInActive}
-          alreadyCheckedIn={alreadyCheckedIn}
-          isMembershipActive={Boolean(isActive)}
-          membershipDaysLeft={daysLeft}
-          dayPasses={wallet.dayPasses}
-          rentalHours={wallet.rentalHours}
-          prices={prices}
-          justPaid={justPaid}
-          autoCheckedIn={autoCheckedIn}
-        />
-
-        {prioritiseCheckIn && sessionBanner}
-
-        {isAsboRc && asboRcReport && <AsboRcReportsSummary report={asboRcReport} detailHref="/asbo-rc" />}
-
-        {alreadyCheckedIn && <CardsPromo credits={cardCredits} />}
-        <nav aria-label="Shortcuts">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Shortcuts</h2>
-            <Link
-              href="/dashboard2/menu"
-              className="py-3 text-sm font-semibold text-amber-700 hover:underline dark:text-amber-400"
-            >
-              Full menu →
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {shortcuts.map((href) => {
-              const page = pages.find((item) => item.href === href);
-              if (!page) return null;
-              return (
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:gap-6">
+          <div className="min-w-0 space-y-5">
+            {/* A pass bought FOR A GUEST: ask the member to check the guest in now. */}
+            {guestPaid && (
+              <section className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 shadow-sm dark:border-emerald-500/40 dark:bg-emerald-950/30">
+                <div className="flex items-start gap-3">
+                  <span className="text-xl" aria-hidden>
+                    ✅
+                  </span>
+                  <div>
+                    <h2 className="text-base font-black text-emerald-900 dark:text-emerald-200">Payment received</h2>
+                    <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
+                      Your {guestPaid.type === "rental" ? "rental hour" : "day pass"} for {guestPaid.name} is ready. Check
+                      them in now.
+                    </p>
+                  </div>
+                </div>
                 <Link
-                  key={href}
-                  href={href}
-                  prefetch={false}
-                  className="flex flex-col items-start gap-2 rounded-xl border border-zinc-200 bg-white p-3 text-sm font-bold transition-colors hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-400"
+                  href={`/dashboard2/guest?guestName=${encodeURIComponent(guestPaid.name)}&guestPassType=${guestPaid.type}`}
+                  className="block rounded-xl bg-emerald-500 px-4 py-3 text-center text-sm font-black text-white transition-colors hover:bg-emerald-400"
                 >
-                  <ShellIcon name={page.icon} className="size-5 text-amber-700 dark:text-amber-400" />
-                  {shortcutLabel[href] ?? page.label}
-                  {href === "/cards?tab=store" && cardCredits > 0 && (
-                    <span className="text-xs font-medium">
-                      {cardCredits} pack credit{cardCredits === 1 ? "" : "s"}
-                    </span>
-                  )}
+                  Check {guestPaid.name} in now
                 </Link>
-              );
-            })}
-          </div>
-        </nav>
-        {!alreadyCheckedIn && <CardsPromo credits={cardCredits} />}
+              </section>
+            )}
 
-        {!isStaff && membershipState !== "active" && membershipCard()}
+            {!prioritiseCheckIn && sessionBanner}
+            <CheckInPanel
+              footer={membershipActiveBlock}
+              userId={userId}
+              userName={nickname || session.user.name || "Member"}
+              isStaff={isStaff}
+              selfCheckInActive={selfCheckInActive}
+              alreadyCheckedIn={alreadyCheckedIn}
+              isMembershipActive={Boolean(isActive)}
+              membershipDaysLeft={daysLeft}
+              dayPasses={wallet.dayPasses}
+              rentalHours={wallet.rentalHours}
+              prices={prices}
+              justPaid={justPaid}
+              autoCheckedIn={autoCheckedIn}
+            />
+
+            {prioritiseCheckIn && sessionBanner}
+
+            {isAsboRc && asboRcReport && <AsboRcReportsSummary report={asboRcReport} requests={requests} detailHref="/asbo-rc" />}
+          </div>
+          <div className={compactStaffHome ? "contents" : "@container min-w-0 space-y-5"}>
+            {alreadyCheckedIn && <CardsPromo credits={cardCredits} />}
+            <nav aria-label="Shortcuts">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold">Shortcuts</h2>
+                <Link
+                  href="/dashboard2/menu"
+                  className="py-3 text-sm font-semibold text-amber-700 hover:underline dark:text-amber-400"
+                >
+                  Full menu →
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2">
+                {shortcuts.map((href) => {
+                  const page = pages.find((item) => item.href === href);
+                  if (!page) return null;
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      prefetch={false}
+                      className="club-panel group relative flex flex-col items-start gap-3 border border-zinc-200 bg-white p-4 text-sm font-bold transition-colors hover:border-amber-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-400"
+                    >
+                      <span aria-hidden className="absolute right-4 top-3 text-base text-zinc-400 group-hover:text-amber-600">↗</span>
+                      <ShellIcon name={page.icon} className="size-9 rounded-xl bg-amber-100 p-2 text-amber-900 dark:bg-amber-400/10 dark:text-amber-400" />
+                      {shortcutLabel[href] ?? page.label}
+                      {href === "/cards?tab=store" && cardCredits > 0 && (
+                        <span className="text-xs font-medium">
+                          {cardCredits} pack credit{cardCredits === 1 ? "" : "s"}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </nav>
+            {!alreadyCheckedIn && (
+              <div className={compactStaffHome ? "@container min-w-0 xl:col-start-1" : undefined}>
+                <CardsPromo credits={cardCredits} />
+              </div>
+            )}
+
+            {!isStaff && membershipState !== "active" && membershipCard()}
+          </div>
+        </div>
       </div>
     </div>
   );

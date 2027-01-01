@@ -31,7 +31,7 @@ export default async function DriftClashAdminPage() {
         <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-100">DriftClash</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">Start with a driver’s car, create a card, then add it to a pack.</p>
       </div>
-      <Directory sections={driftClashDirectory(newRegistrations)} />
+      <Directory tools sections={driftClashDirectory(newRegistrations)} />
     </div>
   );
 }

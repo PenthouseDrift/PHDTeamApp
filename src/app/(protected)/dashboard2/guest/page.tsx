@@ -82,7 +82,7 @@ export default async function Dashboard2GuestPage({ searchParams }: Dashboard2Gu
   return (
     <div className="min-h-full bg-zinc-50 px-4 py-6 dark:bg-zinc-950 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-xl space-y-5">
-        <Link
+        <Link data-page-back
           href="/dashboard2"
           className="inline-flex items-center gap-1 text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
         >

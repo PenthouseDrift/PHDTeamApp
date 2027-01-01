@@ -1,0 +1,251 @@
+.panel {
+  --muted: #575761;
+  --line: #e4e4e7;
+  --subtle: #f4f4f5;
+  --surface: white;
+  container-type: inline-size;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: #18181b;
+}
+:global(.dark) .panel {
+  --muted: #c1c1cc;
+  --line: #41414b;
+  --subtle: #27272a;
+  --surface: #18181b;
+  color: #fafafa;
+}
+.panel > header {
+  background: linear-gradient(115deg, #111115 48%, #28282f);
+  color: white;
+  padding: 1rem;
+}
+.title,
+.line,
+.extras,
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.title span {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #ffca38;
+  text-transform: uppercase;
+}
+.title h2 {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  margin-top: 0.25rem;
+}
+.title a {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.75rem;
+  min-height: 44px;
+  border-radius: 0.75rem;
+  background: #ffffff12;
+  border: 1px solid #ffffff36;
+  font-weight: 700;
+}
+.title a:hover {
+  background: #ffffff26;
+}
+.panel dl {
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid #ffffff30;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+}
+.panel dl div + div {
+  border-left: 1px solid #ffffff30;
+}
+.panel dt {
+  font-size: 0.75rem;
+  color: #d4d4d8;
+}
+.panel dd {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.panel dl div:last-child dd {
+  color: #ffca38;
+}
+.body {
+  padding: 1rem 1rem 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+.panel button,
+.options summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  min-height: 44px;
+  border-radius: 0.625rem;
+  transition: background-color 0.15s;
+}
+.panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.modes {
+  display: flex;
+  background: var(--subtle);
+  padding: 0.25rem;
+  border-radius: 0.875rem;
+}
+.modes button {
+  flex: 1;
+  color: var(--muted);
+}
+.modes button[aria-pressed="true"] {
+  color: inherit;
+  background: var(--surface);
+  box-shadow: 0 1px 4px #0002;
+}
+.body > p,
+.panel small {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.panel small {
+  margin-top: 0.125rem;
+}
+.panel strong {
+  font-weight: 800;
+}
+.primary {
+  background: #ffbf00;
+  color: #111;
+  padding: 0.625rem 1rem;
+  flex-shrink: 0;
+}
+.primary:enabled:hover {
+  background: #ffd157;
+}
+.rows li {
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--line);
+}
+.rows li:last-child {
+  padding-bottom: 0;
+}
+.rows li[data-changed="true"] {
+  box-shadow: inset 3px 0 #10b981;
+  padding-left: 0.75rem;
+}
+.rows .restock {
+  margin-top: 0.75rem;
+}
+.rows {
+  max-height: 26rem;
+  overflow: auto;
+}
+.extras {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.extras button,
+.secondary {
+  padding: 0 0.625rem;
+  background: var(--subtle);
+}
+.secondary {
+  margin-top: 0.5rem;
+}
+.panel label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  min-width: 0;
+}
+.panel input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  padding: 0 0.75rem;
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  font-weight: 500;
+  background: var(--surface);
+}
+.create,
+.restock {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.wide,
+.restock small {
+  grid-column: 1/-1;
+}
+.restock small {
+  display: flex;
+  justify-content: space-between;
+  background: var(--subtle);
+  padding: 0.625rem;
+  border-radius: 0.625rem;
+}
+.options {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.options summary {
+  line-height: 44px;
+}
+.options button,
+.create [role="alert"],
+.notice[data-tone="error"] {
+  color: #b91c1c;
+}
+:global(.dark) .options button,
+:global(.dark) .create [role="alert"],
+:global(.dark) .notice[data-tone="error"] {
+  color: #fca5a5;
+}
+.notice,
+.warning {
+  background: var(--subtle);
+  border-radius: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid #ffbf00;
+}
+.notice[data-tone="ok"] {
+  border-color: #10b981;
+}
+.notice button {
+  min-width: 44px;
+  font-size: 1.25rem;
+}
+@container (max-width: 19rem) {
+  .body,
+  .panel > header {
+    padding-inline: 0.75rem;
+  }
+  .primary {
+    padding-inline: 0.625rem;
+  }
+  .title h2 {
+    font-size: 1rem;
+  }
+  .panel dt,
+  .modes button {
+    font-size: 0.75rem;
+  }
+}
