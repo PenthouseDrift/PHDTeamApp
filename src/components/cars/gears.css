@@ -1,10 +1,15 @@
 .gear-tool {
   container-type: inline-size;
+  color-scheme: light;
+  color: var(--gear-text);
+  --gear-text: #18181b;
   --gear-line: #e2e4ea;
   --gear-muted: #52525b;
   --gear-bg: white;
 }
 .dark .gear-tool {
+  color-scheme: dark;
+  --gear-text: #fafafa;
   --gear-line: #3f3f46;
   --gear-muted: #c0c0ca;
   --gear-bg: #18181b;
@@ -39,6 +44,8 @@
 }
 .gear-card input:not([type="range"]),
 .gear-card select {
+  color: var(--gear-text);
+  -webkit-text-fill-color: currentColor;
   display: block;
   width: 100%;
   min-width: 0;
@@ -49,6 +56,10 @@
   border-radius: 0.65rem;
   font-size: 1rem;
   font-weight: 500;
+}
+.gear-card select option {
+  color: var(--gear-text);
+  background: var(--gear-bg);
 }
 .gear-card label :is(input, select) {
   margin-top: 0.3rem;
